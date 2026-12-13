@@ -17,8 +17,8 @@
     "test": "pnpm -r --if-present run test && node --test \"scripts/test/*.test.mjs\""
   },
   "devDependencies": {
-    "@commitlint/cli": "21.2.3",
-    "@commitlint/config-conventional": "21.2.3",
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
     "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
     "@eslint/js": "10.0.1",
     "eslint": "10.17.0",
