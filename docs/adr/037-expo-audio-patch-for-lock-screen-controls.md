@@ -6,7 +6,7 @@ Issue 170 adds background playback and the lock screen (iOS Control Center, Andr
 
 ## Decision
 
-`patches/expo-audio@58.0.10.patch`, registered in `patchedDependencies` of `pnpm-workspace.yaml` (the second patch, after ADR 028), touches 9 files:
+`patches/expo-audio@58.0.12.patch` (written for 58.0.10 and carried unchanged to 58.0.12 in issue 178), registered in `patchedDependencies` of `pnpm-workspace.yaml` (the second patch, after ADR 028), touches 9 files:
 
 - `ios/AudioPlayer.swift` and `android/.../AudioPlayer.kt`: the player reports next and previous support and emits `onRemoteNextTrack` and `onRemotePreviousTrack` (event names from #43538).
 - `ios/AudioRecords.swift` and `android/.../AudioRecords.kt`: `Metadata` gains an optional `duration`.

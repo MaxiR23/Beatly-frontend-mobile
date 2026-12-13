@@ -108,7 +108,7 @@ Source for the setup:
 
 `pnpm dev` (Metro) reloads JavaScript only and never applies a native change.
 The native binary must be built again after `pnpm install` brings a change to
-`patches/expo-audio@58.0.10.patch`, after an expo-audio upgrade, or after a
+`patches/expo-audio@58.0.12.patch`, after an expo-audio upgrade, or after a
 change to the `plugins` of `app.config.ts`. Run `npx expo prebuild --clean`
 (regenerates `ios/` and `android/`, needed for a plugin change; see
 [Expo prebuild](https://docs.expo.dev/workflow/prebuild/)) and then
