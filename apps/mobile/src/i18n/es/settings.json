@@ -3,10 +3,12 @@
   "back": "Volver",
   "ai": {
     "title": "Inteligencia artificial",
-    "intro": "Con tu clave de API, Beatly puede armarte playlists según lo que quieras escuchar y contarte sobre una canción.",
+    "intro": "Con tu clave de API, Beatly puede armarte playlists según lo que quieras escuchar y contarte sobre una canción. Elegí con qué IA.",
     "provider": "Proveedor",
     "providers": {
-      "claude": "Claude"
+      "claude": "Claude",
+      "openai": "ChatGPT",
+      "gemini": "Gemini"
     },
     "keyLabel": "Clave de API",
     "keyPlaceholder": "Pegá tu clave",
@@ -38,6 +40,28 @@
       "message": "Beatly va a dejar de usarla en este teléfono. Podés volver a agregarla cuando quieras.",
       "cancel": "Cancelar",
       "confirm": "Borrar"
+    },
+    "companies": {
+      "claude": "Anthropic",
+      "openai": "OpenAI",
+      "gemini": "Google"
+    },
+    "providerRowLabel": "Proveedor: {{name}}",
+    "modelRowLabel": "Modelo: {{name}}",
+    "model": "Modelo",
+    "recommended": "Recomendado",
+    "providerSheet": {
+      "title": "Elegí la IA",
+      "subtitle": "Cada una usa tu propia clave de API.",
+      "notice": "Si cambiás de IA te vamos a pedir la clave de esa IA, y la anterior se borra de este teléfono.",
+      "close": "Cerrar"
+    },
+    "modelSheet": {
+      "title": "Elegí el modelo",
+      "subtitle": "Estos son los modelos que habilita tu clave.",
+      "footer": "Elijas el que elijas, Beatly le da las mismas reglas: solo habla de música y responde siempre con el mismo formato.",
+      "empty": "Tu clave no habilita modelos de texto.",
+      "close": "Cerrar"
     }
   }
 }

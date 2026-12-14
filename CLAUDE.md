@@ -25,7 +25,7 @@ legacy audit that drives the port lives in the old repo under
     routes, the screens, the query hooks and every adapter.
 - One HTTP client, in `core`, for the Beatly API. It reads `ok`/`reason`
   from the body, validates every response with zod at the edge, and has
-  a timeout. The stream resolver (ADR 021) and the AI key service (ADR 038) are its only other callers. The global `fetch` lives in the `http` adapter and
+  a timeout. The stream resolver (ADR 021) and the AI key service (ADR 038, ADR 039) are its only other callers. The global `fetch` lives in the `http` adapter and
   nowhere else.
 - TanStack Query for data in the UI. Cache times come from the
   backend's `Cache-Control` header, exposed by the HTTP client. They
@@ -37,9 +37,10 @@ legacy audit that drives the port lives in the old repo under
   and the audio itself, which go to the external provider (ADR 021),
   and the connectivity library's own reachability probe on iOS, which
   goes to its default URL, a third-party host, to tell no internet apart
-  from a backend outage (ADR 036), and the AI key check, which goes from
-  the phone straight to the AI provider's fixed API host with the user's
-  own key (ADR 038).
+  from a backend outage (ADR 036), and the AI key check and, from group b of
+  issue 182, the AI chat, which go from the phone straight to the chosen
+  AI's fixed API host (Anthropic, OpenAI or Google) with the user's own
+  key (ADR 038, ADR 039).
 - i18n in `es` and `en` from the first screen. Single dark theme,
   defined once in `packages/ui` tokens.
 - Tests: vitest in `core`; jest-expo only where React Native is
@@ -124,8 +125,8 @@ that needs it opens a backend issue instead of computing it here.
   in the same change.
 - No HTTP call outside `core`: the Beatly API goes through the `core`
   client, the external provider's stream endpoint through the stream
-  resolver (ADR 021), and the AI provider's key check through the
-  AI key service (ADR 038), at a URL fixed in the code. The one other exception is the connectivity
+  resolver (ADR 021), and the chosen AI's key check (and, from group b of issue 182, its chat) through the
+  AI key service (ADR 038, ADR 039), at a URL fixed in the code. The one other exception is the connectivity
   library's own reachability probe on iOS, left at its default URL (a
   third-party host) to tell no internet apart from a backend outage (ADR 036). The global `fetch` appears in exactly one file,
   `apps/mobile/src/adapters/http.ts`, behind the `http` port. Screens
@@ -139,8 +140,8 @@ that needs it opens a backend issue instead of computing it here.
   `GlassSurface.tsx`, `GradientFill.tsx`, `swiftUI.ts`, `BlurFill.tsx`, `AlphaMask.tsx`, `Picture.tsx`), enforced in `eslint.config.js`; see ADR 017, ADR 023, ADR 025, ADR 026 and ADR 029.
 - Never name the external provider, in code, comments, docs, tests or
   commits. It is "the external provider". The rule covers the catalog and stream
-  provider; the AI provider, Claude by Anthropic, is named (ADR
-  038).
+  provider; the AI providers, Claude by Anthropic, ChatGPT by OpenAI and
+  Gemini by Google, are named (ADR 038, ADR 039).
 - Zero secrets in the code. The only env values are the API base URL,
   the Supabase URL and anon key, and the three stream config values
   (endpoint, client name and version; ADR 021), all public by design,
@@ -321,7 +322,7 @@ the secret and provider ones (and for `https://`) before
 
 Blocking:
 
-- An HTTP call outside the `core` client, the stream resolver, the AI key service (ADR 038) and the
+- An HTTP call outside the `core` client, the stream resolver, the AI key service (ADR 038, ADR 039) and the
   connectivity library's own reachability probe (ADR 036), or
   the global `fetch` outside its adapter.
 - An external library imported outside its adapter.

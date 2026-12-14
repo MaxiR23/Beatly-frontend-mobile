@@ -139,7 +139,7 @@ export function createCore(): Core {
     log,
   });
   return {
-    aiKey: createAiKeyService({ http, store: createAiKeyStoreAdapter(), log }),
+    aiKey: createAiKeyService({ http, store: createAiKeyStoreAdapter(), storage, log }),
     activity,
     album: createAlbumService(client),
     artists: createArtistsService(client),

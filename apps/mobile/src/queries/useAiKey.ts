@@ -1,5 +1,13 @@
-// INFO: the AI key's status and its save and remove. The status is local data: no max-age, so staleTimeFor treats it as stale (a read of the device store), and it holds only none or the last four characters. Saving is not a TanStack mutation, because a mutation keeps its variables (the key) in the cache; useSaveAiKey keeps only its pending flag, its outcome and the attempt's time, and writes the new status into the cache (ADR 038).
-import type { AiKeyRemoveOutcome, AiKeySaveOutcome, AiKeyStatusOutcome } from "@beatly/core";
+// INFO: the chosen AI and its key's status, choosing the AI and the model, the models list, and the key's save and remove. The status is local data: no max-age, so staleTimeFor treats it as stale (a read of the device store), and it holds only the AI, none or the last four characters and the model. The models list is asked of the AI itself, which sends no Beatly Cache-Control: it has no max-age either, so it is stale at once and no cache time is written here. Saving is not a TanStack mutation, because a mutation keeps its variables (the key) in the cache; useSaveAiKey keeps only its pending flag, its outcome and the attempt's time, and writes the new status into the cache (ADR 038).
+import type {
+  AiKeyRemoveOutcome,
+  AiKeySaveOutcome,
+  AiKeyStatus,
+  AiKeyStatusOutcome,
+  AiModel,
+  AiModelsOutcome,
+  AiProviderId,
+} from "@beatly/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
@@ -7,6 +15,7 @@ import { useCore } from "../providers/CoreProvider.tsx";
 import { OutcomeError } from "./outcomeError.ts";
 
 export const aiKeyQueryKey = ["aiKey"] as const;
+export const aiModelsQueryKey = ["aiModels"] as const;
 
 function unwrap<T extends AiKeyStatusOutcome | AiKeyRemoveOutcome>(outcome: T): T {
   if (outcome.kind !== "success") throw new OutcomeError(outcome);
@@ -20,7 +29,57 @@ export function useAiKeyStatus() {
     queryKey: aiKeyQueryKey,
     networkMode: "always",
     queryFn: async () => unwrap(await aiKey.status()),
-    select: (outcome) => (outcome.kind === "success" ? outcome.data : ({ kind: "none" } as const)),
+    select: (outcome): AiKeyStatus =>
+      outcome.kind === "success" ? outcome.data : { kind: "none", provider: "claude" },
+  });
+}
+
+// True while the chosen AI has a key that works for it.
+export function useAiActive(): boolean {
+  return useAiKeyStatus().data?.kind === "active";
+}
+
+export function useChooseAiProvider() {
+  const { aiKey } = useCore();
+  const queryClient = useQueryClient();
+  return useMutation({
+    // The variable is an AI's id, not a secret.
+    mutationFn: async (provider: AiProviderId) => unwrap(await aiKey.choose(provider)),
+    onSuccess: (outcome) => {
+      queryClient.setQueryData(aiKeyQueryKey, outcome);
+      queryClient.removeQueries({ queryKey: aiModelsQueryKey });
+    },
+  });
+}
+
+export function useChooseAiModel() {
+  const { aiKey } = useCore();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (model: AiModel) => unwrap(await aiKey.chooseModel(model)),
+    onSuccess: (outcome) => {
+      queryClient.setQueryData(aiKeyQueryKey, outcome);
+      void queryClient.invalidateQueries({ queryKey: aiModelsQueryKey });
+    },
+  });
+}
+
+// The models the stored key enables, asked of its AI when `enabled` (the model sheet is open). A could-not-verify is a failure drawn with its retry; an invalid key and no key are values the sheet draws.
+export function useAiModels(enabled: boolean) {
+  const { aiKey } = useCore();
+  const provider = useAiKeyStatus().data?.provider ?? "claude";
+  return useQuery({
+    queryKey: [...aiModelsQueryKey, provider],
+    enabled,
+    networkMode: "online",
+    queryFn: async (): Promise<Exclude<AiModelsOutcome, { kind: "could_not_verify" }>> => {
+      const outcome = await aiKey.models();
+      if (outcome.kind === "could_not_verify") {
+        throw new OutcomeError({ kind: "transport_failure", cause: "network" });
+      }
+      if (outcome.kind === "storage_failure") throw new OutcomeError(outcome);
+      return outcome;
+    },
   });
 }
 

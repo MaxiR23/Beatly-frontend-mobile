@@ -6,7 +6,7 @@
 // - SettingsScreen
 //
 // What is covered:
-// - the Artificial intelligence section: the title, the explaining line (not while active), Provider Claude (not pressable), the API key field, Save key, the lock notice and How do I get a key? opening the keys page, logging when it cannot be opened
+// - the Artificial intelligence section: the title, the explaining line (not while active), the Provider row (a button that opens the AI sheet) showing the chosen AI, the API key field, Save key, the lock notice and How do I get a key? opening the keys page, logging when it cannot be opened
 // - the key field: secure entry with autocorrect, autocomplete and suggestions off, cleared once the key is saved
 // - no key stored: the empty field and an enabled Save key; verifying: Save key disabled and busy
 // - not valid on a 401 and a 403 (announced again on a second attempt), nothing saved; could not verify on a network error, a timeout and a 5xx, nothing saved; a saved key that cannot be stored draws the generic error
@@ -14,13 +14,15 @@
 // - Delete key asking with the native dialog, removing on confirm, keeping the key on cancel, the generic error when it cannot be removed
 // - the loading state and the error with retry when the status cannot be read
 // - back, and home when opened with no history; the section in Spanish
-// - no part of the key but its last four characters in the tree or the query cache, and nothing written to async storage
+// - the Model row of an active key with its Recommended note, opening the model sheet
+// - choosing another AI: the key is removed, the screen asks for the new AI's key and How do I get a key? opens that AI's page
+// - no part of the key but its last four characters in the tree or the query cache, and only the chosen AI and model (never the key) written to async storage
 //
 // Run with: pnpm --filter @beatly/mobile test -- SettingsScreen
 //
 // SEE: apps/mobile/src/screens/settings/SettingsScreen.tsx
 
-import { CLAUDE_KEYS_PAGE_URL, DEFAULT_TIMEOUT_MS } from "@beatly/core";
+import { CLAUDE_KEYS_PAGE_URL, DEFAULT_TIMEOUT_MS, OPENAI_KEYS_PAGE_URL } from "@beatly/core";
 import type { AiKeyStorePort, HttpPort } from "@beatly/core";
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
@@ -110,14 +112,15 @@ const submit = async (text: string) => {
 const lastFour = (digits: string) => t.ai.keyEnding.replace("{{lastFour}}", digits);
 
 describe("SettingsScreen", () => {
-  it("draws the Artificial intelligence section: the explaining line, Provider Claude not pressable, the API key field, Save key, the lock notice and How do I get a key?", async () => {
+  it("draws the Artificial intelligence section: the explaining line, the Provider row showing Claude, the API key field, Save key, the lock notice and How do I get a key?", async () => {
     await setup();
     expect(await screen.findByText(t.ai.title)).toBeTruthy();
     expect(screen.getByText(t.ai.intro)).toBeTruthy();
     expect(screen.getByText(t.ai.provider)).toBeTruthy();
     expect(screen.getByText(t.ai.providers.claude)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: t.ai.providers.claude })).toBeNull();
-    expect(screen.queryByRole("link", { name: t.ai.providers.claude })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: t.ai.providerRowLabel.replace("{{name}}", "Claude") }),
+    ).toBeTruthy();
     expect(field()).toBeTruthy();
     expect(field().props.placeholder).toBe(t.ai.keyPlaceholder);
     expect(save()).toBeTruthy();
@@ -192,7 +195,7 @@ describe("SettingsScreen", () => {
     await submit(KEY);
     expect(await screen.findByText(lastFour("0000"))).toBeTruthy();
     expect(screen.getByTestId("settings-ai-active")).toHaveTextContent(t.ai.active);
-    expect(ctx.memory.read()).toBe(KEY);
+    expect(ctx.memory.key()).toBe(KEY);
     expect(screen.queryByLabelText(t.ai.keyLabel)).toBeNull();
   });
 
@@ -232,7 +235,7 @@ describe("SettingsScreen", () => {
       expect(await screen.findByText(t.ai.invalid)).toBeTruthy();
       expect(field().props.accessibilityHint).toBe(t.ai.invalid);
       expect(announce).toHaveBeenCalledWith(t.ai.invalid);
-      expect(ctx.memory.read()).toBeNull();
+      expect(ctx.memory.key()).toBeNull();
       expect(screen.queryByText(lastFour("0000"))).toBeNull();
     },
   );
@@ -267,7 +270,7 @@ describe("SettingsScreen", () => {
       await submit(KEY);
       expect(await screen.findByText(t.ai.unverified)).toBeTruthy();
       expect(screen.queryByText(t.ai.invalid)).toBeNull();
-      expect(ctx.memory.read()).toBeNull();
+      expect(ctx.memory.key()).toBeNull();
       expect(field()).toBeTruthy();
     },
   );
@@ -281,7 +284,7 @@ describe("SettingsScreen", () => {
       await jest.advanceTimersByTimeAsync(DEFAULT_TIMEOUT_MS + 1);
     });
     expect(await screen.findByText(t.ai.unverified)).toBeTruthy();
-    expect(ctx.memory.read()).toBeNull();
+    expect(ctx.memory.key()).toBeNull();
   });
 
   it("draws the generic error when the verified key cannot be stored", async () => {
@@ -316,13 +319,13 @@ describe("SettingsScreen", () => {
     expect(buttons?.find((b) => b.style === "cancel")?.text).toBe(t.ai.confirmDelete.cancel);
     const confirm = buttons?.find((b) => b.style === "destructive");
     expect(confirm?.text).toBe(t.ai.confirmDelete.confirm);
-    expect(ctx.memory.read()).toBe(KEY);
+    expect(ctx.memory.key()).toBe(KEY);
     await act(async () => {
       confirm?.onPress?.();
       await Promise.resolve();
     });
     expect(await screen.findByLabelText(t.ai.keyLabel)).toBeTruthy();
-    expect(ctx.memory.read()).toBeNull();
+    expect(ctx.memory.key()).toBeNull();
     expect(screen.queryByTestId("settings-ai-active")).toBeNull();
   });
 
@@ -331,7 +334,7 @@ describe("SettingsScreen", () => {
     const ctx = await setup({ stored: KEY });
     await fireEvent.press(await screen.findByRole("button", { name: t.ai.delete }));
     alert.mock.calls[0]?.[2]?.find((b) => b.style === "cancel")?.onPress?.();
-    expect(ctx.memory.read()).toBe(KEY);
+    expect(ctx.memory.key()).toBe(KEY);
     expect(screen.getByText(lastFour("0000"))).toBeTruthy();
   });
 
@@ -360,11 +363,11 @@ describe("SettingsScreen", () => {
     await type(OTHER);
     await fireEvent.press(save());
     expect(await screen.findByText(t.ai.invalid)).toBeTruthy();
-    expect(ctx.memory.read()).toBe(KEY);
+    expect(ctx.memory.key()).toBe(KEY);
     await type(NEXT);
     await fireEvent.press(save());
     expect(await screen.findByText(lastFour("2222"))).toBeTruthy();
-    expect(ctx.memory.read()).toBe(NEXT);
+    expect(ctx.memory.key()).toBe(NEXT);
   });
 
   it("draws the loading state while the status is read and the error with retry when it cannot be read", async () => {
@@ -420,8 +423,52 @@ describe("SettingsScreen", () => {
   });
 });
 
+describe("SettingsScreen with several AIs", () => {
+  const providerRow = (name: string) =>
+    screen.getByRole("button", { name: t.ai.providerRowLabel.replace("{{name}}", name) });
+
+  it("opens the AI sheet from the Provider row, with the three AIs and no logos", async () => {
+    await setup();
+    await fireEvent.press(await screen.findByTestId("settings-ai-provider"));
+    expect(await screen.findByText(t.ai.providerSheet.title)).toBeTruthy();
+    expect(screen.getByText(t.ai.providerSheet.notice)).toBeTruthy();
+    expect(screen.getAllByRole("radio")).toHaveLength(3);
+  });
+
+  it("draws the Model row with the recommended note and opens the model sheet", async () => {
+    const http = provider(() => 200);
+    await setup({ http });
+    await submit(KEY);
+    await screen.findByText(lastFour("0000"));
+    expect(screen.getByTestId("settings-ai-model")).toBeTruthy();
+    expect(screen.getByText(t.ai.recommended)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("settings-ai-model"));
+    expect(await screen.findByText(t.ai.modelSheet.title)).toBeTruthy();
+  });
+
+  it("draws no Model row without a key", async () => {
+    await setup();
+    await screen.findByLabelText(t.ai.keyLabel);
+    expect(screen.queryByTestId("settings-ai-model")).toBeNull();
+  });
+
+  it("removes the key on choosing another AI, asks for that AI's key and opens its keys page", async () => {
+    const open = jest.spyOn(Linking, "openURL").mockImplementation(() => Promise.resolve());
+    const ctx = await setup({ stored: KEY });
+    await screen.findByText(lastFour("0000"));
+    await fireEvent.press(screen.getByTestId("settings-ai-provider"));
+    await fireEvent.press(await screen.findByTestId("ai-provider-openai"));
+    expect(await screen.findByLabelText(t.ai.keyLabel)).toBeTruthy();
+    expect(ctx.memory.read()).toBeNull();
+    expect(providerRow("ChatGPT")).toBeTruthy();
+    expect(screen.queryByTestId("settings-ai-active")).toBeNull();
+    await fireEvent.press(screen.getByRole("link", { name: t.ai.howToGet }));
+    expect(open).toHaveBeenCalledWith(OPENAI_KEYS_PAGE_URL);
+  });
+});
+
 describe("SettingsScreen key hygiene", () => {
-  it("holds no key in the query state after saving one, and writes nothing to async storage", async () => {
+  it("holds no key in the query state after saving one, and writes only the chosen AI and model to async storage", async () => {
     const ctx = await setup();
     await submit(KEY);
     await screen.findByText(lastFour("0000"));
@@ -436,7 +483,9 @@ describe("SettingsScreen key hygiene", () => {
       expect(dump).not.toContain(KEY);
       expect(dump).not.toContain("FAKE-not-a-real-key");
     }
-    expect(ctx.setSpy).not.toHaveBeenCalled();
+    // Storage holds the chosen AI and model only: never the key.
+    expect(ctx.setSpy.mock.calls.map(([name]) => name)).toEqual(["beatly-ai-selection"]);
+    expect(JSON.stringify(ctx.setSpy.mock.calls)).not.toContain("FAKE-not-a-real-key");
   });
 
   it("draws no part of the key but its last four characters, in any state", async () => {

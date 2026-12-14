@@ -3,10 +3,12 @@
   "back": "Back",
   "ai": {
     "title": "Artificial intelligence",
-    "intro": "With your API key, Beatly can build you playlists from what you want to hear and tell you about a song.",
+    "intro": "With your API key, Beatly can build you playlists from what you want to hear and tell you about a song. Choose which AI.",
     "provider": "Provider",
     "providers": {
-      "claude": "Claude"
+      "claude": "Claude",
+      "openai": "ChatGPT",
+      "gemini": "Gemini"
     },
     "keyLabel": "API key",
     "keyPlaceholder": "Paste your key",
@@ -38,6 +40,28 @@
       "message": "Beatly will stop using it on this phone. You can add it again anytime.",
       "cancel": "Cancel",
       "confirm": "Delete"
+    },
+    "companies": {
+      "claude": "Anthropic",
+      "openai": "OpenAI",
+      "gemini": "Google"
+    },
+    "providerRowLabel": "Provider: {{name}}",
+    "modelRowLabel": "Model: {{name}}",
+    "model": "Model",
+    "recommended": "Recommended",
+    "providerSheet": {
+      "title": "Choose the AI",
+      "subtitle": "Each one uses your own API key.",
+      "notice": "If you switch AIs we'll ask for that AI's key, and the previous one is deleted from this phone.",
+      "close": "Close"
+    },
+    "modelSheet": {
+      "title": "Choose the model",
+      "subtitle": "These are the models your key enables.",
+      "footer": "Whichever you choose, Beatly gives it the same rules: it only talks about music and always answers in the same format.",
+      "empty": "Your key doesn't enable any text models.",
+      "close": "Close"
     }
   }
 }

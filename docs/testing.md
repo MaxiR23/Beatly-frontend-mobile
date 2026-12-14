@@ -161,7 +161,7 @@ a device, not even a sandbox.
 - `auth`: returns a fixed token. Supabase is never imported in a test.
 - `player`: an in-memory player with a manual clock, so "30 seconds
   played" is a method call, not a wait.
-- `config`, `log`, `storage`, `aiKey`: an object literal, an array, a `Map`, a single value.
+- `config`, `log`, `storage`, `aiKey`: an object literal, an array, a `Map`, a single value (for `aiKey` now one JSON record: the AI and its key).
 - `db`: `node:sqlite`'s in-memory database, with the real migrations applied, so a test asserts rows with plain SQL.
 
 Query hooks are tested with a fresh `QueryClient` per test and the

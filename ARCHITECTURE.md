@@ -130,9 +130,12 @@ enforced the same way in `eslint.config.js`; see ADR 017, ADR 023, ADR 025, ADR 
   `http` port, because their endpoints do not answer the envelope; each
   applies its own timeout and never sends the token. The stream resolver
   (`services/streams.ts`, ADR 021) validates the answer with its own zod
-  schema. The AI key service (`services/aiKey.ts`, ADR 038) checks the
-  user's key against the AI provider's fixed models URL and reads only the
-  status.
+  schema. The AI key service (`services/aiKey.ts`, ADR 038, ADR 039) checks the
+  user's key against the chosen AI's fixed models URL (Anthropic, OpenAI
+  or Google, one `AiProviderClient` each over the `http` port) and reads
+  the status and the model list. The chosen AI and model are in the
+  `storage` port (`beatly-ai-selection`); the key, with its AI, is one
+  record in the secure store.
 - A **service** (`packages/core/src/services/`) is a use case over the
   client and the other ports: `listPlaylists`, `likeTrack`,
   `playFromQueue`. It returns outcomes; it never throws for an

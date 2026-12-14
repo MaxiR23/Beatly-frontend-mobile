@@ -1,4 +1,5 @@
-// INFO: the settings screen: the Artificial intelligence section with its explaining line, the provider, and the user's own API key (none, verifying, active with the last four characters, not valid, could not verify), its lock notice and how to get a key; the key's status read from the device, with loading and an error with retry.
+// INFO: the settings screen: the Artificial intelligence section with its explaining line, the chosen AI (a row that opens the sheet to choose it) and, when a key is active, its model (a row that opens the sheet to choose it), and the user's own API key (none, verifying, active with the last four characters, not valid, could not verify), its lock notice and how to get a key; the key's status read from the device, with loading and an error with retry.
+import type { AiProviderId } from "@beatly/core";
 import { border, color, layout, spacing } from "@beatly/ui";
 import {
   Button,
@@ -13,7 +14,7 @@ import {
 } from "@beatly/ui/native";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Alert, Linking, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useT } from "../../adapters/i18n.ts";
@@ -23,8 +24,9 @@ import { useAiKeyStatus, useRemoveAiKey, useSaveAiKey } from "../../queries/useA
 import { FailureState } from "../failure/FailureState.tsx";
 import { useReduceMotion } from "../player/useReduceMotion.ts";
 import { useTabBarClearance } from "../player/useTabBarClearance.ts";
-
-const providerKey = { claude: "ai.providers.claude" } as const;
+import { useSheetPresence } from "../trackMenu/useSheetPresence.ts";
+import { ModelSheet } from "./ModelSheet.tsx";
+import { ProviderSheet } from "./ProviderSheet.tsx";
 
 export function SettingsScreen() {
   const t = useT("settings");
@@ -32,16 +34,15 @@ export function SettingsScreen() {
   const router = useRouter();
   const tabBarClearance = useTabBarClearance();
   const reduceMotion = useReduceMotion();
-  const {
-    aiKey: { provider },
-    log,
-  } = useCore();
+  const { aiKey, log } = useCore();
   const status = useAiKeyStatus();
   const saving = useSaveAiKey();
   const remove = useRemoveAiKey();
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState(false);
   const [deleteFailedAt, setDeleteFailedAt] = useState<number | undefined>(undefined);
+  const providerSheet = useSheetPresence<true>();
+  const modelSheet = useSheetPresence<true>();
 
   function goBack() {
     // A deep link has nothing to go back to, so it lands on home.
@@ -72,8 +73,8 @@ export function SettingsScreen() {
     ]);
   };
 
-  const openKeysPage = () => {
-    Linking.openURL(provider.keysPageUrl).catch(() => {
+  const openKeysPage = (provider: AiProviderId) => {
+    Linking.openURL(aiKey.keysPageUrl(provider)).catch(() => {
       log.warn("settings.keys_page_unopened");
     });
   };
@@ -105,13 +106,59 @@ export function SettingsScreen() {
         </Text>
         {active === null ? <Text variant="body">{t("ai.intro")}</Text> : null}
         <Card>
-          <View style={styles.provider}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("ai.providerRowLabel", {
+              name: t(`ai.providers.${current.provider}`),
+            })}
+            onPress={() => {
+              providerSheet.show(true);
+            }}
+            style={styles.provider}
+            testID="settings-ai-provider"
+          >
             <Text variant="body">{t("ai.provider")}</Text>
-            <Text variant="body" tone="secondary">
-              {t(providerKey[provider.id])}
-            </Text>
-          </View>
+            <View style={styles.value}>
+              <Text variant="body" tone="secondary">
+                {t(`ai.providers.${current.provider}`)}
+              </Text>
+              <Icon name="chevronRight" size="sm" tone="tertiary" />
+            </View>
+          </Pressable>
           <View style={styles.divider} />
+          {active !== null ? (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("ai.modelRowLabel", {
+                  name: active.model?.name ?? t("ai.model"),
+                })}
+                onPress={() => {
+                  modelSheet.show(true);
+                }}
+                style={styles.provider}
+                testID="settings-ai-model"
+              >
+                <View style={styles.modelText}>
+                  <Text variant="body">{t("ai.model")}</Text>
+                  {active.recommended ? (
+                    <Text variant="meta" tone="ai">
+                      {t("ai.recommended")}
+                    </Text>
+                  ) : null}
+                </View>
+                <View style={styles.value}>
+                  {active.model !== null ? (
+                    <Text variant="body" tone="secondary">
+                      {active.model.name}
+                    </Text>
+                  ) : null}
+                  <Icon name="chevronRight" size="sm" tone="tertiary" />
+                </View>
+              </Pressable>
+              <View style={styles.divider} />
+            </>
+          ) : null}
           {active === null ? (
             <>
               <Input
@@ -189,7 +236,13 @@ export function SettingsScreen() {
             />
             {saving.pending ? null : (
               <Text variant="body" align="center">
-                <Link label={t("ai.howToGet")} tone="secondary" onPress={openKeysPage} />
+                <Link
+                  label={t("ai.howToGet")}
+                  tone="secondary"
+                  onPress={() => {
+                    openKeysPage(current.provider);
+                  }}
+                />
               </Text>
             )}
           </>
@@ -259,6 +312,27 @@ export function SettingsScreen() {
         </Text>
       </View>
       {body}
+      {providerSheet.current !== null && status.data !== undefined ? (
+        <ProviderSheet
+          visible={providerSheet.visible}
+          selected={status.data.provider}
+          onClose={providerSheet.hide}
+          onClosed={providerSheet.closed}
+          onChosen={() => {
+            setEditing(false);
+            setDraft("");
+            setDeleteFailedAt(undefined);
+            saving.reset();
+          }}
+        />
+      ) : null}
+      {modelSheet.current !== null ? (
+        <ModelSheet
+          visible={modelSheet.visible}
+          onClose={modelSheet.hide}
+          onClosed={modelSheet.closed}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -273,7 +347,14 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   content: { paddingHorizontal: layout.gutter, gap: spacing.xl },
-  provider: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  provider: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    minHeight: layout.controlHeight,
+  },
+  value: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  modelText: { gap: spacing.xxs },
   divider: { height: border.width, backgroundColor: color.surface.border },
   keyRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   keyText: { gap: spacing.xxs },

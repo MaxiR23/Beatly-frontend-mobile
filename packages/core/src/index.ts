@@ -212,21 +212,22 @@ export type {
   StreamResolution,
   StreamResolver,
 } from "./services/playback.ts";
-export {
-  CLAUDE_API_VERSION,
-  CLAUDE_KEYS_PAGE_URL,
-  CLAUDE_MODELS_URL,
-  createAiKeyService,
-} from "./services/aiKey.ts";
+export { AI_SELECTION_KEY, createAiKeyService } from "./services/aiKey.ts";
+export { CLAUDE_KEYS_PAGE_URL } from "./services/aiClaude.ts";
+export { OPENAI_KEYS_PAGE_URL } from "./services/aiOpenAi.ts";
+export { GEMINI_KEYS_PAGE_URL } from "./services/aiGemini.ts";
 export type {
+  AiKeyActive,
   AiKeyRemoveOutcome,
   AiKeySaveOutcome,
   AiKeyService,
   AiKeyStatus,
   AiKeyStatusOutcome,
-  AiProvider,
-  AiProviderId,
+  AiModelChoices,
+  AiModelsOutcome,
 } from "./services/aiKey.ts";
+export { AI_PROVIDERS } from "./services/aiProvider.ts";
+export type { AiModel, AiProviderClient, AiProviderId } from "./services/aiProvider.ts";
 export { STREAM_CONTAINERS, chooseStreamFormat, createStreamResolver } from "./services/streams.ts";
 export type { ChosenStreamFormat, StreamFormat, StreamPlatform } from "./services/streams.ts";
 export {

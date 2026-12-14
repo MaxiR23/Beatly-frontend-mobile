@@ -3,15 +3,19 @@
 // Tests for the AI key hooks.
 //
 // Tested:
-// - useAiKeyStatus, useSaveAiKey, useRemoveAiKey
+// - useAiKeyStatus, useAiActive, useChooseAiProvider, useChooseAiModel, useAiModels, useSaveAiKey, useRemoveAiKey
 //
 // What is covered:
 // - reading the status while the device is offline (it is device data, so it does not pause)
 // - none from an empty store and the last four characters of a stored key, OutcomeError on a storage failure
-// - a save writing the active status into the cache without reading the store again, pending while the provider checks and a second save ignored, nothing written when the key is invalid or cannot be verified
+// - a save writing the active status into the cache without reading the status again, pending while the provider checks and a second save ignored, nothing written when the key is invalid or cannot be verified
 // - a remove writing none into the cache
 // - no key in the query or the mutation cache after a save, only the last four characters
-// - Not applicable: the cache time from Cache-Control, because the status is read from the device store and has no header
+// - useAiActive: false for none, true for active
+// - useChooseAiProvider: writes the status for the new AI and drops the models
+// - useChooseAiModel: writes the status with the chosen model
+// - useAiModels: not asked while disabled, the models of the stored key, an invalid key and no key as values, an OutcomeError when the AI cannot be reached; stale at once, because the AI sends no Beatly Cache-Control and the data has no max-age
+// - Not applicable: the cache time from Cache-Control for the status, because it is read from the device store and has no header
 //
 // Run with: pnpm --filter @beatly/mobile test -- useAiKey
 //
@@ -24,11 +28,36 @@ import { act, renderHook, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
 import { OutcomeError } from "../../src/queries/outcomeError.ts";
-import { useAiKeyStatus, useRemoveAiKey, useSaveAiKey } from "../../src/queries/useAiKey.ts";
+import {
+  useAiActive,
+  useAiKeyStatus,
+  useAiModels,
+  useChooseAiModel,
+  useChooseAiProvider,
+  useRemoveAiKey,
+  useSaveAiKey,
+} from "../../src/queries/useAiKey.ts";
 import { createTestQueryClient } from "../helpers/queryClient.ts";
 import { makeCore, memoryAiKeyStore, Wrapper } from "../helpers/core.tsx";
 
 const KEY = "sk-ant-FAKE-not-a-real-key-0000";
+
+// A raw key stored by issue 180 reads as a Claude key with no model yet.
+const LEGACY_ACTIVE = {
+  kind: "active",
+  provider: "claude",
+  lastFour: "0000",
+  model: null,
+  recommended: false,
+} as const;
+// What a save shows when the AI's list is unreadable: the recommended constant as the model.
+const SAVED_ACTIVE = {
+  kind: "active",
+  provider: "claude",
+  lastFour: "0000",
+  model: { id: "claude-sonnet-5-5", name: "claude-sonnet-5-5" },
+  recommended: true,
+} as const;
 
 const answering = (status: number): HttpPort => ({
   send: () => Promise.resolve({ status, headers: {}, body: "{}" }),
@@ -58,7 +87,7 @@ describe("useAiKeyStatus", () => {
     const { wrapper } = setup({ store: memoryAiKeyStore(KEY).port });
     const { result } = await renderHook(() => useAiKeyStatus(), { wrapper });
     await waitFor(() => {
-      expect(result.current.data).toEqual({ kind: "active", lastFour: "0000" });
+      expect(result.current.data).toEqual(LEGACY_ACTIVE);
     });
     expect(result.current.isPaused).toBe(false);
   });
@@ -67,12 +96,12 @@ describe("useAiKeyStatus", () => {
     const empty = setup({ store: memoryAiKeyStore().port });
     const none = await renderHook(() => useAiKeyStatus(), { wrapper: empty.wrapper });
     await waitFor(() => {
-      expect(none.result.current.data).toEqual({ kind: "none" });
+      expect(none.result.current.data).toEqual({ kind: "none", provider: "claude" });
     });
     const stored = setup({ store: memoryAiKeyStore(KEY).port });
     const active = await renderHook(() => useAiKeyStatus(), { wrapper: stored.wrapper });
     await waitFor(() => {
-      expect(active.result.current.data).toEqual({ kind: "active", lastFour: "0000" });
+      expect(active.result.current.data).toEqual(LEGACY_ACTIVE);
     });
   });
 
@@ -107,21 +136,22 @@ describe("useSaveAiKey", () => {
       },
     );
     await waitFor(() => {
-      expect(result.current.status.data).toEqual({ kind: "none" });
+      expect(result.current.status.data).toEqual({ kind: "none", provider: "claude" });
     });
     await act(async () => {
       await result.current.save.save(KEY);
     });
-    expect(result.current.status.data).toEqual({ kind: "active", lastFour: "0000" });
-    expect(read).toHaveBeenCalledTimes(1);
-    expect(memory.read()).toBe(KEY);
+    expect(result.current.status.data).toEqual(SAVED_ACTIVE);
+    // The status read once, and the save's own read of the chosen AI: the status is not read again.
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(memory.key()).toBe(KEY);
     expect(result.current.save.outcome).toEqual({
       kind: "saved",
-      data: { kind: "active", lastFour: "0000" },
+      data: SAVED_ACTIVE,
     });
     expect(client.getQueryData(["aiKey"])).toEqual({
       kind: "success",
-      data: { kind: "active", lastFour: "0000" },
+      data: SAVED_ACTIVE,
     });
   });
 
@@ -204,12 +234,141 @@ describe("useRemoveAiKey", () => {
       },
     );
     await waitFor(() => {
-      expect(result.current.status.data).toEqual({ kind: "active", lastFour: "0000" });
+      expect(result.current.status.data).toEqual(LEGACY_ACTIVE);
     });
     await act(async () => {
       await result.current.remove.mutateAsync();
     });
-    expect(result.current.status.data).toEqual({ kind: "none" });
+    expect(result.current.status.data).toEqual({ kind: "none", provider: "claude" });
     expect(memory.read()).toBeNull();
+  });
+});
+
+describe("useAiActive", () => {
+  it("is false with no key and true with one", async () => {
+    const none = setup();
+    const off = await renderHook(() => useAiActive(), { wrapper: none.wrapper });
+    await waitFor(() => {
+      expect(off.result.current).toBe(false);
+    });
+    const stored = setup({ store: memoryAiKeyStore(KEY).port });
+    const on = await renderHook(() => ({ active: useAiActive(), status: useAiKeyStatus() }), {
+      wrapper: stored.wrapper,
+    });
+    await waitFor(() => {
+      expect(on.result.current.status.data?.kind).toBe("active");
+    });
+    expect(on.result.current.active).toBe(true);
+  });
+});
+
+describe("useChooseAiProvider", () => {
+  it("removes the key, writes none for the new AI into the cache and drops the models", async () => {
+    const memory = memoryAiKeyStore(KEY);
+    const { wrapper, client } = setup({ store: memory.port });
+    client.setQueryData(["aiModels", "claude"], { kind: "no_key" });
+    const { result } = await renderHook(
+      () => ({ status: useAiKeyStatus(), choose: useChooseAiProvider() }),
+      { wrapper },
+    );
+    await waitFor(() => {
+      expect(result.current.status.data?.kind).toBe("active");
+    });
+    await act(async () => {
+      await result.current.choose.mutateAsync("openai");
+    });
+    expect(result.current.status.data).toEqual({ kind: "none", provider: "openai" });
+    expect(memory.read()).toBeNull();
+    expect(client.getQueryData(["aiModels", "claude"])).toBeUndefined();
+  });
+});
+
+describe("useChooseAiModel", () => {
+  it("writes the status with the chosen model into the cache", async () => {
+    const { wrapper } = setup({ store: memoryAiKeyStore(KEY).port });
+    const { result } = await renderHook(
+      () => ({ status: useAiKeyStatus(), choose: useChooseAiModel() }),
+      { wrapper },
+    );
+    await waitFor(() => {
+      expect(result.current.status.data?.kind).toBe("active");
+    });
+    const model = { id: "claude-haiku-5-5", name: "Claude Haiku 5.5" };
+    await act(async () => {
+      await result.current.choose.mutateAsync(model);
+    });
+    expect(result.current.status.data).toMatchObject({ kind: "active", model });
+  });
+});
+
+describe("useAiModels", () => {
+  const listing = (status: number, body: unknown): HttpPort => ({
+    send: () => Promise.resolve({ status, headers: {}, body: JSON.stringify(body) }),
+  });
+  const claudeList = {
+    data: [{ id: "claude-sonnet-5-5", display_name: "Claude Sonnet 5.5", lifecycle: "active" }],
+  };
+
+  it("asks nothing while disabled", async () => {
+    const send = jest.fn<HttpPort["send"]>(() => Promise.reject(new Error("unexpected")));
+    const { wrapper } = setup({ store: memoryAiKeyStore(KEY).port, http: { send } });
+    const { result } = await renderHook(() => useAiModels(false), { wrapper });
+    expect(result.current.fetchStatus).toBe("idle");
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("lists the models of the stored key, and is stale at once because it has no max-age", async () => {
+    const { wrapper, client } = setup({
+      store: memoryAiKeyStore(KEY).port,
+      http: listing(200, claudeList),
+    });
+    const { result } = await renderHook(() => useAiModels(true), { wrapper });
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+    expect(result.current.data).toEqual({
+      kind: "success",
+      data: {
+        models: [{ id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" }],
+        recommendedId: "claude-sonnet-5-5",
+        chosenId: null,
+      },
+    });
+    // DEFAULT_MAX_AGE_SECONDS (0) from staleTimeFor: nothing is hardcoded in the hook.
+    expect(
+      client
+        .getQueryCache()
+        .find({ queryKey: ["aiModels", "claude"] })
+        ?.isStale(),
+    ).toBe(true);
+  });
+
+  it("returns an invalid key and no key as values, not as errors", async () => {
+    const invalid = setup({ store: memoryAiKeyStore(KEY).port, http: listing(401, {}) });
+    const rejected = await renderHook(() => useAiModels(true), { wrapper: invalid.wrapper });
+    await waitFor(() => {
+      expect(rejected.result.current.isSuccess).toBe(true);
+    });
+    expect(rejected.result.current.data).toEqual({ kind: "invalid" });
+    const none = setup();
+    const empty = await renderHook(() => useAiModels(true), { wrapper: none.wrapper });
+    await waitFor(() => {
+      expect(empty.result.current.isSuccess).toBe(true);
+    });
+    expect(empty.result.current.data).toEqual({ kind: "no_key" });
+  });
+
+  it("throws an OutcomeError when the AI cannot be reached", async () => {
+    const { wrapper } = setup({ store: memoryAiKeyStore(KEY).port, http: listing(500, {}) });
+    const { result } = await renderHook(() => useAiModels(true), { wrapper });
+    await waitFor(() => {
+      expect(result.current.isError).toBe(true);
+    });
+    const error = result.current.error;
+    expect(error).toBeInstanceOf(OutcomeError);
+    expect(error instanceof OutcomeError && error.outcome).toEqual({
+      kind: "transport_failure",
+      cause: "network",
+    });
   });
 });

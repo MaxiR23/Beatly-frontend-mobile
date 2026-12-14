@@ -10,6 +10,7 @@ export const toneColor = {
   inverse: color.text.inverse,
   error: color.status.error,
   success: color.status.success,
+  ai: color.ai.label,
 } as const;
 
 export type Tone = keyof typeof toneColor;

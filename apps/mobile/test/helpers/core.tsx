@@ -654,7 +654,7 @@ export function makeAuth(overrides: Partial<MockAuth> = {}): MockAuth {
   return { ...baseAuth(), ...overrides };
 }
 
-// An in-memory AI key store for the screen and hook tests; read() shows what is stored.
+// An in-memory AI key store for the screen and hook tests; read() shows what is stored and key() the key inside it.
 export function memoryAiKeyStore(initial: string | null = null) {
   let value = initial;
   const port: AiKeyStorePort = {
@@ -671,6 +671,19 @@ export function memoryAiKeyStore(initial: string | null = null) {
   return {
     port,
     read: () => value,
+    // The key inside the stored record (the store holds the AI and the key as one JSON value); a raw key is its own key.
+    key: (): string | null => {
+      if (value === null) return null;
+      try {
+        const parsed: unknown = JSON.parse(value);
+        if (typeof parsed === "object" && parsed !== null && "key" in parsed) {
+          return typeof parsed.key === "string" ? parsed.key : null;
+        }
+      } catch {
+        return value;
+      }
+      return value;
+    },
   };
 }
 
@@ -1007,7 +1020,7 @@ export function makeCore(
     log,
   });
   const core: Core = {
-    aiKey: createAiKeyService({ http: aiKeyHttp, store: aiKeyStore, log }),
+    aiKey: createAiKeyService({ http: aiKeyHttp, store: aiKeyStore, storage, log }),
     activity: { listRecents, logPlay, registerRecent },
     album: { getAlbum },
     artists: { getArtist },
