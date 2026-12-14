@@ -186,13 +186,15 @@ export function createAiKeyService(deps: {
   function statusOf(stored: Stored): AiKeyStatus {
     const { record, selection, provider } = stored;
     if (record?.provider !== provider) return { kind: "none", provider };
-    const model = selection?.model ?? null;
+    // A key with no stored model (issue 180's raw key) uses the AI's recommended one; nothing is written for it.
+    const fallback = clients[provider].recommendedModel;
+    const model = selection?.model ?? { id: fallback, name: fallback };
     return {
       kind: "active",
       provider,
       lastFour: record.key.slice(-4),
       model,
-      recommended: model !== null && model.id === selection?.recommendedId,
+      recommended: model.id === (selection?.recommendedId ?? fallback),
     };
   }
 
@@ -270,7 +272,7 @@ export function createAiKeyService(deps: {
         data: {
           models: withRecommendedFirst(verdict.models, recommendedId),
           recommendedId,
-          chosenId: stored.selection?.model?.id ?? null,
+          chosenId: stored.selection?.model?.id ?? recommendedId,
         },
       };
     },
@@ -282,7 +284,8 @@ export function createAiKeyService(deps: {
         await writeSelection({
           provider: stored.provider,
           model: { id: model.id, name: model.name },
-          recommendedId: stored.selection?.recommendedId ?? null,
+          recommendedId:
+            stored.selection?.recommendedId ?? clients[stored.provider].recommendedModel,
         });
       } catch {
         return failure("write");

@@ -42,13 +42,13 @@ import { makeCore, memoryAiKeyStore, Wrapper } from "../helpers/core.tsx";
 
 const KEY = "sk-ant-FAKE-not-a-real-key-0000";
 
-// A raw key stored by issue 180 reads as a Claude key with no model yet.
+// A raw key stored by issue 180 reads as a Claude key using the recommended model.
 const LEGACY_ACTIVE = {
   kind: "active",
   provider: "claude",
   lastFour: "0000",
-  model: null,
-  recommended: false,
+  model: { id: "claude-sonnet-5-5", name: "claude-sonnet-5-5" },
+  recommended: true,
 } as const;
 // What a save shows when the AI's list is unreadable: the recommended constant as the model.
 const SAVED_ACTIVE = {
@@ -331,7 +331,7 @@ describe("useAiModels", () => {
       data: {
         models: [{ id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" }],
         recommendedId: "claude-sonnet-5-5",
-        chosenId: null,
+        chosenId: "claude-sonnet-5-5",
       },
     });
     // DEFAULT_MAX_AGE_SECONDS (0) from staleTimeFor: nothing is hardcoded in the hook.

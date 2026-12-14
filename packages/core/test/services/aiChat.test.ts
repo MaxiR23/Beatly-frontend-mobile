@@ -12,7 +12,7 @@
 // - at most the last 10 messages including the new one, starting with a user message; assistant turns as their reply JSON
 // - 4096 output tokens, an abort at 45 s, store false to ChatGPT and Gemini, every AI sent the one AI_SYSTEM_INSTRUCTIONS
 // - the track context as a JSON-encoded now_playing block in the newest user turn only, never in the system instructions, an artist that tries to close the block stays inside it
-// - no_key with nothing stored, with a key of another AI than the chosen one (nothing is sent) and with no model; a storage failure on a read
+// - no_key with nothing stored, with a key of another AI than the chosen one (nothing is sent); a key with no stored model uses the AI's recommended one; a storage failure on a read
 // - the no-leak assertion: no outcome and no log entry carries the key, the message or the reply
 // - Not applicable: expected-empty, because an answer always has content; ok:false reasons, because the AIs have no envelope
 //
@@ -323,10 +323,15 @@ describe("aiChat.ask", () => {
     expect(http.requests).toHaveLength(0);
   });
 
-  it("is no_key when no model is chosen", async () => {
-    const { chat, http } = setup(reply({}), { model: null });
-    expect(await chat.ask(asking())).toEqual({ kind: "no_key" });
-    expect(http.requests).toHaveLength(0);
+  it("uses the recommended model, not no_key, for a key with no stored model", async () => {
+    const { chat, http } = setup(reply(ANSWERED.claude(JSON.stringify(ANSWER))), { model: null });
+    expect(await chat.ask(asking())).toEqual({
+      kind: "reply",
+      reply: { type: "answer", text: "Jazz began in New Orleans." },
+      provider: "claude",
+      model: MODELS.claude,
+    });
+    expect(bodyOf(http).model).toBe(MODELS.claude);
   });
 
   it("is a storage failure when a store cannot be read", async () => {

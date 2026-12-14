@@ -102,13 +102,15 @@ Duration: the resolver returns the chosen format's duration (`approxDurationMs`)
 
 `/player`, a see-through modal (`transparentModal`) above the tabs that slides up, opened from the mini player. A downward drag from the header, or from the column at its top, closes it; a short one springs back. Close pops, or replaces with `/`. Under reduce motion the route fades in and out and the drag does not move the player. With the sheet open, Android back and the VoiceOver escape close the sheet first, with its reverse motion, and the player stays; a second back or escape closes the player.
 
-An artist or an album of Related, or Go to artist and Go to album of the track menu, closes the player and pushes `/artist/[id]` or `/album/[id]` in the current tab.
+An artist or an album of Related closes the player and pushes `/artist/[id]` or `/album/[id]` in the current tab. Go to artist, Go to album and Ask about this song of the track menu close the player too; the first two push the same routes, the last opens the AI chat (`ai-chat.md`) with that track.
 
 ## i18n namespace
 
 `player`, `trackMenu` (the heart's labels and the menu) and `common`.
 
 ## Checked by hand
+
+Opening the chat from the player's track menu on a device (the player closing, then the chat rising): see `track-menu.md`, Checked by hand.
 
 Issue 170, on an iPhone and an Android phone with the native build: playback continuing with the app in the background and the phone locked; a track ending while locked and the next one starting with the lock screen updating; title, artists, album, cover and the real duration (a fragmented MP4 track at its real length) on the lock screen and Control Center; pause, play, next and previous from the lock screen, previous within 3 s and after 3 s, with repeat one on, and at the last track with autoplay on and off; the controls gone after the list ends and after sign-out; a phone call during playback; one previous and one next button, no duplicates, on the Android notification; Expo Go on both platforms not crashing.
 

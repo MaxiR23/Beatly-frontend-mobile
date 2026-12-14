@@ -10,6 +10,7 @@
 // - with an active key the launcher opens the chat over the content, which stays mounted behind it
 // - closing from the chat: the panel stays through the close animation and is gone at its end
 // - the conversation is erased when the chat closes (the session feedback sheet having asked that day already): reopening shows the empty state and none of the earlier messages
+// - reopening while the close animation has not finished (from the tab and with a track): the earlier messages are gone and the next question is sent with an empty history
 // - the chat closing by itself when the key is removed while it is open
 //
 // Run with: pnpm --filter @beatly/mobile test -- AiChatHost
@@ -29,7 +30,7 @@ import { AiChatHost } from "../../../src/screens/aiChat/AiChatHost.tsx";
 import { createTestQueryClient } from "../../helpers/queryClient.ts";
 import { makeCore, Wrapper } from "../../helpers/core.tsx";
 import { Insets } from "../../helpers/insets.tsx";
-import { activeAi, answerOf } from "./aiChatHelpers.tsx";
+import { activeAi, answerOf, track } from "./aiChatHelpers.tsx";
 
 const en = resources.en.aiChat;
 const realTiming = Animated.timing;
@@ -77,6 +78,21 @@ function Opener() {
   );
 }
 
+function TrackOpener() {
+  const chat = useAiChat();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="open chat with track"
+      onPress={() => {
+        chat.open({ track });
+      }}
+    >
+      <Text>behind with track</Text>
+    </Pressable>
+  );
+}
+
 async function setup(options: { active: boolean }) {
   const ai = activeAi();
   const ctx = makeCore({
@@ -89,6 +105,7 @@ async function setup(options: { active: boolean }) {
       <Insets>
         <AiChatHost>
           <Opener />
+          <TrackOpener />
         </AiChatHost>
       </Insets>
     </Wrapper>,
@@ -165,6 +182,50 @@ describe("the AI chat host", () => {
     expect(screen.queryByText("my private question")).toBeNull();
     expect(screen.queryByText("a private reply")).toBeNull();
   });
+
+  it.each(["from the tab", "with a track"] as const)(
+    "starts a fresh conversation when reopened %s while it is still closing",
+    async (how) => {
+      const { client, ai, aiAsk } = await setup({ active: true });
+      const today = new Date();
+      const day = `${String(today.getFullYear())}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+      await ai.storage.set(AI_FEEDBACK_DAY_KEY, day);
+      await waitFor(() => {
+        expect(client.getQueryData(aiKeyQueryKey)).toBeDefined();
+      });
+      await open();
+      await fireEvent.changeText(
+        await screen.findByLabelText(en.fieldLabel),
+        "my private question",
+      );
+      await fireEvent.press(screen.getByRole("button", { name: en.send }));
+      expect(await screen.findByText("a private reply")).toBeTruthy();
+
+      holdTimings();
+      await fireEvent.press(screen.getByRole("button", { name: en.close }));
+      await act(async () => {
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 0);
+        });
+      });
+      // The close never finishes: the chat is opened again half way through it.
+      await fireEvent.press(
+        screen.getByRole("button", {
+          name: how === "from the tab" ? "open chat" : "open chat with track",
+          includeHiddenElements: true,
+        }),
+      );
+      expect(screen.queryByText("my private question")).toBeNull();
+      expect(screen.queryByText("a private reply")).toBeNull();
+
+      await fireEvent.changeText(await screen.findByLabelText(en.fieldLabel), "a new question");
+      await fireEvent.press(screen.getByRole("button", { name: en.send }));
+      await waitFor(() => {
+        expect(aiAsk).toHaveBeenCalledTimes(2);
+      });
+      expect(aiAsk.mock.calls[1]?.[0].history).toEqual([]);
+    },
+  );
 
   it("closes by itself when the key is removed while the chat is open", async () => {
     const { client, core, ai } = await setup({ active: true });

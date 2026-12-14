@@ -154,17 +154,18 @@ describe("aiKey.status", () => {
     );
   });
 
-  it("reads a raw key stored by issue 180 as a Claude key", async () => {
-    const { service } = setup({ record: KEY });
+  it("reads a raw key stored by issue 180 as a Claude key using the recommended model", async () => {
+    const { service, storage } = setup({ record: KEY });
     expect(await service.status()).toEqual(
       status({
         kind: "active",
         provider: "claude",
         lastFour: "0000",
-        model: null,
-        recommended: false,
+        model: { id: "claude-sonnet-5-5", name: "claude-sonnet-5-5" },
+        recommended: true,
       }),
     );
+    expect(storage.values.has(AI_SELECTION_KEY)).toBe(false);
   });
 
   it("reads a record of an unknown AI or with an empty key as none", async () => {
@@ -191,8 +192,8 @@ describe("aiKey.status", () => {
         kind: "active",
         provider: "gemini",
         lastFour: "0000",
-        model: null,
-        recommended: false,
+        model: { id: "gemini-4-hydrogen", name: "gemini-4-hydrogen" },
+        recommended: true,
       }),
     );
     expect(log.entries.map((e) => e.message)).toContain("ai_key.selection_schema");
@@ -452,14 +453,19 @@ describe("aiKey.models", () => {
     expect(requests).toHaveLength(1);
   });
 
-  it("has no chosen model before one is stored", async () => {
+  it("checks the recommended model as the chosen one before a model is stored", async () => {
     const { service } = setup({
       record: record("openai", OPENAI_KEY),
       selected: selection("openai"),
     });
     expect(await service.models()).toMatchObject({
       kind: "success",
-      data: { recommendedId: "gpt-6.3-astra", chosenId: null },
+      data: { recommendedId: "gpt-6.3-astra", chosenId: "gpt-6.3-astra" },
+    });
+    const raw = setup({ record: KEY });
+    expect(await raw.service.models()).toMatchObject({
+      kind: "success",
+      data: { recommendedId: "claude-sonnet-5-5", chosenId: "claude-sonnet-5-5" },
     });
   });
 
@@ -476,7 +482,7 @@ describe("aiKey.models", () => {
     });
     expect(await service.models()).toEqual({
       kind: "success",
-      data: { models: [], recommendedId: "claude-sonnet-5-5", chosenId: null },
+      data: { models: [], recommendedId: "claude-sonnet-5-5", chosenId: "claude-sonnet-5-5" },
     });
   });
 
@@ -547,6 +553,31 @@ describe("aiKey.chooseModel", () => {
       model,
       recommendedId: "claude-sonnet-5-5",
     });
+  });
+
+  it("with no prior selection, stores the recommended id so the status labels it", async () => {
+    const recommended = { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" };
+    const a = setup({ record: KEY });
+    expect(await a.service.chooseModel(recommended)).toEqual(
+      status({
+        kind: "active",
+        provider: "claude",
+        lastFour: "0000",
+        model: recommended,
+        recommended: true,
+      }),
+    );
+    const other = { id: "claude-haiku-5-5", name: "Claude Haiku 5.5" };
+    const b = setup({ record: KEY });
+    expect(await b.service.chooseModel(other)).toEqual(
+      status({
+        kind: "active",
+        provider: "claude",
+        lastFour: "0000",
+        model: other,
+        recommended: false,
+      }),
+    );
   });
 
   it("returns a write storage failure when the choice cannot be stored", async () => {

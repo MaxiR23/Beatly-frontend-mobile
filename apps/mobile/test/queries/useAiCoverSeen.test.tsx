@@ -11,7 +11,8 @@
 // - entered: the cache turns to seen at once and the id is written to the storage, so another hook instance and a later launch read it as seen
 // - no id: nothing is read and nothing is written
 // - a storage failure: ready, not animating (the cover draws still)
-// - Not applicable: the cache time from Cache-Control, because the hook reads the device store and has no header
+// - the cache: device data with no max-age, stale at once (the staleTimeFor default), nothing hardcoded in the hook
+// - Not applicable: a cache time from Cache-Control, because the hook reads the device store and has no header
 //
 // Run with: pnpm --filter @beatly/mobile test -- useAiCoverSeen
 //
@@ -24,7 +25,7 @@ import { onlineManager } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
-import { useAiCoverAnimation } from "../../src/queries/useAiCoverSeen.ts";
+import { aiCoverSeenQueryKey, useAiCoverAnimation } from "../../src/queries/useAiCoverSeen.ts";
 import { createTestQueryClient } from "../helpers/queryClient.ts";
 import { makeCore, memoryStorage, Wrapper } from "../helpers/core.tsx";
 
@@ -36,7 +37,7 @@ function setup(storage: StoragePort) {
       {children}
     </Wrapper>
   );
-  return { wrapper };
+  return { wrapper, client };
 }
 
 afterEach(() => {
@@ -76,6 +77,20 @@ describe("useAiCoverAnimation", () => {
       expect(result.current.ready).toBe(true);
     });
     expect(result.current.animate).toBe(false);
+  });
+
+  it("is stale at once, because device data has no max-age", async () => {
+    const { wrapper, client } = setup(memoryStorage());
+    const { result } = await renderHook(() => useAiCoverAnimation("p1"), { wrapper });
+    await waitFor(() => {
+      expect(result.current.ready).toBe(true);
+    });
+    expect(
+      client
+        .getQueryCache()
+        .find({ queryKey: aiCoverSeenQueryKey("p1") })
+        ?.isStale(),
+    ).toBe(true);
   });
 
   it("marks the id seen when it entered: the cache at once and the storage", async () => {

@@ -144,10 +144,9 @@ export function createAiChatService(deps: {
         return { kind: "storage_failure", cause: "read" };
       }
       const provider = selection?.provider ?? record?.provider ?? "claude";
-      if (record?.provider !== provider || selection?.model == null) {
-        return { kind: "no_key" };
-      }
-      const model = selection.model.id;
+      if (record?.provider !== provider) return { kind: "no_key" };
+      // A key with no stored model (issue 180's raw key) uses the AI's recommended one.
+      const model = selection?.model?.id ?? clients[provider].recommendedModel;
       const outcome = await clients[provider].generate({
         key: record.key,
         model,
