@@ -1,0 +1,41 @@
+{
+  "title": "Early Beta",
+  "close": "Close",
+  "nowPlaying": "Now playing",
+  "nowPlayingLine": "{{title}} · {{artist}}",
+  "song": {
+    "heading": "What do you want to know?",
+    "subheading": "Ask me about the song that's playing, or ask me for a playlist."
+  },
+  "general": {
+    "heading": "What do you want to hear?",
+    "subheading": "Tell me the moment, the genre or similar artists."
+  },
+  "tags": {
+    "song": "Song",
+    "playlist": "Playlist",
+    "music": "Music"
+  },
+  "suggestions": {
+    "lyrics": "What are the lyrics about?",
+    "recording": "When and how was it recorded?",
+    "similar": "Make me a playlist like this one",
+    "workout": "For working out, American rap",
+    "study": "Chill, for studying",
+    "preparty": "Cumbia for the pre-party",
+    "trap": "How did trap begin?"
+  },
+  "placeholder": {
+    "song": "Ask about this song…",
+    "general": "E.g.: songs for working out, trap"
+  },
+  "fieldLabel": "Your question",
+  "send": "Send",
+  "musicOnly": "It only answers about music.",
+  "typing": "The AI is typing",
+  "refusal": "I can only talk about music.",
+  "invalid": "I couldn't put it together. Try again.",
+  "unanswered": "I couldn't answer. Try again.",
+  "keyRejected": "Your API key no longer works. Check it in Settings.",
+  "playlistIntro": "I made you this playlist: {{title}}"
+}

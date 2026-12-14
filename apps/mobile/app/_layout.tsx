@@ -1,4 +1,4 @@
-// INFO: root layout of the app; wires the core and the providers, mounts only an empty placeholder under the splash while the session or the profile is unknown (a failed profile read draws its error there), keeps a cold deep link to a tab route while the session is unknown and opens it once the gate allows home, gates the routes by the session status and the onboarding (the device mark, or the profile's onboarding_completed_at: a pending onboarding opens the onboarding), hides the splash once the matching screen is mounted and mounts the player's autoplay and the next cover's prefetch while signed in, and provides the window's insets to the sheets.
+// INFO: root layout of the app; wires the core and the providers, mounts only an empty placeholder under the splash while the session or the profile is unknown (a failed profile read draws its error there), keeps a cold deep link to a tab route while the session is unknown and opens it once the gate allows home, gates the routes by the session status and the onboarding (the device mark, or the profile's onboarding_completed_at: a pending onboarding opens the onboarding), hides the splash once the matching screen is mounted and mounts the player's autoplay and the next cover's prefetch while signed in, provides the window's insets to the sheets, and wraps the navigators in the host of the AI chat, which rises over the whole app.
 import { color } from "@beatly/ui";
 import {
   Stack,
@@ -19,6 +19,7 @@ import { CoreProvider } from "../src/providers/CoreProvider.tsx";
 import { QueryProvider } from "../src/providers/QueryProvider.tsx";
 import { SessionProvider, useSession } from "../src/providers/SessionProvider.tsx";
 import { WindowInsetsProvider } from "../src/providers/WindowInsetsProvider.tsx";
+import { AiChatHost } from "../src/screens/aiChat/AiChatHost.tsx";
 import { Autoplay } from "../src/screens/player/Autoplay.tsx";
 import { NextCoverPrefetch } from "../src/screens/player/NextCoverPrefetch.tsx";
 import { playerRouteOptions } from "../src/screens/player/playerRoute.ts";
@@ -87,31 +88,33 @@ function RootNavigator() {
 
   return (
     <>
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: color.surface.base },
-        }}
-      >
-        <Stack.Protected
-          guard={gate === "deciding" || gate === "failed" || opening !== null}
-          redirectTo={landing}
+      <AiChatHost>
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: color.surface.base },
+          }}
         >
-          <Stack.Screen name="session-pending" />
-        </Stack.Protected>
-        <Stack.Protected guard={gate === "onboarding" || opening !== null} redirectTo={landing}>
-          <Stack.Screen name="onboarding" />
-        </Stack.Protected>
-        <Stack.Protected guard={gate === "home"} redirectTo={landing}>
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="player" options={playerRouteOptions(reduceMotion)} />
-        </Stack.Protected>
-        <Stack.Protected guard={gate === "signed_out" || opening !== null} redirectTo={landing}>
-          <Stack.Screen name="login" />
-          <Stack.Screen name="sign-up" />
-        </Stack.Protected>
-        <Stack.Screen name="auth/callback" />
-      </Stack>
+          <Stack.Protected
+            guard={gate === "deciding" || gate === "failed" || opening !== null}
+            redirectTo={landing}
+          >
+            <Stack.Screen name="session-pending" />
+          </Stack.Protected>
+          <Stack.Protected guard={gate === "onboarding" || opening !== null} redirectTo={landing}>
+            <Stack.Screen name="onboarding" />
+          </Stack.Protected>
+          <Stack.Protected guard={gate === "home"} redirectTo={landing}>
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="player" options={playerRouteOptions(reduceMotion)} />
+          </Stack.Protected>
+          <Stack.Protected guard={gate === "signed_out" || opening !== null} redirectTo={landing}>
+            <Stack.Screen name="login" />
+            <Stack.Screen name="sign-up" />
+          </Stack.Protected>
+          <Stack.Screen name="auth/callback" />
+        </Stack>
+      </AiChatHost>
       {status === "signed_in" ? (
         <>
           <Autoplay />

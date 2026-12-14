@@ -1,4 +1,4 @@
-// INFO: three bars rising and falling out of phase while playing, frozen where they stand while paused, at fixed heights under reduce motion; decorative.
+// INFO: three bars rising and falling out of phase while playing, frozen where they stand while paused, at fixed heights under reduce motion, in the accent color or the AI's; decorative.
 import { useEffect, useState } from "react";
 import { Animated, Easing, StyleSheet, View } from "react-native";
 
@@ -10,10 +10,16 @@ import { layout, spacing } from "../tokens/spacing.ts";
 interface NowPlayingBarsProps {
   state: "playing" | "paused";
   reduceMotion: boolean;
+  tone?: "accent" | "ai";
   testID?: string;
 }
 
-export function NowPlayingBars({ state, reduceMotion, testID }: NowPlayingBarsProps) {
+export function NowPlayingBars({
+  state,
+  reduceMotion,
+  tone = "accent",
+  testID,
+}: NowPlayingBarsProps) {
   const [scales] = useState(() =>
     motion.nowPlaying.staticScales.map((initial) => new Animated.Value(initial)),
   );
@@ -58,7 +64,11 @@ export function NowPlayingBars({ state, reduceMotion, testID }: NowPlayingBarsPr
       {scales.map((scale, index) => (
         <Animated.View
           key={`bar-${String(index)}`}
-          style={[styles.bar, { transform: [{ scaleY: scale }] }]}
+          style={[
+            styles.bar,
+            tone === "ai" ? styles.barAi : null,
+            { transform: [{ scaleY: scale }] },
+          ]}
           testID="now-playing-bar"
         />
       ))}
@@ -80,4 +90,5 @@ const styles = StyleSheet.create({
     backgroundColor: color.accent.primary,
     transformOrigin: "bottom",
   },
+  barAi: { backgroundColor: color.ai.accent },
 });

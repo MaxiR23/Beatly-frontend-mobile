@@ -1,4 +1,4 @@
-// INFO: motion tokens: the duration scale, the easing of a surface entering and leaving the screen, the one spring used app-wide, the opacity a pressed control drops to, the scale a paused player cover drops to, the scale the player drops to behind the open sheet, the scale a control enters from, the detail play button's fade, shrink and scale-in durations, the now playing bars' fall, loop periods and static heights, the points the sheet handle rises in each bounce of its nudge, the thresholds of the vertical drag (the player's close, the sheet's open and close), the speed and rest of a scrolling title, the edge zone and speed of a reorder list's auto-scroll, the scroll each detail header layer takes to fade, the scale the hero cover shrinks to, the share of a fade the top bar leads by, the detail entry cascade's duration, stagger, offset, first row step and post-navigation delay, how long a brief notice stays, how long each onboarding phrase stays, the logo's lowest bar scale and each bar's period, and how long a picture loaded from the network fades in.
+// INFO: motion tokens: the duration scale, the easing of a surface entering and leaving the screen, the one spring used app-wide, the opacity a pressed control drops to, the scale a paused player cover drops to, the scale the player drops to behind the open sheet, the scale a control enters from, the detail play button's fade, shrink and scale-in durations, the now playing bars' fall, loop periods and static heights, the points the sheet handle rises in each bounce of its nudge, the thresholds of the vertical drag (the player's close, the sheet's open and close), the speed and rest of a scrolling title, the edge zone and speed of a reorder list's auto-scroll, the scroll each detail header layer takes to fade, the scale the hero cover shrinks to, the share of a fade the top bar leads by, the chat's typing dots, the detail entry cascade's duration, stagger, offset, first row step and post-navigation delay, how long a brief notice stays, how long each onboarding phrase stays, the logo's lowest bar scale and each bar's period, and how long a picture loaded from the network fades in.
 export const motion = {
   duration: {
     fast: 150,
@@ -79,6 +79,8 @@ export const motion = {
     // Must stay <= 1: above 1 the bar and the floating buttons would both take touches at once.
     barLead: 0.5,
   },
+  // The chat's typing dots: each dot's loop period, the delay between one dot and the next, the points it rises at the top of its loop and the opacity it rests at.
+  typing: { period: 1100, stagger: 150, rise: 3, restOpacity: 0.25 },
   detailCascade: {
     // Milliseconds each block of a detail screen takes to enter (opacity 0 and offset lower, to rest).
     duration: 300,

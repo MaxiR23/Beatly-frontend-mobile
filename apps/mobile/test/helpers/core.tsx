@@ -7,7 +7,7 @@
 //
 // What is covered:
 // apps/mobile/test/screens, apps/mobile/test/queries, apps/mobile/test/providers, apps/mobile/test/app
-// (the AI key service over an in-memory store and an inline http port, the stateful likes mirror, credits, membership, add, create-with-track, remove and move fakes, the activity writes, a play and a recent, the playback controller over an inline player, the up next, lyrics and related fixtures and fakes, the profile and its update, recents, playlists, playlist detail, liked, genre header with its tracks, playlist track, library, library artist entry, library item, the saved read, add and remove, created playlist, genres, new releases, search album and artist fixtures and fakes, the in-memory storage, the autoplay setting, the onboarding mark over the in-memory storage, the onboarding artists, similar artists (empty by default), completion and finish fakes with the recommendations generate and the full recommendations fixture,  the bug reports fixtures and fakes (including the triage fixtures with a reporter, the list and the status update), and the page builder)
+// (the AI key service over an in-memory store and an inline http port, the AI chat as a recorded fake, the stateful likes mirror, credits, membership, add, create-with-track, remove and move fakes, the activity writes, a play and a recent, the playback controller over an inline player, the up next, lyrics and related fixtures and fakes, the profile and its update, recents, playlists, playlist detail, liked, genre header with its tracks, playlist track, library, library artist entry, library item, the saved read, add and remove, created playlist, genres, new releases, search album and artist fixtures and fakes, the in-memory storage, the autoplay setting, the onboarding mark over the in-memory storage, the onboarding artists, similar artists (empty by default), completion and finish fakes with the recommendations generate and the full recommendations fixture,  the bug reports fixtures and fakes (including the triage fixtures with a reporter, the list and the status update), and the page builder)
 //
 import type {
   ActivityService,
@@ -61,7 +61,13 @@ import type {
   TracksService,
   UpNext,
 } from "@beatly/core";
-import type { AiKeyStorePort, HttpPort, SheetNudgeService } from "@beatly/core";
+import type {
+  AiAskInput,
+  AiAskOutcome,
+  AiKeyStorePort,
+  HttpPort,
+  SheetNudgeService,
+} from "@beatly/core";
 import {
   createAiKeyService,
   createPlaybackController,
@@ -786,6 +792,8 @@ export function makeCore(
     storage?: StoragePort;
     aiKeyStore?: AiKeyStorePort;
     aiKeyHttp?: HttpPort;
+    // What the AI chat answers; fails with a network cause by default.
+    aiAsk?: (input: AiAskInput) => Promise<AiAskOutcome>;
     sheetNudge?: SheetNudgeService;
     resolve?: StreamResolver["resolve"];
   } = {},
@@ -1010,6 +1018,9 @@ export function makeCore(
   const aiKeyHttp: HttpPort = options.aiKeyHttp ?? {
     send: () => Promise.reject(new Error("unexpected AI key request")),
   };
+  const aiAsk = jest.fn<(input: AiAskInput) => Promise<AiAskOutcome>>(
+    options.aiAsk ?? (() => Promise.resolve({ kind: "failed", cause: "network" })),
+  );
   const player = makePlayer();
   const resolve = jest.fn<StreamResolver["resolve"]>(
     options.resolve ?? ((id) => Promise.resolve({ kind: "resolved", url: `test://audio/${id}` })),
@@ -1020,6 +1031,7 @@ export function makeCore(
     log,
   });
   const core: Core = {
+    aiChat: { ask: aiAsk },
     aiKey: createAiKeyService({ http: aiKeyHttp, store: aiKeyStore, storage, log }),
     activity: { listRecents, logPlay, registerRecent },
     album: { getAlbum },
@@ -1118,6 +1130,7 @@ export function makeCore(
     updatePlaylist,
     deletePlaylist,
     storage,
+    aiAsk,
     playback,
     player,
     resolve,

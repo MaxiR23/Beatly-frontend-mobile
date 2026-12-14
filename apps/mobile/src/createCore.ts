@@ -1,6 +1,7 @@
 // INFO: wires the adapters and the services once, at app start; takes no argument so route tests can replace this module.
 import {
   createActivityService,
+  createAiChatService,
   createAiKeyService,
   createAlbumService,
   createArtistsService,
@@ -30,6 +31,7 @@ import {
 } from "@beatly/core";
 import type {
   ActivityService,
+  AiChatService,
   AiKeyService,
   AlbumService,
   ArtistsService,
@@ -70,6 +72,7 @@ import { readPublicEnv } from "./env.ts";
 import { resolveOnlyOnline } from "./queries/onlineManager.ts";
 
 export interface Core {
+  readonly aiChat: AiChatService;
   readonly aiKey: AiKeyService;
   readonly activity: ActivityService;
   readonly album: AlbumService;
@@ -138,8 +141,11 @@ export function createCore(): Core {
     device: readDevice(),
     log,
   });
+  // One store adapter for the key's service and for the chat that reads it.
+  const aiKeyStore = createAiKeyStoreAdapter();
   return {
-    aiKey: createAiKeyService({ http, store: createAiKeyStoreAdapter(), storage, log }),
+    aiChat: createAiChatService({ http, store: aiKeyStore, storage, log }),
+    aiKey: createAiKeyService({ http, store: aiKeyStore, storage, log }),
     activity,
     album: createAlbumService(client),
     artists: createArtistsService(client),

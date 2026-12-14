@@ -1,5 +1,6 @@
 // INFO: the bundled translations, one namespace per screen plus common for
 // the states every screen draws (ADR 009). Bundled, so init is synchronous.
+import enAiChat from "./en/aiChat.json";
 import enAlbum from "./en/album.json";
 import enArtist from "./en/artist.json";
 import enAuthCallback from "./en/authCallback.json";
@@ -19,6 +20,7 @@ import enSettings from "./en/settings.json";
 import enSignUp from "./en/signUp.json";
 import enTabs from "./en/tabs.json";
 import enTrackMenu from "./en/trackMenu.json";
+import esAiChat from "./es/aiChat.json";
 import esAlbum from "./es/album.json";
 import esArtist from "./es/artist.json";
 import esAuthCallback from "./es/authCallback.json";
@@ -42,6 +44,7 @@ import esTrackMenu from "./es/trackMenu.json";
 export const resources = {
   es: {
     common: esCommon,
+    aiChat: esAiChat,
     bugReports: esBugReports,
     album: esAlbum,
     artist: esArtist,
@@ -63,6 +66,7 @@ export const resources = {
   },
   en: {
     common: enCommon,
+    aiChat: enAiChat,
     bugReports: enBugReports,
     album: enAlbum,
     artist: enArtist,

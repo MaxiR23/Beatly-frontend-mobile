@@ -3,6 +3,7 @@
 // needs an icon; back and more draw the Material 3 glyph on Android (ADR 027).
 import {
   ArrowLeft,
+  ArrowUp,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -35,6 +36,7 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
+  Sparkles,
   Star,
   Trash,
   TriangleAlert,
@@ -48,6 +50,7 @@ import { isAndroidVariant } from "./platform.ts";
 import { toneColor, type Tone } from "./tone.ts";
 
 const glyphs = {
+  arrowUp: ArrowUp,
   alert: TriangleAlert,
   check: Check,
   chevronDown: ChevronDown,
@@ -78,6 +81,7 @@ const glyphs = {
   shuffle: Shuffle,
   skipBack: SkipBack,
   skipForward: SkipForward,
+  sparkles: Sparkles,
   star: Star,
   trash: Trash,
   user: User,

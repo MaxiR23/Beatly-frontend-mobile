@@ -11,6 +11,7 @@ export const toneColor = {
   error: color.status.error,
   success: color.status.success,
   ai: color.ai.label,
+  aiAccent: color.ai.accent,
 } as const;
 
 export type Tone = keyof typeof toneColor;

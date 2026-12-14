@@ -1,0 +1,41 @@
+{
+  "title": "Early Beta",
+  "close": "Cerrar",
+  "nowPlaying": "Sonando ahora",
+  "nowPlayingLine": "{{title}} · {{artist}}",
+  "song": {
+    "heading": "¿Qué querés saber?",
+    "subheading": "Preguntame sobre la canción que está sonando, o pedime una playlist."
+  },
+  "general": {
+    "heading": "¿Qué querés escuchar?",
+    "subheading": "Contame el momento, el género o artistas parecidos."
+  },
+  "tags": {
+    "song": "Canción",
+    "playlist": "Playlist",
+    "music": "Música"
+  },
+  "suggestions": {
+    "lyrics": "¿De qué habla la letra?",
+    "recording": "¿Cuándo y cómo se grabó?",
+    "similar": "Armame una playlist parecida a esta",
+    "workout": "Para entrenar, rap americano",
+    "study": "Tranqui para estudiar",
+    "preparty": "Cumbia para la previa",
+    "trap": "¿Cómo nació el trap?"
+  },
+  "placeholder": {
+    "song": "Preguntá sobre esta canción…",
+    "general": "Ej: canciones para entrenar, trap"
+  },
+  "fieldLabel": "Tu pregunta",
+  "send": "Enviar",
+  "musicOnly": "Solo responde sobre música.",
+  "typing": "La IA está escribiendo",
+  "refusal": "Solo puedo hablar de música.",
+  "invalid": "No pude armarla. Probá de nuevo.",
+  "unanswered": "No pude responder. Probá de nuevo.",
+  "keyRejected": "Tu clave de API ya no funciona. Revisala en Ajustes.",
+  "playlistIntro": "Te armé esta playlist: {{title}}"
+}

@@ -1,0 +1,287 @@
+// INFO: the AI chat, full screen: a header (close arrow, the AI's mark and "Early Beta"), the song now playing as context when one is loaded, a list that sits at the bottom with its empty state (a heading, a subheading and four labelled suggestions, the set of a song or the general one, entering like the detail cascade) or the conversation (each new message entering the same way; the AI's text drawn as plain text, never as links, markup or a selectable run), the typing indicator while an answer is on its way, and the message field with its line under it. A failed answer is an AI message, with its retry when the message can be sent again. The conversation lives in this component's state only: it is gone when the screen unmounts. A playlist reply draws its intro line with the title until its card exists. Android back closes it like the arrow.
+import { AI_MAX_MESSAGE_CHARS, type AiTrackContext } from "@beatly/core";
+import { border, color, layout, radius, spacing } from "@beatly/ui";
+import {
+  Cascade,
+  ChatBubble,
+  Cover,
+  GradientFill,
+  Icon,
+  IconButton,
+  Link,
+  MessageField,
+  NowPlayingBars,
+  SuggestionRow,
+  Text,
+  TypingDots,
+} from "@beatly/ui/native";
+import { useEffect, useRef, useState } from "react";
+import {
+  BackHandler,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+} from "react-native";
+
+import { useT } from "../../adapters/i18n.ts";
+import { useAiChatSession, type ChatEntry } from "../../queries/useAiChat.ts";
+import { useWindowInsets } from "../../providers/WindowInsetsProvider.tsx";
+import { usePlayback } from "../player/usePlayback.ts";
+import { useReduceMotion } from "../player/useReduceMotion.ts";
+import { generalSuggestions, songSuggestions } from "./suggestions.ts";
+
+interface AiChatScreenProps {
+  onRequestClose: () => void;
+}
+
+export function AiChatScreen({ onRequestClose }: AiChatScreenProps) {
+  const t = useT("aiChat");
+  const tc = useT("common");
+  const insets = useWindowInsets();
+  const reduceMotion = useReduceMotion();
+  const track = usePlayback((state) => state.current);
+  const status = usePlayback((state) => state.status);
+  const [text, setText] = useState("");
+  const list = useRef<ScrollViewInstance>(null);
+
+  const artist = track?.artists.map((a) => a.name).join(", ") ?? "";
+  const context: AiTrackContext | null =
+    track === null ? null : { title: track.title, artist, album: track.album };
+  const session = useAiChatSession(context);
+  const withSong = track !== null;
+  const suggestions = withSong ? songSuggestions : generalSuggestions;
+  const empty = session.entries.length === 0 && !session.pending;
+
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      onRequestClose();
+      return true;
+    });
+    return () => {
+      subscription.remove();
+    };
+  }, [onRequestClose]);
+
+  const send = (message: string) => {
+    session.send(message);
+    setText("");
+  };
+
+  const draw = (entry: ChatEntry) => {
+    if (entry.role === "user") {
+      return (
+        <ChatBubble role="user">
+          <Text tone="inverse">{entry.text}</Text>
+        </ChatBubble>
+      );
+    }
+    switch (entry.kind) {
+      case "answer":
+        return (
+          <ChatBubble role="ai">
+            <Text>{entry.reply.type === "answer" ? entry.reply.text : ""}</Text>
+          </ChatBubble>
+        );
+      case "playlist":
+        return (
+          <ChatBubble role="ai">
+            <Text>
+              {t("playlistIntro", {
+                title: entry.reply.type === "playlist" ? entry.reply.title : "",
+              })}
+            </Text>
+          </ChatBubble>
+        );
+      case "refusal":
+        return (
+          <ChatBubble role="ai">
+            <Text>{t("refusal")}</Text>
+          </ChatBubble>
+        );
+      case "key_rejected":
+        return (
+          <ChatBubble role="ai">
+            <Text>{t("keyRejected")}</Text>
+          </ChatBubble>
+        );
+      case "invalid":
+      case "unanswered":
+        return (
+          <ChatBubble role="ai">
+            <View style={styles.retry}>
+              <Text>{t(entry.kind)}</Text>
+              <Text>
+                <Link
+                  label={tc("retry")}
+                  onPress={() => {
+                    session.retry(entry.forId);
+                  }}
+                />
+              </Text>
+            </View>
+          </ChatBubble>
+        );
+    }
+  };
+
+  return (
+    <KeyboardAvoidingView
+      style={[styles.screen, { paddingTop: insets.top }]}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      testID="ai-chat"
+    >
+      <View style={styles.header}>
+        <IconButton icon="chevronDown" accessibilityLabel={t("close")} onPress={onRequestClose} />
+        <View style={styles.title}>
+          <View style={styles.mark}>
+            <GradientFill direction="diagonal" colors={color.ai.badge} />
+            <Icon name="sparkles" size="sm" />
+          </View>
+          <Text variant="subtitle">{t("title")}</Text>
+        </View>
+        <View style={styles.balance} />
+      </View>
+
+      {track !== null ? (
+        <View style={styles.context} testID="ai-chat-now-playing">
+          <Cover
+            images={track.image === null ? [] : [track.image]}
+            shape="square"
+            size={layout.rowCover}
+          />
+          <View style={styles.contextText}>
+            <Text variant="meta" tone="secondary">
+              {t("nowPlaying")}
+            </Text>
+            <Text variant="rowTitle" numberOfLines={1}>
+              {t("nowPlayingLine", { title: track.title, artist })}
+            </Text>
+          </View>
+          <NowPlayingBars
+            state={status === "playing" ? "playing" : "paused"}
+            reduceMotion={reduceMotion}
+            tone="ai"
+          />
+        </View>
+      ) : null}
+
+      <ScrollView
+        ref={list}
+        style={styles.fill}
+        contentContainerStyle={styles.listContent}
+        keyboardShouldPersistTaps="handled"
+        onContentSizeChange={() => {
+          list.current?.scrollToEnd({ animated: !reduceMotion });
+        }}
+        testID="ai-chat-list"
+      >
+        {empty ? (
+          <Cascade reduceMotion={reduceMotion}>
+            <View style={styles.intro}>
+              <Text variant="display" align="center">
+                {t(withSong ? "song.heading" : "general.heading")}
+              </Text>
+              <Text tone="secondary" align="center">
+                {t(withSong ? "song.subheading" : "general.subheading")}
+              </Text>
+            </View>
+            <View style={styles.suggestions}>
+              {suggestions.map((suggestion) => (
+                <SuggestionRow
+                  key={`${suggestion.tag}-${suggestion.label}`}
+                  tag={t(suggestion.tag)}
+                  label={t(suggestion.label)}
+                  onPress={() => {
+                    send(t(suggestion.label));
+                  }}
+                />
+              ))}
+            </View>
+          </Cascade>
+        ) : (
+          session.entries.map((entry) => (
+            <Cascade key={entry.id} reduceMotion={reduceMotion}>
+              {draw(entry)}
+            </Cascade>
+          ))
+        )}
+        {session.pending ? <TypingDots label={t("typing")} reduceMotion={reduceMotion} /> : null}
+      </ScrollView>
+
+      <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.sm }]}>
+        <MessageField
+          label={t("fieldLabel")}
+          sendLabel={t("send")}
+          placeholder={t(withSong ? "placeholder.song" : "placeholder.general")}
+          value={text}
+          onChangeText={setText}
+          onSend={() => {
+            send(text);
+          }}
+          maxLength={AI_MAX_MESSAGE_CHARS}
+          disabled={session.pending}
+        />
+        <Text variant="meta" tone="secondary" align="center">
+          {t("musicOnly")}
+        </Text>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: color.surface.base },
+  fill: { flex: 1 },
+  header: {
+    height: layout.controlHeight,
+    paddingHorizontal: spacing.sm,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  title: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+  },
+  mark: {
+    width: layout.aiMark,
+    height: layout.aiMark,
+    borderRadius: radius.sm,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  balance: { width: layout.controlHeight },
+  context: {
+    marginHorizontal: layout.gutter,
+    marginTop: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: color.surface.card,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: layout.gap,
+  },
+  contextText: { flex: 1, gap: spacing.xxs },
+  listContent: {
+    flexGrow: 1,
+    justifyContent: "flex-end",
+    gap: spacing.md,
+    padding: layout.gutter,
+  },
+  intro: { gap: spacing.sm, paddingBottom: spacing.sm },
+  suggestions: { gap: spacing.sm },
+  retry: { gap: spacing.xs },
+  footer: {
+    paddingTop: spacing.md,
+    paddingHorizontal: layout.gutter,
+    gap: spacing.sm,
+    borderTopWidth: border.width,
+    borderTopColor: color.overlay.subtle,
+  },
+});

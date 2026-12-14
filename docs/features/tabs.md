@@ -4,7 +4,7 @@ The tab navigator of the signed-in app.
 
 ## Purpose
 
-Four tabs: Home, Explore, Search and Library, icon only on iOS and icon and
+Four tabs: Home, Explore, Search and Library (and a fifth, AI, only while the chosen AI has a key that works), icon only on iOS and icon and
 name on Android, each with an accessible label from `tabs`. Each tab has its own screen (`home.md`, `explore.md`,
 `genre.md`, `search.md`, `library.md`).
 
@@ -28,6 +28,8 @@ pill at the same width, the window width minus `layout.gutter` on each side; on 
 ### Status strip
 
 A single `StatusStrip` (`layout.statusStripHeight`) shows `common:connection.offline` while the device is offline, or the reason a track failed (`player:strip.*`, see `player.md`); a failed track wins over plain offline, so there is never more than one. It is `FloatingTabBar`'s `status` slot: on iOS before 26 above the mini player (or the pill) at the same width and `spacing.xs` gap; on Android inside the docked block, above the mini player or the tab row, `spacing.sm` from the sides and `spacing.xs` apart, inside the fade, which still ends where the tab row starts. `dockedTabBarHeight` and `floatingTabBarClearance` take a `status` flag that adds `layout.statusStripHeight` and the gap, so `useTabBarClearance` keeps the last item above it while it shows. On iOS 26+ the system owns the bottom accessory and has no slot for it, so the strip is an overlay over the native tabs (`BottomStatusOverlay`), placed at the floating bar's stack height plus the mini player's; that offset is an estimate from the floating geometry, like the clearance (issue 144). Offline, queries pause and loaded content stays; they refetch by themselves when the connection returns. See DESIGN.md, Status strip.
+
+The AI tab (`sparkles`, label `tabs:ai`) is the fifth, after Library, and is not a destination: pressing it opens the chat (`ai-chat.md`) and it is never selected. On iOS 26+ it is a `NativeTabs.Trigger` with `disabled` and a `tabPress` listener; elsewhere an item of our bar whose press opens the chat. It is drawn only while `useAiActive()` is true, so with no key, or after the key is deleted, the bar has four tabs. Showing or hiding a native tab remounts the iOS 26+ navigator (expo-router), so saving the first key or deleting it resets the tabs' stacks; this is not worked around. Its route `ai.tsx` sits directly in `(tabs)` only because a trigger needs a route; a link to `/ai` redirects to the home.
 
 ## Platform differences
 
@@ -70,9 +72,11 @@ screen. Back returns to the base screen.
 
 ## i18n namespace
 
-`tabs`: `home`, `explore`, `search`, `library`; `common:connection.offline` and `player:strip.*` for the status strip.
+`tabs`: `home`, `explore`, `search`, `library`, `ai`; `common:connection.offline` and `player:strip.*` for the status strip.
 
 ## Checked by hand
+
+The AI tab on a device: absent with no key, present after saving one, opening the chat on every platform without becoming the selected tab, and the iOS 26+ remount when it appears.
 
 The native tab bar with Liquid Glass, its SF Symbols and VoiceOver labels on
 iOS 26+, the floating pill above the safe area on older iOS, and on Android
