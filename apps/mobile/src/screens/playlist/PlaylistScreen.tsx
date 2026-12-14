@@ -1,7 +1,8 @@
-// INFO: a playlist, own, liked or genre by its source param: the detail base with its cover, title, creator, description, meta line and tracks paged by infinite scroll for own and liked (skeleton rows under the last track while the next page loads); a genre playlist's header and tracks come in one request; unavailable for playlist_not_found; every track has a menu button, with remove from this playlist inside an own playlist; a row under the header plays the whole list from its first track or shuffled from a random one (two pills on the liked playlist), shuffle disabled under two tracks by the backend's count (total_count for own and liked, track_count for genre), loading every remaining page of an own or liked playlist first (leaving the screen before they arrive cancels the start), and a genre playlist can be saved to the library; the play button pauses and resumes the playlist while it is the playback source and the current track's rows are marked; a list plays under the source kind of its playlist kind (own, genre or liked); starting a list registers it as a recent; an own playlist's action row ends with an options button that opens a sheet on both platforms to edit its title and description in a sheet, open the edit mode of its tracks, or delete it after a native confirmation, which goes back; a failed delete shows the error notice and playback is never touched.
+// INFO: a playlist, own, liked or genre by its source param: the detail base with its cover, title, creator, description, meta line and tracks paged by infinite scroll for own and liked (skeleton rows under the last track while the next page loads); a genre playlist's header and tracks come in one request; unavailable for playlist_not_found; every track has a menu button, with remove from this playlist inside an own playlist; a row under the header plays the whole list from its first track or shuffled from a random one (two pills on the liked playlist), shuffle disabled under two tracks by the backend's count (total_count for own and liked, track_count for genre), loading every remaining page of an own or liked playlist first (leaving the screen before they arrive cancels the start), and a genre playlist can be saved to the library; an own AI playlist (source ai) shows Beatly as its creator and its family cover as the hero, which plays its entrance only the first time on this device (the screen waits for that read before drawing) and registers its recent with Beatly as the subtitle; the play button pauses and resumes the playlist while it is the playback source and the current track's rows are marked; a list plays under the source kind of its playlist kind (own, genre or liked); starting a list registers it as a recent; an own playlist's action row ends with an options button that opens a sheet on both platforms to edit its title and description in a sheet, open the edit mode of its tracks, or delete it after a native confirmation, which goes back; a failed delete shows the error notice and playback is never touched.
 import {
   genrePlaylistLibraryInputOf,
   profileName,
+  type AiCover,
   type ImageTiers,
   type PlayableTrack,
   type PlaylistTrack,
@@ -18,6 +19,7 @@ import {
   Picture,
   Text,
   type DetailBody,
+  type AiCoverSpec,
   type DetailRow,
 } from "@beatly/ui/native";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -31,6 +33,7 @@ import { queryFailure } from "../../queries/failureCause.ts";
 import { OutcomeError } from "../../queries/outcomeError.ts";
 import { usePlaylistHeader, usePlaylistTracks } from "../../queries/usePlaylist.ts";
 import { useLibrarySaved, useSetSaved } from "../../queries/useLibrary.ts";
+import { useAiCoverAnimation } from "../../queries/useAiCoverSeen.ts";
 import { useDeletePlaylist } from "../../queries/usePlaylists.ts";
 import { useProfile } from "../../queries/useProfile.ts";
 import { useOnline } from "../../queries/useOnline.ts";
@@ -116,11 +119,18 @@ export function PlaylistScreen() {
       clearTimeout(timer);
     };
   }, [failed]);
+  // An own playlist the AI made: Beatly as its creator and its family cover, entering once per device.
+  const aiCover: AiCover | null =
+    header.data?.source === "user" ? header.data.playlist.cover : null;
+  const aiPlaylistId = header.data?.source === "user" && aiCover !== null ? id : null;
+  const coverEntrance = useAiCoverAnimation(aiPlaylistId);
   const profile = useProfile();
   const owner = profile.data ? profileName(profile.data) : null;
 
   // The cover of each kind.
-  let cover: { images: readonly ImageTiers[]; icon?: "heart" } = { images: [] };
+  let cover: { images: readonly ImageTiers[]; icon?: "heart"; aiCover?: AiCoverSpec } = {
+    images: [],
+  };
   // The legacy url the write routes take; never drawn.
   let coverUrl: string | null = null;
   if (header.data?.source === "genre") {
@@ -129,6 +139,16 @@ export function PlaylistScreen() {
     coverUrl = thumbnails[0] ?? thumbnail_url;
   } else if (header.data?.source === "user") {
     cover = { images: header.data.playlist.mosaic };
+    if (aiCover !== null) {
+      cover.aiCover = {
+        family: aiCover.family,
+        hue: aiCover.hue,
+        title: header.data.playlist.title,
+        mark: tc("brand"),
+        animate: coverEntrance.animate,
+        onEntered: coverEntrance.entered,
+      };
+    }
     coverUrl = header.data.playlist.thumbnail_urls[0] ?? null;
   } else if (header.data?.source === "liked") {
     cover = { images: [], icon: "heart" };
@@ -193,7 +213,11 @@ export function PlaylistScreen() {
         if (tracks.isError) void tracks.refetch();
       },
     };
-  } else if (!header.isSuccess || (kind !== "genre" && !tracks.isSuccess)) {
+  } else if (
+    !header.isSuccess ||
+    (kind !== "genre" && !tracks.isSuccess) ||
+    (aiPlaylistId !== null && !coverEntrance.ready)
+  ) {
     body = { kind: "loading", label: tc("loading") };
   } else {
     const data = header.data;
@@ -204,7 +228,12 @@ export function PlaylistScreen() {
     let meta: Parameters<typeof playlistMeta>[0];
     if (data.source === "user") {
       title = data.playlist.title;
-      creator = owner !== null ? { mark: "avatar", name: owner } : null;
+      creator =
+        data.playlist.source === "ai"
+          ? { mark: "brand", name: tc("brand") }
+          : owner !== null
+            ? { mark: "avatar", name: owner }
+            : null;
       description = data.playlist.description;
       meta = {
         visibility: data.playlist.is_public ? "public" : "private",
@@ -239,7 +268,7 @@ export function PlaylistScreen() {
       if (mode !== undefined) playback.setShuffle(mode === "shuffle");
       void playback.playList(queue.tracks, queue.index, { kind: playbackKind, id, name: title });
       let subtitle: string | null = null;
-      if (data.source === "user") subtitle = owner;
+      if (data.source === "user") subtitle = data.playlist.source === "ai" ? tc("brand") : owner;
       else if (data.source === "genre") subtitle = tc("brand");
       registerRecent.mutate({
         entity_type: "playlist",

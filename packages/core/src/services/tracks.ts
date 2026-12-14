@@ -31,6 +31,7 @@ export function upNextSourceOf(source: PlaybackSource | null): UpNextSource | nu
     case "artist":
     case "search":
     case "track":
+    case "ai":
       return null;
   }
 }

@@ -5,6 +5,7 @@ import {
   createAiCoverSeenService,
   createAiKeyService,
   createAiMenuIntroService,
+  createAiService,
   createAlbumService,
   createArtistsService,
   createAutoplayService,
@@ -37,6 +38,7 @@ import type {
   AiCoverSeenService,
   AiKeyService,
   AiMenuIntroService,
+  AiService,
   AlbumService,
   ArtistsService,
   AuthPort,
@@ -80,6 +82,7 @@ export interface Core {
   readonly aiCoverSeen: AiCoverSeenService;
   readonly aiKey: AiKeyService;
   readonly aiMenuIntro: AiMenuIntroService;
+  readonly ai: AiService;
   readonly activity: ActivityService;
   readonly album: AlbumService;
   readonly artists: ArtistsService;
@@ -150,6 +153,7 @@ export function createCore(): Core {
   // One store adapter for the key's service and for the chat that reads it.
   const aiKeyStore = createAiKeyStoreAdapter();
   return {
+    ai: createAiService({ client, log }),
     aiChat: createAiChatService({ http, store: aiKeyStore, storage, log }),
     aiCoverSeen: createAiCoverSeenService({ storage, log }),
     aiKey: createAiKeyService({ http, store: aiKeyStore, storage, log }),

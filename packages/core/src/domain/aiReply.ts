@@ -1,6 +1,8 @@
 // INFO: the one reply format of the AI chat (ADR 039 (b)): the zod schema that enforces every limit on the client, and the flat JSON schema sent to the three AIs, which accept different subsets of JSON schema, so it has no length or range keyword and the limits are only checked here after parsing.
 import { z } from "zod";
 
+import { hasControlCharacters } from "./ai.ts";
+
 export const AI_COVER_FAMILIES = [
   "energia",
   "calma",
@@ -29,13 +31,7 @@ export const aiCoverSchema = z.object({
 export type AiCover = z.infer<typeof aiCoverSchema>;
 
 // The same rule the backend sets on the tracks it resolves: no control character.
-const noControl = (value: string): boolean => {
-  for (let i = 0; i < value.length; i++) {
-    const code = value.charCodeAt(i);
-    if (code < 0x20 || code === 0x7f) return false;
-  }
-  return true;
-};
+const noControl = (value: string): boolean => !hasControlCharacters(value);
 const trackField = z.string().trim().min(1).max(AI_LIMITS.field).refine(noControl);
 
 export const aiTrackSchema = z.object({ artist: trackField, title: trackField });

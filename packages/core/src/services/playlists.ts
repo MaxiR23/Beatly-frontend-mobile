@@ -1,4 +1,4 @@
-// INFO: the playlists service: the caller's own playlists, a page at a time, over the shared paginated helper, one playlist or the liked one with its tracks, the creation of a playlist, which playlists hold a track, adding a track to one (an already added track counts as added), creating one with a track, moving a track, removing a track, a sequencer that sends a playlist's moves and removes one at a time, in order, and drops the rest after a failure, renaming or describing one, and deleting one (an already deleted playlist counts as deleted).
+// INFO: the playlists service: the caller's own playlists, a page at a time, over the shared paginated helper, one playlist or the liked one with its tracks, the creation of a playlist, which playlists hold a track, adding a track to one (an already added track counts as added), creating one with a track, moving a track, removing a track, a sequencer that sends a playlist's moves and removes one at a time, in order, and drops the rest after a failure, renaming or describing one, deleting one (an already deleted playlist counts as deleted), and creating an AI playlist with its cover and tracks in one request.
 import { z } from "zod";
 
 import {
@@ -18,13 +18,21 @@ import {
 import type { HttpClient } from "../http/client.ts";
 import type { ApiFailure, HttpOutcome, TransportFailure } from "../http/outcome.ts";
 import { fetchPage, type PageResult } from "../http/paginated.ts";
-import type { TrackArtistRef } from "../domain/search.ts";
+import type { AiCover } from "../domain/aiReply.ts";
+import type { SearchSong, TrackArtistRef } from "../domain/search.ts";
 import type { PlayableTrack } from "./playback.ts";
 
 export interface CreatePlaylistInput {
   readonly title: string;
   readonly description?: string;
   readonly is_public: boolean;
+}
+
+export interface CreateAiPlaylistInput {
+  readonly title: string;
+  readonly cover: AiCover;
+  // The found songs, in the order they were resolved; the backend loads them in that order.
+  readonly songs: readonly SearchSong[];
 }
 
 // Only the keys present are written; description null clears it, a title is never null.
@@ -76,9 +84,22 @@ export function addTrackInputOf(track: PlayableTrack): AddTrackInput | null {
   };
 }
 
+function trackOfSong(song: SearchSong): AddTrackInput {
+  return {
+    track_id: song.track_id,
+    title: song.title,
+    artists: song.artists.map(({ id, name }) => ({ id, name })),
+    album: song.album,
+    album_id: song.album_id,
+    thumbnail_url: song.thumbnail_url,
+    duration_seconds: song.duration_seconds,
+  };
+}
+
 export interface PlaylistsService {
   listPlaylists(cursor: string | null): Promise<HttpOutcome<PageResult<PlaylistListItem>>>;
   createPlaylist(input: CreatePlaylistInput): Promise<HttpOutcome<Playlist>>;
+  createAiPlaylist(input: CreateAiPlaylistInput): Promise<HttpOutcome<Playlist>>;
   listPlaylistsWithTrack(trackId: string): Promise<HttpOutcome<OwnedPlaylistIds>>;
   addTrackToPlaylist(
     playlistId: string,
@@ -148,6 +169,13 @@ export function createPlaylistsService(client: HttpClient): PlaylistsService {
     listPlaylists: (cursor) =>
       fetchPage(client, { path: "/playlists", item: playlistListItemSchema, cursor }),
     createPlaylist,
+    createAiPlaylist: ({ title, cover, songs }) =>
+      client.request({
+        method: "POST",
+        path: "/playlists",
+        body: { title, is_public: false, source: "ai", cover, tracks: songs.map(trackOfSong) },
+        schema: playlistSchema,
+      }),
     listPlaylistsWithTrack: (trackId) =>
       client.request({
         path: `/playlists/owned-with-track/${encodeURIComponent(trackId)}`,

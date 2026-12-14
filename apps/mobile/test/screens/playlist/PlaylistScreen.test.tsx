@@ -7,6 +7,7 @@
 //
 // What is covered:
 // - the header of an own (its mosaic), a liked and a genre playlist: cover, title, creator, description, meta line
+// - an own AI playlist: Beatly as its creator, its family cover as the hero entering only the first time on this device, its recent registered with Beatly as the subtitle and kind user
 // - the wash from the first mosaic element's color (own) or the genre image's, neutral without a color and for liked
 // - the tracks, each with a more button, infinite scroll for own and liked, a genre playlist's tracks from its header
 // - skeleton rows while the next page loads, replaced by its tracks, none with no next page
@@ -27,6 +28,7 @@
 //
 // SEE: apps/mobile/src/screens/playlist/PlaylistScreen.tsx
 
+import { AI_COVERS_SEEN_KEY } from "@beatly/core";
 import type { HttpOutcome, PageResult, PlaylistTrack } from "@beatly/core";
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { onlineManager } from "@tanstack/react-query";
@@ -43,6 +45,7 @@ import {
   createdPlaylistFixture,
   likedDetailFixture,
   makeCore,
+  memoryStorage,
   pageOf,
   playlistDetailFixture,
   playlistTrackFixture,
@@ -1532,5 +1535,47 @@ describe("PlaylistScreen own playlist options", () => {
     expect(after.status).toBe(before.status);
     expect(ctx.player.port.unload).not.toHaveBeenCalled();
     expect(ctx.player.port.pause).not.toHaveBeenCalled();
+  });
+});
+
+describe("an own AI playlist", () => {
+  const ai = {
+    ...playlistDetailFixture,
+    title: "Night drive",
+    source: "ai",
+    cover: { family: "noche", hue: 5 },
+  } as const;
+
+  it("draws Beatly as its creator and its family cover as the hero, and registers the recent with Beatly", async () => {
+    const ctx = await setup({ getPlaylist: detail(ai), listPlaylistTracks: tracksOf(two) });
+    expect(await screen.findByTestId("cover-ai")).toBeTruthy();
+    expect(screen.queryByTestId("cover-mosaic")).toBeNull();
+    expect(within(screen.getByTestId("playlist-creator")).getByText("Beatly")).toBeTruthy();
+    expect(screen.queryByText("maxi_23")).toBeNull();
+    await screen.findByText("First Song");
+    await fireEvent.press(screen.getByRole("button", { name: "First Song" }));
+    expect(ctx.registerRecent).toHaveBeenCalledWith({
+      entity_type: "playlist",
+      entity_id: "p1",
+      metadata: {
+        title: "Night drive",
+        subtitle: "Beatly",
+        thumbnail_url: "test://img/1",
+        kind: "user",
+      },
+    });
+  });
+
+  it("draws the cover of an already seen playlist without holding the screen back", async () => {
+    const storage = memoryStorage({ [AI_COVERS_SEEN_KEY]: JSON.stringify(["p1"]) });
+    await setup({ storage, getPlaylist: detail(ai), listPlaylistTracks: tracksOf(two) });
+    expect(await screen.findByTestId("cover-ai")).toBeTruthy();
+    expect(await screen.findByText("First Song")).toBeTruthy();
+  });
+
+  it("a plain own playlist keeps its mosaic and its owner", async () => {
+    await setup({ listPlaylistTracks: tracksOf(two) });
+    expect(await screen.findByText("maxi_23")).toBeTruthy();
+    expect(screen.queryByTestId("cover-ai")).toBeNull();
   });
 });

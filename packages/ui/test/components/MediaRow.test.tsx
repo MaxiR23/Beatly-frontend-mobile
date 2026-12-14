@@ -7,6 +7,7 @@
 //
 // What is covered:
 // - the menu size: a cover of layout.rowCoverMenu
+// - an AI cover instead of the images
 // - the cover keyed by its item's image URL, a new item's images changing the key
 // - the title and subtitle in their tones, an unavailable row drawn disabled
 // - the regular and medium rows, with and without trailing, padded by spacing.xs above and below; the menu and large rows keep spacing.sm
@@ -275,5 +276,19 @@ describe("MediaRow", () => {
       <MediaRow title="Song" images={[]} shape="square" available={false} nowPlaying="playing" />,
     );
     expect(screen.queryByTestId("now-playing-bars")).toBeNull();
+  });
+
+  it("draws an AI cover in place of the images, at rest", async () => {
+    await render(
+      <MediaRow
+        title="Night drive"
+        subtitle="Beatly"
+        images={[tiers("1")]}
+        shape="square"
+        aiCover={{ family: "noche", hue: 5, title: "Night drive", mark: "Beatly", animate: true }}
+      />,
+    );
+    expect(screen.getByTestId("cover-ai")).toBeTruthy();
+    expect(screen.queryByTestId("cover-single")).toBeNull();
   });
 });

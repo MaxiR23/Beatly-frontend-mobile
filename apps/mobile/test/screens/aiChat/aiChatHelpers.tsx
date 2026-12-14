@@ -8,9 +8,16 @@
 // What is covered:
 // - apps/mobile/test/screens/aiChat, apps/mobile/test/queries/useAiChat.test.tsx and apps/mobile/test/app/(tabs)/_layout.test.tsx (fake keys only)
 //
-import type { AiAskOutcome, AiReply, PlayableTrack } from "@beatly/core";
+import type {
+  AiAskOutcome,
+  AiReply,
+  HttpOutcome,
+  PlayableTrack,
+  ResolveTracksResult,
+  SearchSong,
+} from "@beatly/core";
 
-import { memoryAiKeyStore, memoryStorage } from "../../helpers/core.tsx";
+import { memoryAiKeyStore, memoryStorage, tiers } from "../../helpers/core.tsx";
 
 export const FAKE_KEY = "sk-ant-FAKE-not-a-real-key-0000";
 
@@ -68,3 +75,22 @@ export const track: PlayableTrack = {
   image: null,
   durationSeconds: 100,
 };
+
+// n songs of the catalog, as the resolve route returns them.
+export const songs = (n: number): SearchSong[] =>
+  Array.from({ length: n }, (_, i) => ({
+    track_id: `found${String(i)}`,
+    title: `Song ${String(i)}`,
+    artists: [{ id: `ar${String(i)}`, name: `Artist ${String(i)}` }],
+    album: "Album",
+    album_id: "al1",
+    duration_seconds: 180,
+    thumbnail_url: `test://img/found${String(i)}`,
+    image: tiers(`found${String(i)}`),
+  }));
+
+export const resolved = (found: SearchSong[], notFound = 0): HttpOutcome<ResolveTracksResult> => ({
+  kind: "success",
+  data: { found, not_found: notFound },
+  maxAgeSeconds: 0,
+});

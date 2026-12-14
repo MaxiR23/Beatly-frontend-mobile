@@ -39,5 +39,14 @@
   "invalid": "No pude armarla. Probá de nuevo.",
   "unanswered": "No pude responder. Probá de nuevo.",
   "keyRejected": "Tu clave de API ya no funciona. Revisala en Ajustes.",
-  "playlistIntro": "Te armé esta playlist: {{title}}"
+  "playlist": {
+    "intro": "Te armé esta playlist:",
+    "meta_one": "Beatly · {{count}} canción",
+    "meta_other": "Beatly · {{count}} canciones",
+    "play": "Reproducir",
+    "save": "Guardar",
+    "saved": "Guardada",
+    "none": "No encontré esas canciones. Probá con otro pedido.",
+    "rateLimited": "Pediste muchas playlists seguidas. Probá de nuevo en un rato."
+  }
 }

@@ -7,7 +7,7 @@
 //
 // What is covered:
 // - each of the three types parses at its limits: 1200 characters, 60 characters, 10 and 30 tracks, hue -30 and 30, every family
-// - rejected: 1201 and 61 characters, 9 and 31 tracks, hue 31 and 12.5, an unknown family, a control character, a field of 201 characters, a missing field, a blank text, an unknown type
+// - rejected: 1201 and 61 characters, 9 and 31 tracks, hue 31 and 12.5, an unknown family, a control character (Cc and U+2028), accented letters and emoji accepted, a field of 201 characters, a missing field, a blank text, an unknown type
 // - a field is trimmed, null siblings of the flat format are ignored, and a refusal needs nothing else
 // - the JSON schema sent: every key required, nullable spelled per AI, additionalProperties false everywhere, none of the length or range keywords
 //
@@ -78,11 +78,22 @@ describe("aiReplySchema", () => {
     ["hue 12.5", { cover: { family: "noche", hue: 12.5 } }],
     ["an unknown family", { cover: { family: "rock", hue: 0 } }],
     ["a control character", { tracks: [...tracks(9), { artist: "A\u0000", title: "B" }] }],
+    ["U+0085 in an artist", { tracks: [...tracks(9), { artist: "A\u0085", title: "B" }] }],
+    ["U+009F in a title", { tracks: [...tracks(9), { artist: "A", title: "B\u009f" }] }],
+    ["U+2028 in a title", { tracks: [...tracks(9), { artist: "A", title: "B\u2028C" }] }],
     ["a newline in a title", { tracks: [...tracks(9), { artist: "A", title: "B\nC" }] }],
     ["a 201 character artist", { tracks: [...tracks(9), { artist: "a".repeat(201), title: "B" }] }],
     ["a missing title field", { tracks: [...tracks(9), { artist: "A" }] }],
   ])("rejects a playlist with %s", (_name, over) => {
     expect(aiReplySchema.safeParse(playlist(over)).success).toBe(false);
+  });
+
+  it("accepts accented letters and emoji in a track", () => {
+    expect(
+      aiReplySchema.safeParse(
+        playlist({ tracks: [...tracks(9), { artist: "Beyoncé", title: "Ñandú 🎵" }] }),
+      ).success,
+    ).toBe(true);
   });
 
   it("parses a refusal with nothing else and rejects an unknown type", () => {

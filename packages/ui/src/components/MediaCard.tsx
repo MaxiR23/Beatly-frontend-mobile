@@ -1,9 +1,9 @@
 // INFO: a carousel card: a cover, a one-line title and a one-line subtitle;
-// a button when given onPress, a plain view otherwise.
+// a button when given onPress, a plain view otherwise; an AI cover replaces the images, always at rest.
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { layout, spacing } from "../tokens/spacing.ts";
-import { Cover } from "./Cover.tsx";
+import { Cover, type AiCoverSpec } from "./Cover.tsx";
 import type { ImageTiers } from "./imageTier.ts";
 import { Text } from "./Text.tsx";
 import { pressFeedback } from "./pressFeedback.ts";
@@ -13,6 +13,7 @@ interface MediaCardProps {
   subtitle?: string | undefined;
   images: readonly ImageTiers[];
   shape: "square" | "round";
+  aiCover?: AiCoverSpec | undefined;
   size?: number;
   align?: "left" | "center" | undefined;
   onPress?: (() => void) | undefined;
@@ -23,6 +24,7 @@ export function MediaCard({
   subtitle,
   images,
   shape,
+  aiCover,
   size = layout.carouselCard,
   align = "left",
   onPress,
@@ -31,7 +33,12 @@ export function MediaCard({
 
   const content = (
     <>
-      <Cover images={images} shape={shape} size={size} />
+      <Cover
+        images={images}
+        shape={shape}
+        size={size}
+        aiCover={aiCover === undefined ? undefined : { ...aiCover, animate: false }}
+      />
       {title !== undefined ? (
         <Text variant="rowTitle" numberOfLines={1} align={align}>
           {title}

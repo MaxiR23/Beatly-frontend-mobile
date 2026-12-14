@@ -77,6 +77,8 @@ const playlistBase = {
   updated_at: "2026-01-01T00:00:00Z",
   thumbnail_urls: [url],
   mosaic: [tiers("x")],
+  source: "user",
+  cover: null,
 };
 
 const withImage: readonly (readonly [string, ZodType, Record<string, unknown>])[] = [
@@ -137,6 +139,7 @@ const withImage: readonly (readonly [string, ZodType, Record<string, unknown>])[
       source: "external",
       thumbnail_urls: [],
       mosaic: [],
+      cover: null,
     },
   ],
   [

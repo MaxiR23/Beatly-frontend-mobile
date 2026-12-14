@@ -51,6 +51,17 @@ Rejected alternatives for (d):
 - A second svg importer for the stroked line: it would spread the library past the single file the lint rule pins.
 - Reanimated for the entrances: a dependency for what `Animated` with one clock does.
 
+### (e) The playlist result: resolve on the backend, save in one call
+
+- **The AI's tracks are resolved by the Beatly API, never on the phone.** `POST /ai/resolve-tracks` turns the reply's artist and title pairs into catalog songs (`found`, in request order, and `not_found`); the app only draws what comes back. The route answers `Cache-Control: no-store`, so the resolve is a direct call of `useAiChatSession` and not a query: nothing keeps the AI's tracks or the found songs in the cache past the chat.
+- **A failed resolve keeps the AI's reply.** The reply was valid, only the lookup failed: Retry resolves the same tracks again and never asks the AI again (which would also spend the user's quota). The playlist reply counts as a reply and enters the history whatever the resolve answered.
+- **`rate_limited` is the one reason the screen branches on**: "Pediste muchas playlists seguidas", with no retry, because the request past the limit also counts and a retry is guaranteed to fail for up to an hour. Every other failure of the route draws the generic could not answer line with its retry. A reason is never shown.
+- **Save is one request**: `POST /playlists` with `source: "ai"`, the AI's `cover` and the found songs as `tracks`, loaded in order by the backend, which deletes the playlist if loading fails. No bulk add.
+- **`source` and `cover` are required in the playlist and library schemas**, as the contract says (`cover` is always present). This branch must not be merged before the backend that sends them is deployed: against an older backend every playlist and library read fails its schema, and a save would create an empty user playlist.
+- **The library tells an AI playlist by `source === "user"` with a `cover`**; its entry `source` stays `user`. The recents do not carry the cover (their `metadata` is a fixed shape), so the home tile of an AI playlist shows the first song's art with "Beatly" as its subtitle until the backend adds it.
+- **The chat card's cover animates on its first mount** without the seen store: the chat's entry ids restart every session, so marking them seen would stop later sessions' first playlist from animating. Saving marks the saved playlist's id seen, so its own header does not replay what the chat played.
+- **The control-character rule is the backend's** (Unicode category Cc and U+2028, U+2029), in one function used by the reply schema, so no valid reply earns a 422 on the resolve.
+
 ## Pending
 
 - Asking for Face ID or fingerprint before using, changing or deleting the key (moved from ADR 038's pending, still pending).

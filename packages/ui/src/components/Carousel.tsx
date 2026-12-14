@@ -3,7 +3,7 @@
 import { FlatList, StyleSheet, View } from "react-native";
 
 import { layout, spacing } from "../tokens/spacing.ts";
-import { Cover } from "./Cover.tsx";
+import { Cover, type AiCoverSpec } from "./Cover.tsx";
 import type { ImageTiers } from "./imageTier.ts";
 import { MediaCard } from "./MediaCard.tsx";
 import { Text } from "./Text.tsx";
@@ -14,6 +14,7 @@ export interface CarouselItem {
   subtitle?: string | undefined;
   images: readonly ImageTiers[];
   shape: "square" | "round";
+  aiCover?: AiCoverSpec | undefined;
   align?: "left" | "center" | undefined;
   onPress?: (() => void) | undefined;
 }
@@ -63,6 +64,7 @@ export function Carousel({ title, items, lead, onEndReached, testID }: CarouselP
             subtitle={item.subtitle}
             images={item.images}
             shape={item.shape}
+            aiCover={item.aiCover}
             align={item.align}
             onPress={item.onPress}
           />

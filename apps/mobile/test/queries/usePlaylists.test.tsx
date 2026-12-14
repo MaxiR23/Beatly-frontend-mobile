@@ -5,6 +5,7 @@
 // Tested:
 // - usePlaylists
 // - useCreatePlaylist
+// - useSaveAiPlaylist
 // - usePlaylistsWithTrack
 // - useAddToPlaylist, useRemoveFromPlaylist, useCreatePlaylistWithTrack
 // - useUpdatePlaylist, useDeletePlaylist
@@ -13,6 +14,7 @@
 // What is covered:
 // - the first page unwrapped, cache time from Cache-Control
 // - creation refetching the library and the playlists, and a rejected creation surfacing its outcome
+// - saving an AI playlist invalidating the library and the playlists only, marking the new playlist's cover seen, and a rejected save surfacing its outcome
 // - the playlist ids that hold a track, cache time from Cache-Control
 // - add and remove invalidating the library, the playlists, that playlist and the membership; create-with-track refreshing them even when the add fails
 // - an edit renaming the playback source when it is that playlist, and leaving another source alone
@@ -23,7 +25,7 @@
 //
 // SEE: apps/mobile/src/queries/usePlaylists.ts
 
-import { createHttpClient, createPlaylistsService } from "@beatly/core";
+import { AI_COVERS_SEEN_KEY, createHttpClient, createPlaylistsService } from "@beatly/core";
 import type { HttpPort, LibraryEntry, PlaylistListItem } from "@beatly/core";
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
@@ -42,6 +44,7 @@ import {
   usePlaylists,
   usePlaylistsWithTrack,
   useRemoveFromPlaylist,
+  useSaveAiPlaylist,
   useUpdatePlaylist,
 } from "../../src/queries/usePlaylists.ts";
 import {
@@ -50,6 +53,7 @@ import {
   makeAuth,
   makeCore,
   makeLog,
+  memoryStorage,
   ownPlaylistEntryFixture,
   pageOf,
   playlistFixture,
@@ -184,6 +188,67 @@ describe("useCreatePlaylist", () => {
     expect(error instanceof OutcomeError && error.outcome).toEqual(rejected);
     expect(ctx.listLibrary).toHaveBeenCalledTimes(1);
     expect(ctx.listPlaylists).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("useSaveAiPlaylist", () => {
+  const input = { title: "Night drive", cover: { family: "noche", hue: 5 }, songs: [] } as const;
+  const saved = {
+    ...createdPlaylistFixture,
+    id: "p-ai",
+    title: "Night drive",
+    source: "ai",
+    cover: { family: "noche", hue: 5 },
+  } as const;
+
+  it("refetches the library and the playlists, and marks the new cover seen", async () => {
+    const storage = memoryStorage();
+    const ctx = makeCore({
+      storage,
+      createAiPlaylist: () => Promise.resolve({ kind: "success", data: saved, maxAgeSeconds: 0 }),
+    });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <Wrapper core={ctx.core}>{children}</Wrapper>
+    );
+    const { result } = await renderHook(
+      () => ({ library: useLibrary(), playlists: usePlaylists(), save: useSaveAiPlaylist() }),
+      { wrapper },
+    );
+    await waitFor(() => {
+      expect(result.current.library.isFetching).toBe(false);
+      expect(result.current.playlists.isFetching).toBe(false);
+    });
+    await act(() => result.current.save.mutateAsync(input));
+    await waitFor(() => {
+      expect(ctx.listLibrary).toHaveBeenCalledTimes(2);
+      expect(ctx.listPlaylists).toHaveBeenCalledTimes(2);
+    });
+    expect(ctx.createAiPlaylist).toHaveBeenCalledWith(input);
+    expect(await storage.get(AI_COVERS_SEEN_KEY)).toBe(JSON.stringify(["p-ai"]));
+  });
+
+  it("surfaces the outcome of a rejected save and refreshes nothing", async () => {
+    const rejected = { kind: "api_failure", reason: "order_key_conflict" } as const;
+    const ctx = makeCore({ createAiPlaylist: () => Promise.resolve(rejected) });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <Wrapper core={ctx.core}>{children}</Wrapper>
+    );
+    const { result } = await renderHook(
+      () => ({ library: useLibrary(), save: useSaveAiPlaylist() }),
+      { wrapper },
+    );
+    await waitFor(() => {
+      expect(result.current.library.isFetching).toBe(false);
+    });
+    await act(() => {
+      result.current.save.mutate(input);
+    });
+    await waitFor(() => {
+      expect(result.current.save.isError).toBe(true);
+    });
+    const error = result.current.save.error;
+    expect(error instanceof OutcomeError && error.outcome).toEqual(rejected);
+    expect(ctx.listLibrary).toHaveBeenCalledTimes(1);
   });
 });
 

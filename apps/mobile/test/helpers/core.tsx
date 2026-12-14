@@ -65,6 +65,7 @@ import type {
   AiAskInput,
   AiAskOutcome,
   AiKeyStorePort,
+  AiService,
   HttpPort,
   SheetNudgeService,
 } from "@beatly/core";
@@ -262,6 +263,8 @@ export const playlistFixture: PlaylistListItem = {
   updated_at: "2026-01-02T00:00:00Z",
   thumbnail_urls: ["test://img/1", "test://img/2", "test://img/3", "test://img/4"],
   mosaic: [tiers("1"), tiers("2"), tiers("3"), tiers("4")],
+  source: "user",
+  cover: null,
 };
 
 export const playlistDetailFixture: PlaylistDetail = {
@@ -276,6 +279,8 @@ export const playlistDetailFixture: PlaylistDetail = {
   total_duration_seconds: 4440,
   thumbnail_urls: ["test://img/1", "test://img/2", "test://img/3", "test://img/4"],
   mosaic: [tiers("1"), tiers("2"), tiers("3"), tiers("4")],
+  source: "user",
+  cover: null,
 };
 
 // The liked route sends no thumbnail_urls.
@@ -289,6 +294,8 @@ export const likedDetailFixture: LikedPlaylist = {
   description: null,
   total_count: 0,
   total_duration_seconds: 0,
+  source: "user",
+  cover: null,
 };
 
 export const publicGenrePlaylistFixture: PublicGenrePlaylist = {
@@ -326,6 +333,7 @@ export const likedEntryFixture: LibraryEntry = {
   source: "liked",
   thumbnail_urls: [],
   mosaic: [],
+  cover: null,
 };
 
 export const ownPlaylistEntryFixture: LibraryEntry = {
@@ -338,6 +346,7 @@ export const ownPlaylistEntryFixture: LibraryEntry = {
   source: "user",
   thumbnail_urls: ["test://img/1", "test://img/2", "test://img/3", "test://img/4"],
   mosaic: [tiers("1"), tiers("2"), tiers("3"), tiers("4")],
+  cover: null,
 };
 
 export const savedAlbumEntryFixture: LibraryEntry = {
@@ -350,6 +359,7 @@ export const savedAlbumEntryFixture: LibraryEntry = {
   source: "external",
   thumbnail_urls: [],
   mosaic: [],
+  cover: null,
 };
 
 export const artistEntryFixture: LibraryEntry = {
@@ -362,6 +372,7 @@ export const artistEntryFixture: LibraryEntry = {
   source: "external",
   thumbnail_urls: [],
   mosaic: [],
+  cover: null,
 };
 
 export const savedPlaylistEntryFixture: LibraryEntry = {
@@ -374,6 +385,7 @@ export const savedPlaylistEntryFixture: LibraryEntry = {
   source: "genre",
   thumbnail_urls: [],
   mosaic: [],
+  cover: null,
 };
 
 export const libraryItemFixture: LibraryItem = {
@@ -399,6 +411,8 @@ export const createdPlaylistFixture: Playlist = {
   is_public: false,
   created_at: "2026-02-01T00:00:00Z",
   updated_at: "2026-02-01T00:00:00Z",
+  source: "user",
+  cover: null,
 };
 
 export const genreFixture: Genre = { slug: "pop", name: "Pop", description: null };
@@ -754,6 +768,10 @@ export function makeCore(
     updateBugReportStatus?: BugReportsService["updateBugReportStatus"];
     listPlaylists?: PlaylistsService["listPlaylists"];
     createPlaylist?: PlaylistsService["createPlaylist"];
+    // What saving an AI playlist answers; fails with a network cause by default.
+    createAiPlaylist?: PlaylistsService["createAiPlaylist"];
+    // What resolving an AI reply's tracks answers; fails with a network cause by default.
+    resolveTracks?: AiService["resolveTracks"];
     listLibrary?: LibraryService["listLibrary"];
     getSavedState?: LibraryService["getSavedState"];
     saveItem?: LibraryService["saveItem"];
@@ -864,6 +882,14 @@ export function makeCore(
   const createPlaylist = jest.fn<PlaylistsService["createPlaylist"]>(
     options.createPlaylist ??
       (() => Promise.resolve({ kind: "success", data: createdPlaylistFixture, maxAgeSeconds: 0 })),
+  );
+  const createAiPlaylist = jest.fn<PlaylistsService["createAiPlaylist"]>(
+    options.createAiPlaylist ??
+      (() => Promise.resolve({ kind: "transport_failure", cause: "network" })),
+  );
+  const resolveTracks = jest.fn<AiService["resolveTracks"]>(
+    options.resolveTracks ??
+      (() => Promise.resolve({ kind: "transport_failure", cause: "network" })),
   );
   const listLibrary = jest.fn<LibraryService["listLibrary"]>(
     options.listLibrary ?? (() => Promise.resolve(pageOf<LibraryEntry>([likedEntryFixture]))),
@@ -1033,6 +1059,7 @@ export function makeCore(
     log,
   });
   const core: Core = {
+    ai: { resolveTracks },
     aiChat: { ask: aiAsk },
     aiKey: createAiKeyService({ http: aiKeyHttp, store: aiKeyStore, storage, log }),
     activity: { listRecents, logPlay, registerRecent },
@@ -1061,6 +1088,7 @@ export function makeCore(
     playlists: {
       listPlaylists,
       createPlaylist,
+      createAiPlaylist,
       getPlaylist,
       listPlaylistTracks,
       getLikedPlaylist,
@@ -1104,6 +1132,8 @@ export function makeCore(
     updateBugReportStatus,
     listPlaylists,
     createPlaylist,
+    createAiPlaylist,
+    resolveTracks,
     listLibrary,
     getSavedState,
     saveItem,

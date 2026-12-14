@@ -22,6 +22,7 @@ the info block:
   from `image.color` (neutral for liked). Own: its
   `mosaic`, the single image with one, the placeholder with none. Liked: the accent tile with the heart. Genre:
   its `mosaic`, or `image` with none. The hero cover draws `large` (its mosaic cells `medium`). The wash is `image.color` of the first mosaic element, or of the image when the mosaic is empty (genre) (ADR 030); liked stays neutral. A color arriving on a refetch fades in over `motion.duration.base`. The responses are `private, no-cache` and `no-store`, so a pending color is picked up on the next mount of the screen.
+- An own AI playlist (`source: "ai"`, `cover` `{family, hue}`): the hero draws the `AiCover` of its family at `layout.heroCover` instead of the mosaic, and its entrance plays only the first time this playlist is opened on this device (`useAiCoverAnimation`; the screen waits for that local read before drawing, so a seen cover never flashes an animation; saving it from the chat marks it seen); the creator row is Beatly (the brand mark and `common:brand`) and its recent is registered with `common:brand` as subtitle and kind `user`. The wash keeps coming from the mosaic's first color: the contract has no wash color for an AI cover.
 - Info: `layout.gutter` on the sides, `spacing.xs` gap, nothing below it (the detail base owns the space to the action row).
   - Creator row, `layout.creatorGap` (4) gap: a `layout.creatorMark` (20) mark (the user's avatar, drawing one initial, for
     an own playlist, the brand mark on `color.accent.primary` in `radius.full` for a

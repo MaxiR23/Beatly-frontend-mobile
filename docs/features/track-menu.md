@@ -52,7 +52,7 @@ The flag is `beatly-ai-menu-intro` (`"seen"`) in the app's storage, read through
 
 ## States
 
-The picker:
+The picker (a playlist the AI made draws its family `AiCover` at rest in place of its mosaic):
 
 | State            | What is drawn                                                                                                                                                                        | i18n keys                                                                                                         |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |

@@ -33,7 +33,14 @@ export function LibraryScreen() {
 
   const toRow = (entry: LibraryEntry) => {
     const liked = entry.source === "liked";
-    const owner = liked ? null : entry.source === "user" ? name : entry.subtitle;
+    // An own AI playlist keeps source user and carries its cover: Beatly is its owner.
+    const owner = liked
+      ? null
+      : entry.source === "user" && entry.cover !== null
+        ? tc("brand")
+        : entry.source === "user"
+          ? name
+          : entry.subtitle;
     const kind = t(
       entry.kind === "album"
         ? "kind.album"
@@ -47,6 +54,16 @@ export function LibraryScreen() {
       subtitle: owner !== null ? t("meta", { kind, owner }) : kind,
       icon: liked ? ("heart" as const) : undefined,
       images: entry.source === "user" ? entry.mosaic : entry.image !== null ? [entry.image] : [],
+      ...(entry.source === "user" && entry.cover !== null
+        ? {
+            aiCover: {
+              family: entry.cover.family,
+              hue: entry.cover.hue,
+              title: entry.title,
+              mark: tc("brand"),
+            },
+          }
+        : {}),
       onPress:
         entry.kind === "artist"
           ? () => {

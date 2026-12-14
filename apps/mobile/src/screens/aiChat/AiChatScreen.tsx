@@ -1,4 +1,4 @@
-// INFO: the AI chat, full screen: a header (close arrow, the AI's mark and "Early Beta"), the song as context (the one now playing when one is loaded, or the one the track menu opened it about, with its bars only while it is the loaded one), a list that sits at the bottom with its empty state (a heading, a subheading and four labelled suggestions, the set of a song or the general one, entering like the detail cascade) or the conversation (each new message entering the same way; the AI's text drawn as plain text, never as links, markup or a selectable run), the typing indicator while an answer is on its way, and the message field with its line under it. A failed answer is an AI message, with its retry when the message can be sent again. The conversation lives in this component's state only: it is gone when the screen unmounts. A playlist reply draws its intro line with the title until its card exists. Android back closes it like the arrow.
+// INFO: the AI chat, full screen: a header (close arrow, the AI's mark and "Early Beta"), the song as context (the one now playing when one is loaded, or the one the track menu opened it about, with its bars only while it is the loaded one), a list that sits at the bottom with its empty state (a heading, a subheading and four labelled suggestions, the set of a song or the general one, entering like the detail cascade) or the conversation (each new message entering the same way; the AI's text drawn as plain text, never as links, markup or a selectable run), the typing indicator while an answer is on its way, and the message field with its line under it. A failed answer is an AI message, with its retry when the message can be sent again. The conversation lives in this component's state only: it is gone when the screen unmounts. A playlist reply is resolved first and then draws, by its resolution, the result card with its cover, Play and Save, an AI message when none of its songs was found, one when the request was rate limited, or the could not answer message with a retry that resolves again without asking the AI. Android back closes it like the arrow.
 import { AI_MAX_MESSAGE_CHARS, type AiTrackContext, type PlayableTrack } from "@beatly/core";
 import { border, color, layout, radius, spacing } from "@beatly/ui";
 import {
@@ -31,6 +31,7 @@ import { useAiChatSession, type ChatEntry } from "../../queries/useAiChat.ts";
 import { useWindowInsets } from "../../providers/WindowInsetsProvider.tsx";
 import { usePlayback } from "../player/usePlayback.ts";
 import { useReduceMotion } from "../player/useReduceMotion.ts";
+import { AiPlaylistEntry } from "./AiPlaylistEntry.tsx";
 import { generalSuggestions, songSuggestions } from "./suggestions.ts";
 
 interface AiChatScreenProps {
@@ -87,18 +88,18 @@ export function AiChatScreen({ track: fixed = null, onRequestClose }: AiChatScre
       case "answer":
         return (
           <ChatBubble role="ai">
-            <Text>{entry.reply.type === "answer" ? entry.reply.text : ""}</Text>
+            <Text>{entry.reply.text}</Text>
           </ChatBubble>
         );
       case "playlist":
         return (
-          <ChatBubble role="ai">
-            <Text>
-              {t("playlistIntro", {
-                title: entry.reply.type === "playlist" ? entry.reply.title : "",
-              })}
-            </Text>
-          </ChatBubble>
+          <AiPlaylistEntry
+            entry={entry}
+            sessionStartedAt={session.sessionStartedAt}
+            onResolveAgain={() => {
+              void session.resolveAgain(entry.id);
+            }}
+          />
         );
       case "refusal":
         return (

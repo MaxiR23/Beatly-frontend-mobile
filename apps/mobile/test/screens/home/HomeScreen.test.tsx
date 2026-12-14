@@ -8,6 +8,7 @@
 // What is covered:
 // - loading, both sections, a hidden empty section, the empty state, the generic error with retry
 // - own playlists named after the profile, and the line of each recent by type (en and es)
+// - an AI playlist drawn with Beatly under it and its family cover, the others unchanged
 // - the next page of playlists at the end of the carousel
 // - an album recent opens the album, a playlist recent opens with its kind, an artist recent opens the artist, a kind-less playlist recent does not, a card of your playlists opens the playlist
 // - the recommendation sections: their order, hidden empty lists, album artist and artist kind subtitles (no reason on cards), seed sections, navigation, skeletons while loading, and the inline error with retry that keeps recents and playlists (en and es)
@@ -786,5 +787,25 @@ describe("HomeScreen", () => {
       expect(await screen.findByText(en.home.empty)).toBeTruthy();
       expect(screen.queryByTestId("new-releases")).toBeNull();
     });
+  });
+
+  it("draws an AI playlist with Beatly under it and its cover instead of the mosaic", async () => {
+    await setup({
+      listPlaylists: playlistsOf([
+        {
+          ...playlistFixture,
+          id: "pai",
+          title: "Night drive",
+          source: "ai",
+          cover: { family: "noche", hue: 5 },
+        },
+        playlistFixture,
+      ]),
+    });
+    const shelf = await screen.findByTestId("playlists");
+    expect(await within(shelf).findByText("Night drive")).toBeTruthy();
+    expect(within(shelf).getAllByTestId("cover-ai")).toHaveLength(1);
+    expect(within(shelf).getByText("Beatly")).toBeTruthy();
+    expect(await within(shelf).findByText("maxi_23")).toBeTruthy();
   });
 });

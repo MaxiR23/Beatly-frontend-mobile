@@ -71,6 +71,9 @@ export const layout = {
   aiTag: 64,
   // Widest a chat bubble gets, as a share of the list's width: the user's and the AI's.
   bubbleShare: { user: 0.8, ai: 0.85 },
+  // Side of the cover on an AI playlist's result card in the chat, and the card's width as a share of the list's width.
+  aiResultCover: 132,
+  aiResultShare: 0.88,
   genreBarWidth: 6,
   genreBarHeight: 28,
   rowCover: 40,

@@ -80,6 +80,7 @@ export {
   ownedPlaylistIdsSchema,
   playlistListItemSchema,
   playlistSchema,
+  playlistSourceSchema,
   playlistTrackSchema,
 } from "./domain/playlist.ts";
 export type {
@@ -102,6 +103,7 @@ export {
 export type {
   AddTrackInput,
   AddTrackResult,
+  CreateAiPlaylistInput,
   CreatePlaylistInput,
   PlaylistsService,
   TrackEdit,
@@ -259,6 +261,10 @@ export {
   aiTrackSchema,
 } from "./domain/aiReply.ts";
 export type { AiCover, AiCoverFamily, AiReply, AiTrack } from "./domain/aiReply.ts";
+export { hasControlCharacters, resolveTracksResultSchema } from "./domain/ai.ts";
+export type { ResolveTracksResult } from "./domain/ai.ts";
+export { createAiService } from "./services/ai.ts";
+export type { AiService } from "./services/ai.ts";
 export { STREAM_CONTAINERS, chooseStreamFormat, createStreamResolver } from "./services/streams.ts";
 export type { ChosenStreamFormat, StreamFormat, StreamPlatform } from "./services/streams.ts";
 export {

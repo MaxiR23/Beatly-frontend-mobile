@@ -12,14 +12,21 @@
 // - a suggestion sending its translated label, the user's bubble, the typing indicator with its label while an answer is on its way, the answer bubble, the message field sending and clearing
 // - the track context and the history passed to the chat service
 // - AI text drawn as plain text: markup and a link in a reply are shown as written and nothing in the bubble is a link
-// - a refusal, an invalid reply with its retry, an unanswered one with its retry (the same message sent again), a rejected key and a playlist reply (its intro with the title, no Beatly route called)
+// - a refusal, an invalid reply with its retry, an unanswered one with its retry (the same message sent again), a rejected key
+// - a playlist request: the card with its cover, title, "Beatly · 10 songs", Play and Save; Play plays the found songs under the ai source; Save creates the playlist once and reads Saved, disabled; a failed save shows the generic error and Save again; none found draws its line and no card; rate limited draws its line and no retry; a failed resolve draws could not answer and its retry resolves again without asking the AI
 // - the field's limit of 500 characters and the line under it
 //
 // Run with: pnpm --filter @beatly/mobile test -- AiChatScreen
 //
 // SEE: apps/mobile/src/screens/aiChat/AiChatScreen.tsx
 
-import type { AiAskOutcome, PlayableTrack } from "@beatly/core";
+import type {
+  AiAskOutcome,
+  HttpOutcome,
+  PlayableTrack,
+  PlaylistsService,
+  ResolveTracksResult,
+} from "@beatly/core";
 import { color } from "@beatly/ui";
 import { afterEach, beforeAll, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
@@ -31,7 +38,14 @@ import { AiChatScreen } from "../../../src/screens/aiChat/AiChatScreen.tsx";
 import { flatStyle } from "../../helpers/flatStyle.ts";
 import { makeCore, Wrapper } from "../../helpers/core.tsx";
 import { Insets } from "../../helpers/insets.tsx";
-import { answerOf, playlistOutcome, refusalOutcome, track } from "./aiChatHelpers.tsx";
+import {
+  answerOf,
+  playlistOutcome,
+  refusalOutcome,
+  resolved,
+  songs,
+  track,
+} from "./aiChatHelpers.tsx";
 
 const en = resources.en.aiChat;
 
@@ -46,6 +60,8 @@ afterEach(() => {
 async function setup(
   options: {
     outcomes?: readonly AiAskOutcome[];
+    resolves?: readonly HttpOutcome<ResolveTracksResult>[];
+    createAiPlaylist?: PlaylistsService["createAiPlaylist"];
     withTrack?: boolean;
     hold?: boolean;
     // The song the chat was opened about from the track menu.
@@ -53,8 +69,16 @@ async function setup(
   } = {},
 ) {
   const queue = [...(options.outcomes ?? [])];
+  const resolves = [...(options.resolves ?? [])];
   const release: { current: (outcome: AiAskOutcome) => void } = { current: () => undefined };
   const ctx = makeCore({
+    resolveTracks: () =>
+      Promise.resolve(
+        resolves.shift() ?? ({ kind: "transport_failure", cause: "network" } as const),
+      ),
+    ...(options.createAiPlaylist !== undefined
+      ? { createAiPlaylist: options.createAiPlaylist }
+      : {}),
     aiAsk: () =>
       options.hold === true
         ? new Promise<AiAskOutcome>((resolve) => {
@@ -287,11 +311,124 @@ describe("a conversation", () => {
     expect(screen.queryByText(/timeout/)).toBeNull();
   });
 
-  it("draws a playlist reply as its intro with the title and calls no Beatly route", async () => {
-    const ctx = await setup({ outcomes: [playlistOutcome("Night drive")] });
+  it("a playlist request draws the card with the cover, the title, the count found, Play and Save", async () => {
+    const ctx = await setup({
+      outcomes: [playlistOutcome("Night drive")],
+      resolves: [resolved(songs(10), 0)],
+    });
     await ask("Make me a playlist");
-    expect(await screen.findByText("I made you this playlist: Night drive")).toBeTruthy();
-    expect(ctx.createPlaylist).not.toHaveBeenCalled();
-    expect(ctx.search).not.toHaveBeenCalled();
+    expect(await screen.findByTestId("ai-playlist-card")).toBeTruthy();
+    expect(screen.getByText(en.playlist.intro)).toBeTruthy();
+    expect(screen.getByLabelText("Night drive")).toBeTruthy();
+    expect(screen.getByText("Beatly · 10 songs")).toBeTruthy();
+    expect(screen.getByRole("button", { name: en.playlist.play })).toBeTruthy();
+    expect(screen.getByRole("button", { name: en.playlist.save })).toBeTruthy();
+    expect(ctx.resolveTracks).toHaveBeenCalledTimes(1);
+    expect(ctx.resolveTracks.mock.calls[0]?.[0]).toHaveLength(10);
+    expect(ctx.createAiPlaylist).not.toHaveBeenCalled();
+  });
+
+  it("counts the songs found, not the ones the AI asked for", async () => {
+    await setup({ outcomes: [playlistOutcome("Night drive")], resolves: [resolved(songs(7), 3)] });
+    await ask("Make me a playlist");
+    expect(await screen.findByText("Beatly · 7 songs")).toBeTruthy();
+  });
+
+  it("Play plays the found tracks under the ai source", async () => {
+    const ctx = await setup({
+      outcomes: [playlistOutcome("Night drive")],
+      resolves: [resolved(songs(10))],
+    });
+    await ask("Make me a playlist");
+    await fireEvent.press(await screen.findByRole("button", { name: en.playlist.play }));
+    await waitFor(() => {
+      expect(ctx.playback.getState().source).toMatchObject({ kind: "ai", name: "Night drive" });
+    });
+    expect(ctx.playback.getState().source?.id).toMatch(/^ai-\d+-\d+$/);
+    expect(ctx.playback.getState().queue.map((t) => t.trackId)).toEqual(
+      songs(10).map((s) => s.track_id),
+    );
+  });
+
+  it("Save creates the playlist once with the cover and found songs and shows Saved, disabled", async () => {
+    const created = {
+      id: "p-new",
+      owner_id: "u1",
+      title: "Night drive",
+      description: null,
+      is_public: false,
+      created_at: "2026-12-14T00:00:00Z",
+      updated_at: "2026-12-14T00:00:00Z",
+      source: "ai",
+      cover: { family: "noche", hue: 0 },
+    } as const;
+    const ctx = await setup({
+      outcomes: [playlistOutcome("Night drive")],
+      resolves: [resolved(songs(10))],
+      createAiPlaylist: () => Promise.resolve({ kind: "success", data: created, maxAgeSeconds: 0 }),
+    });
+    await ask("Make me a playlist");
+    await fireEvent.press(await screen.findByRole("button", { name: en.playlist.save }));
+    const saved = await screen.findByRole("button", { name: en.playlist.saved });
+    expect(saved).toBeDisabled();
+    expect(ctx.createAiPlaylist).toHaveBeenCalledTimes(1);
+    expect(ctx.createAiPlaylist.mock.calls[0]?.[0]).toEqual({
+      title: "Night drive",
+      cover: { family: "noche", hue: 0 },
+      songs: songs(10),
+    });
+  });
+
+  it("a failed save shows the generic error and Save again", async () => {
+    await setup({
+      outcomes: [playlistOutcome("Night drive")],
+      resolves: [resolved(songs(10))],
+      createAiPlaylist: () => Promise.resolve({ kind: "transport_failure", cause: "network" }),
+    });
+    await ask("Make me a playlist");
+    await fireEvent.press(await screen.findByRole("button", { name: en.playlist.save }));
+    expect(await screen.findByText(resources.en.common.error.generic)).toBeTruthy();
+    expect(screen.getByRole("button", { name: en.playlist.save })).toBeEnabled();
+  });
+
+  it("none found draws its line and no card", async () => {
+    await setup({ outcomes: [playlistOutcome("Night drive")], resolves: [resolved([], 10)] });
+    await ask("Make me a playlist");
+    expect(await screen.findByText(en.playlist.none)).toBeTruthy();
+    expect(screen.queryByTestId("ai-playlist-card")).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("rate limited draws its line and no retry", async () => {
+    await setup({
+      outcomes: [playlistOutcome("Night drive")],
+      resolves: [{ kind: "api_failure", reason: "rate_limited" }],
+    });
+    await ask("Make me a playlist");
+    expect(await screen.findByText(en.playlist.rateLimited)).toBeTruthy();
+    expect(screen.queryByText("rate_limited")).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.queryByTestId("ai-playlist-card")).toBeNull();
+  });
+
+  it("a failed resolve draws could not answer and its retry resolves again without asking the AI", async () => {
+    const ctx = await setup({
+      outcomes: [playlistOutcome("Night drive")],
+      resolves: [{ kind: "api_failure", reason: "upstream_error" }, resolved(songs(10))],
+    });
+    await ask("Make me a playlist");
+    expect(await screen.findByText(en.unanswered)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("link", { name: resources.en.common.retry }));
+    expect(await screen.findByTestId("ai-playlist-card")).toBeTruthy();
+    expect(ctx.resolveTracks).toHaveBeenCalledTimes(2);
+    expect(ctx.aiAsk).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(en.unanswered)).toBeNull();
+  });
+
+  it("no longer draws the intro line with the title", async () => {
+    await setup({ outcomes: [playlistOutcome("Night drive")], resolves: [resolved(songs(10))] });
+    await ask("Make me a playlist");
+    await screen.findByTestId("ai-playlist-card");
+    expect(screen.queryByText("I made you this playlist: Night drive")).toBeNull();
   });
 });

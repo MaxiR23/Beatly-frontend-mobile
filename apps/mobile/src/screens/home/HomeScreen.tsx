@@ -82,9 +82,20 @@ export function HomeScreen() {
   const toPlaylistItem = (playlist: PlaylistListItem): CarouselItem => ({
     key: playlist.id,
     title: playlist.title,
-    subtitle: owner ?? undefined,
+    // An AI playlist is Beatly's, with its family cover instead of the mosaic.
+    subtitle: playlist.source === "ai" ? tc("brand") : (owner ?? undefined),
     images: playlist.mosaic,
     shape: "square",
+    ...(playlist.cover !== null
+      ? {
+          aiCover: {
+            family: playlist.cover.family,
+            hue: playlist.cover.hue,
+            title: playlist.title,
+            mark: tc("brand"),
+          },
+        }
+      : {}),
     onPress: () => {
       router.push({ pathname: "/playlist/[id]", params: { id: playlist.id, source: "user" } });
     },

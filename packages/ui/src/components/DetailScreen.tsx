@@ -23,7 +23,7 @@ import { layout, spacing } from "../tokens/spacing.ts";
 import { AlphaMask } from "./AlphaMask.tsx";
 import { BlurFill } from "./BlurFill.tsx";
 import { ColorFade } from "./ColorFade.tsx";
-import { Cover } from "./Cover.tsx";
+import { Cover, type AiCoverSpec } from "./Cover.tsx";
 import { collapsePhase, collapseRanges, type CollapsePhase } from "./detailCollapse.ts";
 import { DetailSkeleton, SkeletonRow } from "./DetailSkeleton.tsx";
 import { EmptyState } from "./EmptyState.tsx";
@@ -60,7 +60,12 @@ export type DetailBody =
       kind: "ready";
       hero?: "cover" | "image" | undefined;
       title: string;
-      cover: { images: readonly ImageTiers[]; icon?: IconName | undefined };
+      cover: {
+        images: readonly ImageTiers[];
+        icon?: IconName | undefined;
+        // An AI playlist's cover, drawn instead of the images; its entrance plays when animate is true.
+        aiCover?: AiCoverSpec | undefined;
+      };
       washColor: string | null;
       children: ReactNode;
       // The action row (DetailActions): drawn spacing.lg under the children and spacing.sm above the first row; the screen puts no padding or margin around it.
@@ -447,6 +452,8 @@ export function DetailScreen({
                         <Cover
                           images={body.cover.images}
                           icon={body.cover.icon}
+                          aiCover={body.cover.aiCover}
+                          reduceMotion={reduceMotion}
                           shape="square"
                           size={layout.heroCover}
                           elevated

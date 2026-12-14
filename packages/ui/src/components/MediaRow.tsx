@@ -1,11 +1,11 @@
-// INFO: a list row, pressable when given onPress: a cover at the start, a title and an optional secondary line; regular for songs, menu for the Android track menu header, medium for the library, large for an artist; an icon replaces the images with an accent tile; an unavailable row draws its texts disabled, is never pressable and is one element announced by its unavailable label; a trailing element sits after the pressable body, outside it; the current track draws the now playing bars over the cover, on a scrim.
+// INFO: a list row, pressable when given onPress: a cover at the start, a title and an optional secondary line; regular for songs, menu for the Android track menu header, medium for the library, large for an artist; an icon replaces the images with an accent tile and an AI cover replaces them with its drawing, always at rest; an unavailable row draws its texts disabled, is never pressable and is one element announced by its unavailable label; a trailing element sits after the pressable body, outside it; the current track draws the now playing bars over the cover, on a scrim.
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { color } from "../tokens/color.ts";
 import { radius } from "../tokens/radius.ts";
 import { layout, spacing } from "../tokens/spacing.ts";
-import { Cover } from "./Cover.tsx";
+import { Cover, type AiCoverSpec } from "./Cover.tsx";
 import type { IconName } from "./Icon.tsx";
 import type { ImageTiers } from "./imageTier.ts";
 import { NowPlayingBars } from "./NowPlayingBars.tsx";
@@ -19,6 +19,7 @@ interface MediaRowProps {
   shape: "square" | "round";
   size?: "regular" | "medium" | "large" | "menu";
   icon?: IconName | undefined;
+  aiCover?: AiCoverSpec | undefined;
   available?: boolean;
   onPress?: (() => void) | undefined;
   // Read by a screen reader in place of the texts when the row is unavailable; the caller translates it.
@@ -38,6 +39,7 @@ export function MediaRow({
   shape,
   size = "regular",
   icon,
+  aiCover,
   available = true,
   onPress: onPressProp,
   unavailableLabel,
@@ -62,7 +64,13 @@ export function MediaRow({
   const content = (
     <>
       <View style={styles.cover}>
-        <Cover images={images} shape={shape} size={coverSize} icon={icon} />
+        <Cover
+          images={images}
+          shape={shape}
+          size={coverSize}
+          icon={icon}
+          aiCover={aiCover === undefined ? undefined : { ...aiCover, animate: false }}
+        />
         {marked ? (
           <View
             style={[
