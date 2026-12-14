@@ -9,6 +9,7 @@
 // - rolls back a failing migration and does not record it
 // - returns a read failure when the database cannot be read
 // - numbers the migrations 1..n with no gap
+// - creates the AI history tables (migration 2)
 // - never edits a shipped migration (pinned hash per version)
 //
 // What is covered:
@@ -31,6 +32,7 @@ import { createFakeLog } from "../fakes/log.ts";
 // A new migration appends a line here; an existing line never changes.
 const SHIPPED_HASHES: Record<number, string> = {
   1: "4b3522137d6b47ab24e36d258ce09a636e79a43891305915147f4d46f7a72feb",
+  2: "ca0c3eecf221310fd5a5612ebc8ab758751d4b57b7879bc80268e559eb9f4958",
 };
 
 const tables = (db: ReturnType<typeof createFakeDb>) =>
@@ -53,7 +55,14 @@ describe("migrate", () => {
     expect(outcome).toEqual({ kind: "success" });
     expect(versions(db)).toEqual(MIGRATIONS.map((m) => m.version));
     expect(tables(db)).toEqual(
-      expect.arrayContaining(["likes", "sync_state", "schema_migrations"]),
+      expect.arrayContaining([
+        "likes",
+        "sync_state",
+        "schema_migrations",
+        "ai_conversations",
+        "ai_messages",
+        "ai_playlists",
+      ]),
     );
   });
 
@@ -70,10 +79,10 @@ describe("migrate", () => {
   it("applies only the migrations appended since the last run", async () => {
     const db = createFakeDb();
     await migrate(db.port, createFakeLog().port);
-    const extra = { version: 2, statements: ["CREATE TABLE extra (x TEXT)"] };
+    const extra = { version: MIGRATIONS.length + 1, statements: ["CREATE TABLE extra (x TEXT)"] };
     const outcome = await migrate(db.port, createFakeLog().port, [...MIGRATIONS, extra]);
     expect(outcome).toEqual({ kind: "success" });
-    expect(versions(db)).toEqual([1, 2]);
+    expect(versions(db)).toEqual([...MIGRATIONS.map((m) => m.version), MIGRATIONS.length + 1]);
     expect(tables(db)).toContain("extra");
   });
 
@@ -81,15 +90,19 @@ describe("migrate", () => {
     const db = createFakeDb();
     const log = createFakeLog();
     const broken = {
-      version: 2,
+      version: MIGRATIONS.length + 1,
       statements: ["CREATE TABLE half (x TEXT)", "THIS IS NOT SQL"],
     };
     const outcome = await migrate(db.port, log.port, [...MIGRATIONS, broken]);
     expect(outcome).toEqual({ kind: "storage_failure", cause: "write" });
-    expect(versions(db)).toEqual([1]);
+    expect(versions(db)).toEqual(MIGRATIONS.map((m) => m.version));
     expect(tables(db)).not.toContain("half");
     expect(log.entries).toEqual([
-      { level: "error", message: "db.migration_failed", fields: { version: 2 } },
+      {
+        level: "error",
+        message: "db.migration_failed",
+        fields: { version: MIGRATIONS.length + 1 },
+      },
     ]);
   });
 

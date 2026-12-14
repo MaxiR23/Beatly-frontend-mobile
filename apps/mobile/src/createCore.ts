@@ -4,6 +4,7 @@ import {
   createAiChatService,
   createAiCoverSeenService,
   createAiFeedbackDayService,
+  createAiHistoryService,
   createAiKeyService,
   createAiMenuIntroService,
   createAiService,
@@ -39,6 +40,7 @@ import type {
   AiChatService,
   AiCoverSeenService,
   AiFeedbackDayService,
+  AiHistoryService,
   AiKeyService,
   AiMenuIntroService,
   AiService,
@@ -88,6 +90,7 @@ export interface Core {
   readonly aiKey: AiKeyService;
   readonly aiMenuIntro: AiMenuIntroService;
   readonly ai: AiService;
+  readonly aiHistory: AiHistoryService;
   readonly aiUnsavedPlaylists: AiUnsavedPlaylists;
   readonly activity: ActivityService;
   readonly album: AlbumService;
@@ -158,6 +161,7 @@ export function createCore(): Core {
   });
   // One store adapter for the key's service and for the chat that reads it.
   const aiKeyStore = createAiKeyStoreAdapter();
+  const aiUnsavedPlaylists = createAiUnsavedPlaylists({ db, log, migrated });
   return {
     ai: createAiService({ client, log }),
     aiChat: createAiChatService({ http, store: aiKeyStore, storage, log }),
@@ -165,7 +169,8 @@ export function createCore(): Core {
     aiFeedbackDay: createAiFeedbackDayService({ storage, log }),
     aiKey: createAiKeyService({ http, store: aiKeyStore, storage, log }),
     aiMenuIntro: createAiMenuIntroService({ storage, log }),
-    aiUnsavedPlaylists: createAiUnsavedPlaylists(),
+    aiHistory: createAiHistoryService({ db, log, migrated, unsaved: aiUnsavedPlaylists }),
+    aiUnsavedPlaylists,
     activity,
     album: createAlbumService(client),
     artists: createArtistsService(client),

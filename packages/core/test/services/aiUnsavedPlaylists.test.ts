@@ -1,14 +1,16 @@
 // packages/core/test/services/aiUnsavedPlaylists.test.ts
 //
-// Tests for the unsaved AI playlists store.
+// Tests for the unsaved AI playlists store, over the node:sqlite fake with the real migrations.
 //
 // Tested:
-// - createAiUnsavedPlaylists: put, get, markSeen, markSaved, savedIdOf, clear and subscribe
+// - createAiUnsavedPlaylists: put, get, markSeen, markSaved, savedIdOf, forget, idle and subscribe
+// - the database: a put playlist survives a reopen, the seen places and the saved id survive a reopen, more than 20 are kept, a failed write is logged without a title, a failed read starts empty, forget drops a write queued before it, the store waits for the migrations
 //
 // What is covered:
-// - with data: a put playlist read by id with nothing seen, a put of the same id replacing it and keeping what was seen, a seen place marked with a new snapshot and a notification, a removal returning the playlist with its seen places, the oldest dropped past 20, a clear
-// - expected empty: an id never put, a removal of an absent id, a mark on an absent id, a clear of an empty store, each notifying no one
-// - Not applicable: ok:false reasons and transport failures, because the store is in memory and calls no API
+// - with data: a put playlist read by id with nothing seen, a put of the same id replacing it and keeping what was seen, a seen place marked with a new snapshot and a notification, a removal returning the playlist with its seen places, no cap, a forget
+// - expected empty: an id never put, a removal of an absent id, a mark on an absent id, a forget of an empty store, each notifying no one; a reopen of an empty table
+// - failure (the local equivalent of a transport failure): a database that rejects a write or a read, a row that fails its schema, a failed migration
+// - Not applicable: ok:false reasons, because the store calls no API
 //
 // Run with: pnpm --filter @beatly/core test -- aiUnsavedPlaylists
 //
@@ -16,11 +18,11 @@
 
 import { describe, expect, it, vi } from "vitest";
 
+import { migrate, type MigrateOutcome } from "../../src/db/migrations.ts";
 import type { SearchSong } from "../../src/domain/search.ts";
-import {
-  AI_UNSAVED_PLAYLISTS_LIMIT,
-  createAiUnsavedPlaylists,
-} from "../../src/services/aiUnsavedPlaylists.ts";
+import { createAiUnsavedPlaylists } from "../../src/services/aiUnsavedPlaylists.ts";
+import { createFakeDb, type FakeDb } from "../fakes/db.ts";
+import { createFakeLog } from "../fakes/log.ts";
 
 const song = (id: string): SearchSong => ({
   track_id: id,
@@ -33,6 +35,30 @@ const song = (id: string): SearchSong => ({
   image: null,
 });
 
+// A store over a migrated in-memory database; the same db can be reopened with open() again.
+async function setup() {
+  const db = createFakeDb();
+  const log = createFakeLog();
+  const migrated = migrate(db.port, log.port);
+  await migrated;
+  const open = (ready: Promise<MigrateOutcome> = migrated) =>
+    createAiUnsavedPlaylists({ db: db.port, log: log.port, migrated: ready, now: () => 1000 });
+  // The first store is created when a test asks for it, so a test that only reopens does not hydrate one before it prepares the db.
+  let first: ReturnType<typeof open> | null = null;
+  return {
+    db,
+    log,
+    open,
+    get store() {
+      first ??= open();
+      return first;
+    },
+  };
+}
+
+const rowCount = (db: FakeDb, table: string): number =>
+  Number(Object.values(db.raw.prepare(`SELECT COUNT(*) FROM ${table}`).get() ?? {})[0]);
+
 const playlist = (id: string, title = "Night drive") => ({
   id,
   title,
@@ -41,8 +67,8 @@ const playlist = (id: string, title = "Night drive") => ({
 });
 
 describe("put and get", () => {
-  it("keeps a put playlist and gets it by id with nothing seen", () => {
-    const store = createAiUnsavedPlaylists();
+  it("keeps a put playlist and gets it by id with nothing seen", async () => {
+    const { store } = await setup();
     store.put(playlist("ai-1-2"));
     expect(store.get("ai-1-2")).toEqual({
       ...playlist("ai-1-2"),
@@ -50,30 +76,36 @@ describe("put and get", () => {
     });
   });
 
-  it("replaces a put of the same id keeping what was seen", () => {
-    const store = createAiUnsavedPlaylists();
+  it("replaces a put of the same id keeping what was seen", async () => {
+    const { store } = await setup();
     store.put(playlist("a"));
     store.markSeen("a", "card");
     store.put(playlist("a", "Renamed"));
     expect(store.get("a")).toMatchObject({ title: "Renamed", seen: { card: true, header: false } });
   });
 
-  it("drops the oldest past 20", () => {
-    const store = createAiUnsavedPlaylists();
-    for (let i = 0; i <= AI_UNSAVED_PLAYLISTS_LIMIT; i += 1) store.put(playlist(`id${String(i)}`));
-    expect(store.get("id0")).toBeNull();
-    expect(store.get("id1")).not.toBeNull();
-    expect(store.get(`id${String(AI_UNSAVED_PLAYLISTS_LIMIT)}`)).not.toBeNull();
+  it("keeps more than 20 playlists, all readable after a reopen", async () => {
+    const { store, open } = await setup();
+    for (let i = 0; i < 25; i += 1) store.put(playlist(`id${String(i)}`));
+    expect(store.get("id0")).not.toBeNull();
+    await store.idle();
+    const reopened = open();
+    await reopened.idle();
+    for (let i = 0; i < 25; i += 1) expect(reopened.get(`id${String(i)}`)).not.toBeNull();
   });
 
-  it("gets null for an id never put", () => {
-    expect(createAiUnsavedPlaylists().get("nope")).toBeNull();
+  it("gets null for an id never put and reopens an empty table empty", async () => {
+    const { store, open } = await setup();
+    expect(store.get("nope")).toBeNull();
+    const reopened = open();
+    await reopened.idle();
+    expect(reopened.get("nope")).toBeNull();
   });
 });
 
 describe("markSeen", () => {
-  it("marks a place seen with a new snapshot and notifies", () => {
-    const store = createAiUnsavedPlaylists();
+  it("marks a place seen with a new snapshot and notifies", async () => {
+    const { store } = await setup();
     store.put(playlist("a"));
     const before = store.get("a");
     const listener = vi.fn();
@@ -84,8 +116,8 @@ describe("markSeen", () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
-  it("changes nothing and notifies no one for an absent id or a place already seen", () => {
-    const store = createAiUnsavedPlaylists();
+  it("changes nothing and notifies no one for an absent id or a place already seen", async () => {
+    const { store } = await setup();
     store.put(playlist("a"));
     store.markSeen("a", "card");
     const listener = vi.fn();
@@ -96,9 +128,9 @@ describe("markSeen", () => {
   });
 });
 
-describe("markSaved, savedIdOf and clear", () => {
-  it("takes the playlist out, maps it to the saved id, notifies once and returns it with its seen places", () => {
-    const store = createAiUnsavedPlaylists();
+describe("markSaved, savedIdOf and forget", () => {
+  it("takes the playlist out, maps it to the saved id, notifies once and returns it with its seen places", async () => {
+    const { store } = await setup();
     store.put(playlist("a"));
     store.markSeen("a", "header");
     const listener = vi.fn();
@@ -112,46 +144,35 @@ describe("markSaved, savedIdOf and clear", () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
-  it("maps an absent id too and returns null", () => {
-    const store = createAiUnsavedPlaylists();
+  it("maps an absent id too and returns null", async () => {
+    const { store } = await setup();
     expect(store.markSaved("nope", "p-x")).toBeNull();
     expect(store.savedIdOf("nope")).toBe("p-x");
   });
 
-  it("knows no saved id for an unknown or unsaved id", () => {
-    const store = createAiUnsavedPlaylists();
+  it("knows no saved id for an unknown or unsaved id", async () => {
+    const { store } = await setup();
     store.put(playlist("a"));
     expect(store.savedIdOf("a")).toBeNull();
     expect(store.savedIdOf("zzz")).toBeNull();
   });
 
-  it("keeps the newest 20 mappings, dropping the oldest", () => {
-    const store = createAiUnsavedPlaylists();
-    for (let i = 0; i < AI_UNSAVED_PLAYLISTS_LIMIT + 1; i += 1)
-      store.markSaved(`u${String(i)}`, `p${String(i)}`);
-    expect(store.savedIdOf("u0")).toBeNull();
-    expect(store.savedIdOf("u1")).toBe("p1");
-    expect(store.savedIdOf(`u${String(AI_UNSAVED_PLAYLISTS_LIMIT)}`)).toBe(
-      `p${String(AI_UNSAVED_PLAYLISTS_LIMIT)}`,
-    );
-  });
-
-  it("notifies no one when clearing an empty store", () => {
-    const store = createAiUnsavedPlaylists();
+  it("notifies no one when forgetting an empty store", async () => {
+    const { store } = await setup();
     const listener = vi.fn();
     store.subscribe(listener);
-    store.clear();
+    store.forget();
     expect(listener).not.toHaveBeenCalled();
   });
 
-  it("clears every playlist and mapping and notifies", () => {
-    const store = createAiUnsavedPlaylists();
+  it("forgets every playlist and mapping and notifies", async () => {
+    const { store } = await setup();
     store.put(playlist("a"));
     store.put(playlist("b"));
     store.markSaved("b", "p-b");
     const listener = vi.fn();
     const unsubscribe = store.subscribe(listener);
-    store.clear();
+    store.forget();
     expect(store.get("a")).toBeNull();
     expect(store.savedIdOf("b")).toBeNull();
     expect(listener).toHaveBeenCalledTimes(1);
@@ -160,13 +181,139 @@ describe("markSaved, savedIdOf and clear", () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
-  it("clears a store holding only mappings and notifies", () => {
-    const store = createAiUnsavedPlaylists();
+  it("forgets a store holding only mappings and notifies", async () => {
+    const { store } = await setup();
     store.markSaved("a", "p-a");
     const listener = vi.fn();
     store.subscribe(listener);
-    store.clear();
+    store.forget();
     expect(store.savedIdOf("a")).toBeNull();
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops a write queued before the forget and stores nothing of it", async () => {
+    const { store, db } = await setup();
+    store.put(playlist("a"));
+    store.forget();
+    await store.idle();
+    expect(rowCount(db, "ai_playlists")).toBe(0);
+  });
+});
+
+describe("the database", () => {
+  it("a put playlist survives a reopen", async () => {
+    const { store, open } = await setup();
+    store.put(playlist("ai-1-2"));
+    await store.idle();
+    const reopened = open();
+    await reopened.idle();
+    expect(reopened.get("ai-1-2")).toEqual({
+      ...playlist("ai-1-2"),
+      seen: { card: false, header: false },
+    });
+  });
+
+  it("the seen places and the saved id survive a reopen", async () => {
+    const { store, open } = await setup();
+    store.put(playlist("a"));
+    store.put(playlist("b"));
+    store.markSeen("a", "card");
+    store.markSeen("a", "header");
+    store.markSaved("b", "p-b");
+    await store.idle();
+    const reopened = open();
+    await reopened.idle();
+    expect(reopened.get("a")?.seen).toEqual({ card: true, header: true });
+    expect(reopened.get("b")).toBeNull();
+    expect(reopened.savedIdOf("b")).toBe("p-b");
+  });
+
+  it("a put replaced after a reopen keeps the stored seen places", async () => {
+    const { store, open } = await setup();
+    store.put(playlist("a"));
+    store.markSeen("a", "card");
+    await store.idle();
+    const reopened = open();
+    await reopened.idle();
+    reopened.put(playlist("a", "Renamed"));
+    await reopened.idle();
+    const third = open();
+    await third.idle();
+    expect(third.get("a")).toMatchObject({ title: "Renamed", seen: { card: true, header: false } });
+  });
+
+  it("notifies once when the hydration finds playlists, and what was put before wins", async () => {
+    const { store, open } = await setup();
+    store.put(playlist("a", "Stored"));
+    await store.idle();
+    const reopened = open();
+    reopened.put(playlist("a", "Fresh"));
+    const listener = vi.fn();
+    reopened.subscribe(listener);
+    await reopened.idle();
+    expect(reopened.get("a")?.title).toBe("Fresh");
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("a failed write is logged without a title and the memory still answers", async () => {
+    const { store, db, log } = await setup();
+    db.fail("run");
+    store.put(playlist("a", "Secret title"));
+    await store.idle();
+    expect(store.get("a")?.title).toBe("Secret title");
+    expect(log.entries).toEqual([
+      { level: "warn", message: "ai_unsaved.db_failure", fields: { op: "write", cause: "write" } },
+    ]);
+    expect(JSON.stringify(log.entries)).not.toContain("Secret title");
+  });
+
+  it("a failed read starts empty and logs the cause", async () => {
+    const { db, log, open } = await setup();
+    db.fail("all");
+    const store = open();
+    await store.idle();
+    expect(store.get("a")).toBeNull();
+    expect(log.entries).toEqual([
+      { level: "warn", message: "ai_unsaved.db_failure", fields: { op: "read", cause: "read" } },
+    ]);
+  });
+
+  it("a row that fails its schema starts the store empty and logs schema", async () => {
+    const { db, log, open } = await setup();
+    db.raw.exec(
+      "INSERT INTO ai_playlists (id, created_at, title, cover, songs, seen_card, seen_header) VALUES ('a', 1, 't', 'not json', '[]', 0, 0)",
+    );
+    const store = open();
+    await store.idle();
+    expect(store.get("a")).toBeNull();
+    expect(log.entries).toEqual([
+      { level: "warn", message: "ai_unsaved.db_failure", fields: { op: "read", cause: "schema" } },
+    ]);
+  });
+
+  it("waits for the migrations before reading", async () => {
+    const db = createFakeDb();
+    const log = createFakeLog();
+    const migrated = migrate(db.port, log.port);
+    const store = createAiUnsavedPlaylists({ db: db.port, log: log.port, migrated });
+    store.put(playlist("a"));
+    await store.idle();
+    expect(rowCount(db, "ai_playlists")).toBe(1);
+  });
+
+  it("memory only when the migrations failed: logs the read and writes nothing", async () => {
+    const db = createFakeDb();
+    const log = createFakeLog();
+    const store = createAiUnsavedPlaylists({
+      db: db.port,
+      log: log.port,
+      migrated: Promise.resolve({ kind: "storage_failure", cause: "write" }),
+    });
+    store.put(playlist("a"));
+    await store.idle();
+    expect(store.get("a")).not.toBeNull();
+    expect(log.entries).toEqual([
+      { level: "warn", message: "ai_unsaved.db_failure", fields: { op: "read", cause: "write" } },
+    ]);
   });
 });

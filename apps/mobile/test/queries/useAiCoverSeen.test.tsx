@@ -21,7 +21,6 @@
 
 import { AI_COVERS_SEEN_KEY } from "@beatly/core";
 import type { AiUnsavedPlaylists, StoragePort } from "@beatly/core";
-import { createAiUnsavedPlaylists } from "@beatly/core";
 import { afterEach, describe, expect, it } from "@jest/globals";
 import { onlineManager } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
@@ -29,7 +28,7 @@ import type { ReactNode } from "react";
 
 import { aiCoverSeenQueryKey, useAiCoverAnimation } from "../../src/queries/useAiCoverSeen.ts";
 import { createTestQueryClient } from "../helpers/queryClient.ts";
-import { makeCore, memoryStorage, Wrapper } from "../helpers/core.tsx";
+import { makeCore, makeUnsavedStore, memoryStorage, Wrapper } from "../helpers/core.tsx";
 
 function setup(storage: StoragePort, aiUnsavedPlaylists?: AiUnsavedPlaylists) {
   const { core } = makeCore({ storage, ...(aiUnsavedPlaylists ? { aiUnsavedPlaylists } : {}) });
@@ -161,7 +160,7 @@ describe("useAiCoverAnimation", () => {
 
   it("animates an unsaved card not seen and marks it in the store, writing nothing to storage", async () => {
     const storage = memoryStorage();
-    const store = createAiUnsavedPlaylists();
+    const store = makeUnsavedStore();
     store.put(unsavedPlaylist("ai-1-1"));
     const { wrapper } = setup(storage, store);
     const { result } = await renderHook(
@@ -180,7 +179,7 @@ describe("useAiCoverAnimation", () => {
   });
 
   it("reads an unsaved header on its own place, apart from the card", async () => {
-    const store = createAiUnsavedPlaylists();
+    const store = makeUnsavedStore();
     store.put(unsavedPlaylist("ai-1-1"));
     store.markSeen("ai-1-1", "card");
     const { wrapper } = setup(memoryStorage(), store);
@@ -195,7 +194,7 @@ describe("useAiCoverAnimation", () => {
   });
 
   it("draws an unsaved id no longer in the store still", async () => {
-    const { wrapper } = setup(memoryStorage(), createAiUnsavedPlaylists());
+    const { wrapper } = setup(memoryStorage(), makeUnsavedStore());
     const { result } = await renderHook(
       () => useAiCoverAnimation(unsavedTarget("gone"), "header"),
       { wrapper },

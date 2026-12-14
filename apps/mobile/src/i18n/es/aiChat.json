@@ -76,5 +76,7 @@
     "send": "Enviar",
     "done": "¡Gracias!",
     "close": "Cerrar"
-  }
+  },
+  "newConversation": "Nueva conversación",
+  "historyUnavailable": "No pude cargar tu conversación anterior."
 }

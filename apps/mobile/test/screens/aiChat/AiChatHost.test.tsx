@@ -9,9 +9,9 @@
 // - without an active key the launcher opens nothing: no chat, no panel, nothing of the AI drawn
 // - with an active key the launcher opens the chat over the content, which stays mounted behind it
 // - closing from the chat: the panel stays through the close animation and is gone at its end
-// - the conversation is erased when the chat closes (the session feedback sheet having asked that day already): reopening shows the empty state and none of the earlier messages
-// - reopening while the close animation has not finished (from the tab and with a track): the earlier messages are gone and the next question is sent with an empty history
-// - opening a playlist from a card: the panel goes through its exit animation (still there until it ends), the route is pushed at once, the feedback sheet is not asked, the conversation is gone after the close and the playlist stays in core's in-memory store
+// - the conversation is kept when the chat closes (the session feedback sheet having asked that day already): reopening reads it back and draws the earlier messages
+// - reopening while the close animation has not finished (from the tab and with a track): the stored messages are read back and the next question is sent with that history
+// - opening a playlist from a card: the panel goes through its exit animation (still there until it ends), the route is pushed at once, the feedback sheet is not asked, the conversation is read back after the close and the playlist stays in core's store
 // - the chat closing by itself when the key is removed while it is open
 //
 // Run with: pnpm --filter @beatly/mobile test -- AiChatHost
@@ -161,7 +161,7 @@ describe("the AI chat host", () => {
     expect(screen.queryByTestId("ai-chat")).toBeNull();
   });
 
-  it("erases the conversation when the chat closes", async () => {
+  it("keeps the conversation when the chat closes and reads it back when the chat opens again", async () => {
     const { client, ai } = await setup({ active: true });
     // The session feedback sheet was already asked today, so closing goes straight through.
     const today = new Date();
@@ -190,13 +190,13 @@ describe("the AI chat host", () => {
 
     timing.mockImplementation(realTiming);
     await open();
-    expect(await screen.findByText(en.general.heading)).toBeTruthy();
-    expect(screen.queryByText("my private question")).toBeNull();
-    expect(screen.queryByText("a private reply")).toBeNull();
+    expect(await screen.findByText("my private question")).toBeTruthy();
+    expect(screen.getByText("a private reply")).toBeTruthy();
+    expect(screen.queryByText(en.general.heading)).toBeNull();
   });
 
   it.each(["from the tab", "with a track"] as const)(
-    "starts a fresh conversation when reopened %s while it is still closing",
+    "continues the stored conversation when reopened %s while it is still closing",
     async (how) => {
       const { client, ai, aiAsk } = await setup({ active: true });
       const today = new Date();
@@ -227,15 +227,18 @@ describe("the AI chat host", () => {
           includeHiddenElements: true,
         }),
       );
-      expect(screen.queryByText("my private question")).toBeNull();
-      expect(screen.queryByText("a private reply")).toBeNull();
+      expect(await screen.findByText("my private question")).toBeTruthy();
+      expect(screen.getByText("a private reply")).toBeTruthy();
 
       await fireEvent.changeText(await screen.findByLabelText(en.fieldLabel), "a new question");
       await fireEvent.press(screen.getByRole("button", { name: en.send }));
       await waitFor(() => {
         expect(aiAsk).toHaveBeenCalledTimes(2);
       });
-      expect(aiAsk.mock.calls[1]?.[0].history).toEqual([]);
+      expect(aiAsk.mock.calls[1]?.[0].history).toMatchObject([
+        { role: "user", text: "my private question" },
+        { role: "assistant", reply: { type: "answer", text: "a private reply" } },
+      ]);
     },
   );
 
@@ -279,13 +282,13 @@ describe("the AI chat host", () => {
     await held.finishLast();
     expect(screen.queryByTestId("ai-chat")).toBeNull();
 
-    // The conversation is erased, the playlist is not.
+    // The conversation is kept and the playlist too.
     timing.mockImplementation(realTiming);
     expect(screen.queryByText("my private question")).toBeNull();
     expect(aiUnsavedPlaylists.get(href.params.id)?.title).toBe("Night drive");
     await open();
-    expect(await screen.findByText(en.general.heading)).toBeTruthy();
-    expect(screen.queryByText("my private question")).toBeNull();
+    expect(await screen.findByText("my private question")).toBeTruthy();
+    expect(await screen.findByTestId("ai-playlist-card")).toBeTruthy();
     expect(aiUnsavedPlaylists.get(href.params.id)).not.toBeNull();
   });
 });

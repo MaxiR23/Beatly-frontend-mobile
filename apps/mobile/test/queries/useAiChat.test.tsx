@@ -14,6 +14,8 @@
 // - lastOrigin following the last reply of any type (the user's request, the AI and the model), null until one comes
 // - retry resending the same message without drawing it twice and dropping the failed entry
 // - a blank message and a message sent while another is pending ignored
+// - the stored conversation: read when the hook mounts (loading, then ready; a failed read drawn as failed and read again by reload), continued when the hook mounts again with the same entries and the stored history sent with the next message; the first message starts a conversation and stores the user entry and the reply with their AI and model; startNew starts an empty conversation while the previous stays stored, and is ignored with no entries or while an answer is on its way; retry removes the failed answer from the history; resolveAgain stores the new resolution; the playlist id is ai-<created_at>-<seq>; a failed write still draws the answer
+// - a send after a failed read starting a new conversation (load becomes ready); an answer landing after the hook unmounted dropped (nothing stored, no seq collision with the next openings), the reopened question drawn with its unanswered message and retry
 // - no message, reply or key in the query cache or the mutation cache (the chat never goes through TanStack Query)
 // - Not applicable: the cache time from Cache-Control, because nothing of the chat is cached and no Beatly route is read
 //
@@ -24,6 +26,8 @@
 import type {
   AiAskInput,
   AiAskOutcome,
+  AiConversation,
+  AiHistoryService,
   HttpOutcome,
   ResolveTracksResult,
   StoragePort,
@@ -51,6 +55,8 @@ async function setup(
   outcomes: readonly AiAskOutcome[],
   withContext = true,
   resolves: readonly HttpOutcome<ResolveTracksResult>[] = [],
+  history: Partial<AiHistoryService> = {},
+  waitReady = true,
 ) {
   const queue = [...outcomes];
   const resolveQueue = [...resolves];
@@ -60,6 +66,7 @@ async function setup(
         resolveQueue.shift() ?? ({ kind: "transport_failure", cause: "network" } as const),
       ),
     aiAsk: () => Promise.resolve(queue.shift() ?? ({ kind: "failed", cause: "network" } as const)),
+    aiHistory: history,
   });
   const client = createTestQueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -68,7 +75,12 @@ async function setup(
     </Wrapper>
   );
   const view = await renderHook(() => useAiChatSession(withContext ? context : null), { wrapper });
-  return { ...ctx, client, view };
+  if (waitReady) {
+    await waitFor(() => {
+      expect(view.result.current.load).toBe("ready");
+    });
+  }
+  return { ...ctx, client, view, wrapper };
 }
 
 const sendAndWait = async (view: Awaited<ReturnType<typeof setup>>["view"], text: string) => {
@@ -434,6 +446,9 @@ describe("useAiChatSession", () => {
       <Wrapper core={ctx.core}>{children}</Wrapper>
     );
     const view = await renderHook(() => useAiChatSession(null), { wrapper });
+    await waitFor(() => {
+      expect(view.result.current.load).toBe("ready");
+    });
     await sendAndWait(view, "make it");
     const entry = view.result.current.entries[1];
     const playlistId = entry?.role === "ai" && entry.kind === "playlist" ? entry.playlistId : "";
@@ -441,5 +456,342 @@ describe("useAiChatSession", () => {
     expect(written.join("\n")).not.toContain("Night drive");
     expect(written.join("\n")).not.toContain(playlistId);
     expect(written.join("\n")).not.toContain("found0");
+  });
+
+  describe("the stored conversation", () => {
+    it("draws the loading state until the conversation is read", async () => {
+      let release: (value: Awaited<ReturnType<AiHistoryService["last"]>>) => void = () => undefined;
+      const { view } = await setup(
+        [],
+        true,
+        [],
+        {
+          last: () =>
+            new Promise((resolve) => {
+              release = resolve;
+            }),
+        },
+        false,
+      );
+      expect(view.result.current.load).toBe("loading");
+      expect(view.result.current.canStartNew).toBe(false);
+      await act(() => {
+        release({ kind: "success", data: null });
+      });
+      await waitFor(() => {
+        expect(view.result.current.load).toBe("ready");
+      });
+    });
+
+    it("draws a failed read as failed, and reload reads again", async () => {
+      let reads = 0;
+      const { view, aiHistory } = await setup(
+        [],
+        true,
+        [],
+        {
+          last: () => {
+            reads += 1;
+            return Promise.resolve(
+              reads === 1
+                ? { kind: "storage_failure", cause: "read" }
+                : { kind: "success", data: null },
+            );
+          },
+        },
+        false,
+      );
+      await waitFor(() => {
+        expect(view.result.current.load).toBe("failed");
+      });
+      expect(view.result.current.entries).toEqual([]);
+      await act(() => {
+        view.result.current.reload();
+      });
+      await waitFor(() => {
+        expect(view.result.current.load).toBe("ready");
+      });
+      expect(aiHistory.last).toHaveBeenCalledTimes(2);
+    });
+
+    it("a send after a failed read starts a new conversation and stores the message", async () => {
+      const { view, aiAsk, aiHistory } = await setup(
+        [answerOf("Hi back")],
+        true,
+        [],
+        { last: () => Promise.resolve({ kind: "storage_failure", cause: "read" }) },
+        false,
+      );
+      await waitFor(() => {
+        expect(view.result.current.load).toBe("failed");
+      });
+      await sendAndWait(view, "x");
+      expect(aiAsk).toHaveBeenCalledTimes(1);
+      expect(view.result.current.load).toBe("ready");
+      expect(view.result.current.entries.map((e) => (e.role === "user" ? e.text : e.kind))).toEqual(
+        ["x", "answer"],
+      );
+      expect(aiHistory.start).toHaveBeenCalledTimes(1);
+      expect(aiHistory.append).toHaveBeenCalledTimes(2);
+    });
+
+    it("drops an answer that lands after the chat closed, and the next openings read unique seqs and can ask again", async () => {
+      const finishers: ((outcome: AiAskOutcome) => void)[] = [];
+      const ctx = makeCore({
+        aiAsk: () =>
+          new Promise<AiAskOutcome>((resolve) => {
+            finishers.push(resolve);
+          }),
+      });
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <Wrapper core={ctx.core}>{children}</Wrapper>
+      );
+      const first = await renderHook(() => useAiChatSession(null), { wrapper });
+      await waitFor(() => {
+        expect(first.result.current.load).toBe("ready");
+      });
+      await act(() => {
+        first.result.current.send("one");
+      });
+      await waitFor(() => {
+        expect(ctx.aiAsk).toHaveBeenCalledTimes(1);
+      });
+      await first.unmount();
+      const second = await renderHook(() => useAiChatSession(null), { wrapper });
+      await waitFor(() => {
+        expect(second.result.current.load).toBe("ready");
+      });
+      // The question stays, drawn with the unanswered message and its retry.
+      expect(second.result.current.entries).toMatchObject([
+        { id: 0, role: "user", text: "one" },
+        { role: "ai", kind: "unanswered", forId: 0 },
+      ]);
+      await act(() => {
+        finishers[0]?.(answerOf("late"));
+      });
+      await act(() => {
+        second.result.current.send("two");
+      });
+      await waitFor(() => {
+        expect(ctx.aiAsk).toHaveBeenCalledTimes(2);
+      });
+      await act(() => {
+        finishers[1]?.(answerOf("on time"));
+      });
+      await waitFor(() => {
+        expect(second.result.current.pending).toBe(false);
+      });
+      await second.unmount();
+      const third = await renderHook(() => useAiChatSession(null), { wrapper });
+      await waitFor(() => {
+        expect(third.result.current.load).toBe("ready");
+      });
+      const ids = third.result.current.entries.map((entry) => entry.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(
+        third.result.current.entries.map((e) => (e.role === "user" ? e.text : e.kind)),
+      ).toEqual(["one", "two", "answer"]);
+      const stored = await ctx.aiHistory.last();
+      expect(stored.kind === "success" ? stored.data?.history : null).toEqual([
+        { role: "user", text: "two" },
+        { role: "assistant", reply: { type: "answer", text: "on time" } },
+      ]);
+    });
+
+    it("continues the stored conversation when the hook mounts again", async () => {
+      const { view, wrapper } = await setup([answerOf("It is a ballad.")]);
+      await sendAndWait(view, "What is it?");
+      const before = view.result.current.entries;
+      await view.unmount();
+      const again = await renderHook(() => useAiChatSession(context), { wrapper });
+      await waitFor(() => {
+        expect(again.result.current.load).toBe("ready");
+      });
+      expect(again.result.current.entries).toEqual(before);
+      expect(again.result.current.openedAt).toBe(2);
+    });
+
+    it("sends the stored history with the new message", async () => {
+      const { view, wrapper, aiAsk } = await setup([answerOf("It is a ballad."), answerOf("ok")]);
+      await sendAndWait(view, "What is it?");
+      await view.unmount();
+      const again = await renderHook(() => useAiChatSession(context), { wrapper });
+      await waitFor(() => {
+        expect(again.result.current.load).toBe("ready");
+      });
+      await sendAndWait(again, "And the album?");
+      const sent: AiAskInput | undefined = aiAsk.mock.calls[1]?.[0];
+      expect(sent?.history).toEqual([
+        { role: "user", text: "What is it?" },
+        { role: "assistant", reply: { type: "answer", text: "It is a ballad." } },
+      ]);
+      expect(sent?.message).toBe("And the album?");
+      // Entries keep counting after the stored ones.
+      expect(again.result.current.entries.map((e) => e.id)).toEqual([0, 1, 2, 3]);
+    });
+
+    it("the first message starts a conversation and stores the user entry and the reply with their AI and model", async () => {
+      const { view, aiHistory } = await setup([answerOf("It is a ballad.")]);
+      await sendAndWait(view, "What is it?");
+      expect(aiHistory.start).toHaveBeenCalledTimes(1);
+      const stored = await aiHistory.last();
+      const conversation = stored.kind === "success" ? (stored.data?.id ?? -1) : -1;
+      await waitFor(() => {
+        expect(aiHistory.append).toHaveBeenCalledTimes(2);
+      });
+      expect(aiHistory.append).toHaveBeenNthCalledWith(
+        1,
+        conversation,
+        { id: 0, role: "user", text: "What is it?" },
+        null,
+        null,
+      );
+      expect(aiHistory.append).toHaveBeenNthCalledWith(
+        2,
+        conversation,
+        { id: 1, role: "ai", kind: "answer", reply: { type: "answer", text: "It is a ballad." } },
+        0,
+        { provider: "claude", model: "claude-sonnet-5-5" },
+      );
+      // A second message goes to the same conversation.
+      await sendAndWait(view, "More");
+      expect(aiHistory.start).toHaveBeenCalledTimes(1);
+    });
+
+    it("stores a failed answer with no AI or model", async () => {
+      const { view, aiHistory } = await setup([{ kind: "invalid" }]);
+      await sendAndWait(view, "Hello");
+      await waitFor(() => {
+        expect(aiHistory.append).toHaveBeenCalledTimes(2);
+      });
+      expect(aiHistory.append).toHaveBeenNthCalledWith(
+        2,
+        expect.any(Number),
+        { id: 1, role: "ai", kind: "invalid", forId: 0 },
+        0,
+        null,
+      );
+    });
+
+    it("startNew starts an empty conversation and the previous one stays stored", async () => {
+      const { view, aiHistory } = await setup([answerOf("one"), answerOf("two")]);
+      await sendAndWait(view, "first");
+      expect(view.result.current.canStartNew).toBe(true);
+      await act(async () => {
+        await view.result.current.startNew();
+      });
+      expect(view.result.current.entries).toEqual([]);
+      expect(view.result.current.openedAt).toBe(0);
+      expect(view.result.current.hadReply).toBe(true);
+      expect(aiHistory.start).toHaveBeenCalledTimes(2);
+      await sendAndWait(view, "second");
+      expect(view.result.current.entries.map((e) => e.id)).toEqual([0, 1]);
+      const last = await aiHistory.last();
+      const stored: AiConversation | null = last.kind === "success" ? last.data : null;
+      expect(stored?.entries).toHaveLength(2);
+      expect(stored?.history).toHaveLength(2);
+    });
+
+    it("startNew is ignored with no entries and while an answer is on its way", async () => {
+      let release: (outcome: AiAskOutcome) => void = () => undefined;
+      const ctx = makeCore({
+        aiAsk: () =>
+          new Promise<AiAskOutcome>((resolve) => {
+            release = resolve;
+          }),
+      });
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <Wrapper core={ctx.core}>{children}</Wrapper>
+      );
+      const view = await renderHook(() => useAiChatSession(null), { wrapper });
+      await waitFor(() => {
+        expect(view.result.current.load).toBe("ready");
+      });
+      expect(view.result.current.canStartNew).toBe(false);
+      await act(async () => {
+        await view.result.current.startNew();
+      });
+      expect(ctx.aiHistory.start).not.toHaveBeenCalled();
+      await act(() => {
+        view.result.current.send("hello");
+      });
+      await waitFor(() => {
+        expect(view.result.current.pending).toBe(true);
+      });
+      expect(view.result.current.canStartNew).toBe(false);
+      await act(async () => {
+        await view.result.current.startNew();
+      });
+      expect(ctx.aiHistory.start).toHaveBeenCalledTimes(1);
+      expect(view.result.current.entries).toHaveLength(1);
+      await act(() => {
+        release(answerOf("done"));
+      });
+      await waitFor(() => {
+        expect(view.result.current.pending).toBe(false);
+      });
+    });
+
+    it("retry removes the failed answer from the history", async () => {
+      const { view, aiHistory } = await setup([{ kind: "invalid" }, answerOf("now it works")]);
+      await sendAndWait(view, "Make me a playlist");
+      await act(() => {
+        view.result.current.retry(0);
+      });
+      await waitFor(() => {
+        expect(view.result.current.pending).toBe(false);
+      });
+      expect(aiHistory.removeAnswers).toHaveBeenCalledWith(expect.any(Number), 0);
+      const last = await aiHistory.last();
+      expect(last.kind === "success" ? last.data?.entries.map((e) => e.id) : null).toEqual([0, 2]);
+    });
+
+    it("resolveAgain stores the new resolution", async () => {
+      const { view, aiHistory } = await setup([playlistOutcome("Night")], true, [
+        { kind: "transport_failure", cause: "network" },
+        resolved(songs(2)),
+      ]);
+      await sendAndWait(view, "make it");
+      await act(async () => {
+        await view.result.current.resolveAgain(1);
+      });
+      expect(aiHistory.setResolution).toHaveBeenCalledWith(expect.any(Number), 1, {
+        state: "resolved",
+        found: songs(2),
+        notFound: 0,
+      });
+    });
+
+    it("the playlist id is ai-<conversation created_at>-<seq>", async () => {
+      const { view, aiHistory } = await setup([playlistOutcome("Night")], true, [
+        resolved(songs(2)),
+      ]);
+      await sendAndWait(view, "make it");
+      const last = await aiHistory.last();
+      const createdAt = last.kind === "success" ? (last.data?.createdAt ?? -1) : -1;
+      const entry = view.result.current.entries[1];
+      expect(entry?.role === "ai" && entry.kind === "playlist" ? entry.playlistId : "").toBe(
+        `ai-${String(createdAt)}-1`,
+      );
+    });
+
+    it("a failed write still draws the answer", async () => {
+      const { view } = await setup([answerOf("It is a ballad.")], true, [], {
+        append: () => Promise.resolve({ kind: "storage_failure", cause: "write" }),
+      });
+      await sendAndWait(view, "What is it?");
+      expect(view.result.current.entries.map((e) => (e.role === "user" ? e.text : e.kind))).toEqual(
+        ["What is it?", "answer"],
+      );
+      expect(view.result.current.hadReply).toBe(true);
+    });
+
+    it("goes on unstored when the conversation could not be started", async () => {
+      const { view } = await setup([answerOf("It is a ballad.")], true, [], {
+        start: () => Promise.resolve({ kind: "storage_failure", cause: "write" }),
+      });
+      await sendAndWait(view, "What is it?");
+      expect(view.result.current.entries).toHaveLength(2);
+    });
   });
 });

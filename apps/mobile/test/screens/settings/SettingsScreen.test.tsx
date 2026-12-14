@@ -16,6 +16,7 @@
 // - back, and home when opened with no history; the section in Spanish
 // - the Model row of an active key with its Recommended note, opening the model sheet
 // - choosing another AI: the key is removed, the screen asks for the new AI's key and How do I get a key? opens that AI's page
+// - the AI history row under the section: the conversation count and the space ("12 conversations · 340 KB"), loading with no value, "No conversations yet" with no Delete button when empty, a read that fails drawing the generic error with a Retry that reads again; Delete history asking with the native dialog (title, message, Cancel, Delete), deleting nothing on cancel, deleting on confirm and drawing the empty state, the generic error when the delete fails
 // - no part of the key but its last four characters in the tree or the query cache, and only the chosen AI and model (never the key) written to async storage
 //
 // Run with: pnpm --filter @beatly/mobile test -- SettingsScreen
@@ -23,7 +24,7 @@
 // SEE: apps/mobile/src/screens/settings/SettingsScreen.tsx
 
 import { CLAUDE_KEYS_PAGE_URL, DEFAULT_TIMEOUT_MS, OPENAI_KEYS_PAGE_URL } from "@beatly/core";
-import type { AiKeyStorePort, HttpPort } from "@beatly/core";
+import type { AiHistoryService, AiKeyStorePort, HttpPort } from "@beatly/core";
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { AccessibilityInfo, Alert, Linking, Platform } from "react-native";
@@ -78,6 +79,7 @@ async function setup(
     store?: AiKeyStorePort;
     http?: HttpPort;
     client?: ReturnType<typeof createTestQueryClient>;
+    aiHistory?: Partial<AiHistoryService>;
   } = {},
 ) {
   const memory = memoryAiKeyStore(options.stored ?? null);
@@ -88,6 +90,7 @@ async function setup(
     aiKeyStore: options.store ?? memory.port,
     aiKeyHttp: options.http ?? answering(200),
     storage,
+    ...(options.aiHistory !== undefined ? { aiHistory: options.aiHistory } : {}),
   });
   await render(
     <Wrapper core={ctx.core} client={client}>
@@ -508,5 +511,107 @@ describe("SettingsScreen key hygiene", () => {
     await fireEvent.press(save());
     await screen.findByText(lastFour("2222"));
     expectNoKeyDrawn(false);
+  });
+});
+
+describe("the AI history row", () => {
+  const h = t.ai.history;
+  const withUsage = (conversations: number, bytes: number) => {
+    const state = { conversations, bytes };
+    const aiHistory: Partial<AiHistoryService> = {
+      usage: () => Promise.resolve({ kind: "success", data: { ...state } }),
+      clear: () => {
+        state.conversations = 0;
+        state.bytes = 0;
+        return Promise.resolve({ kind: "success", data: null });
+      },
+    };
+    return aiHistory;
+  };
+
+  it("draws the conversation count and the space used, with Delete history", async () => {
+    await setup({ aiHistory: withUsage(12, 348160) });
+    expect(await screen.findByText("12 conversations · 340 KB")).toBeTruthy();
+    expect(screen.getByText(h.title)).toBeTruthy();
+    expect(screen.getByLabelText("AI history: 12 conversations · 340 KB")).toBeTruthy();
+    expect(screen.getByRole("button", { name: h.delete })).toBeTruthy();
+  });
+
+  it("draws the title with no value while the usage is read", async () => {
+    await setup({ aiHistory: { usage: () => new Promise(() => undefined) } });
+    expect(await screen.findByText(h.title)).toBeTruthy();
+    expect(screen.queryByText(h.empty)).toBeNull();
+    expect(screen.queryByRole("button", { name: h.delete })).toBeNull();
+  });
+
+  it("draws the empty state with no Delete button when there are no conversations", async () => {
+    await setup({ aiHistory: withUsage(0, 0) });
+    expect(await screen.findByText(h.empty)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: h.delete })).toBeNull();
+  });
+
+  it("draws the generic error with a Retry that reads again when the usage cannot be read", async () => {
+    let reads = 0;
+    const ctx = await setup({
+      aiHistory: {
+        usage: () => {
+          reads += 1;
+          return Promise.resolve(
+            reads === 1
+              ? { kind: "storage_failure", cause: "read" }
+              : { kind: "success", data: { conversations: 2, bytes: 1024 } },
+          );
+        },
+      },
+    });
+    expect(await screen.findByText(en.common.error.generic)).toBeTruthy();
+    expect(screen.queryByText("storage_failure")).toBeNull();
+    await fireEvent.press(screen.getByRole("link", { name: en.common.retry }));
+    expect(await screen.findByText("2 conversations · 1 KB")).toBeTruthy();
+    expect(ctx.aiHistory.usage).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks with the native dialog and deletes nothing on cancel", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+    const ctx = await setup({ aiHistory: withUsage(3, 2048) });
+    await fireEvent.press(await screen.findByRole("button", { name: h.delete }));
+    const [title, message, buttons] = alert.mock.calls[0] ?? [];
+    expect(title).toBe(h.confirmDelete.title);
+    expect(message).toBe(h.confirmDelete.message);
+    expect(buttons?.find((b) => b.style === "cancel")?.text).toBe(h.confirmDelete.cancel);
+    expect(buttons?.find((b) => b.style === "destructive")?.text).toBe(h.confirmDelete.confirm);
+    buttons?.find((b) => b.style === "cancel")?.onPress?.();
+    expect(ctx.aiHistory.clear).not.toHaveBeenCalled();
+    expect(screen.getByText("3 conversations · 2 KB")).toBeTruthy();
+  });
+
+  it("deletes the history on confirm and draws the empty state", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+    const ctx = await setup({ aiHistory: withUsage(3, 2048) });
+    await fireEvent.press(await screen.findByRole("button", { name: h.delete }));
+    await act(async () => {
+      alert.mock.calls[0]?.[2]?.find((b) => b.style === "destructive")?.onPress?.();
+      await Promise.resolve();
+    });
+    expect(await screen.findByText(h.empty)).toBeTruthy();
+    expect(ctx.aiHistory.clear).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: h.delete })).toBeNull();
+  });
+
+  it("draws the generic error when the history cannot be deleted", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+    await setup({
+      aiHistory: {
+        ...withUsage(3, 2048),
+        clear: () => Promise.resolve({ kind: "storage_failure", cause: "write" }),
+      },
+    });
+    await fireEvent.press(await screen.findByRole("button", { name: h.delete }));
+    await act(async () => {
+      alert.mock.calls[0]?.[2]?.find((b) => b.style === "destructive")?.onPress?.();
+      await Promise.resolve();
+    });
+    expect(await screen.findByText(en.common.error.generic)).toBeTruthy();
+    expect(screen.getByText("3 conversations · 2 KB")).toBeTruthy();
   });
 });

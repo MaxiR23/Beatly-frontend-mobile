@@ -23,6 +23,7 @@
 
 import type {
   AiAskOutcome,
+  AiHistoryService,
   AiService,
   HttpOutcome,
   PlayableTrack,
@@ -45,6 +46,7 @@ import { Insets } from "../../helpers/insets.tsx";
 import {
   answerOf,
   playlistOutcome,
+  playlistReply as playlistReplyOf,
   refusalOutcome,
   resolved,
   songs,
@@ -79,6 +81,10 @@ async function setup(
     listPlaylists?: PlaylistsService["listPlaylists"];
     // The song the chat was opened about from the track menu.
     fixed?: PlayableTrack;
+    // Overrides of the AI history (a read that is pending or fails).
+    aiHistory?: Partial<AiHistoryService>;
+    // Runs before the screen renders: stored conversations and playlists of an earlier opening.
+    seed?: (ctx: ReturnType<typeof makeCore>) => Promise<void>;
   } = {},
 ) {
   const queue = [...(options.outcomes ?? [])];
@@ -95,6 +101,7 @@ async function setup(
     ...(options.listPlaylists !== undefined ? { listPlaylists: options.listPlaylists } : {}),
     ...(options.sendFeedback !== undefined ? { sendFeedback: options.sendFeedback } : {}),
     ...(options.storage !== undefined ? { storage: options.storage } : {}),
+    ...(options.aiHistory !== undefined ? { aiHistory: options.aiHistory } : {}),
     aiAsk: () =>
       options.hold === true
         ? new Promise<AiAskOutcome>((resolve) => {
@@ -107,6 +114,7 @@ async function setup(
       await ctx.playback.playList([track], 0, { kind: "album", id: "a1", name: "Blue Album" });
     });
   }
+  await options.seed?.(ctx);
   const onRequestClose = jest.fn();
   const onOpenPlaylist = jest.fn();
   await render(
@@ -550,8 +558,8 @@ describe("a conversation", () => {
         name: "Night drive",
       });
     });
-    // The save has not settled (its refetch is pending): Saved is not drawn yet.
-    expect(screen.queryByRole("button", { name: en.playlist.saved })).toBeNull();
+    // The save has not settled (its refetch is pending): the store already holds the saved id, so the card reads Saved, disabled.
+    expect(screen.getByRole("button", { name: en.playlist.saved })).toBeDisabled();
     const started = ctx.playback.getState();
     await fireEvent.press(screen.getByRole("button", { name: en.playlist.play }));
     expect(ctx.playback.getState().sourceStart).toBe(started.sourceStart);
@@ -765,5 +773,131 @@ describe("the session feedback sheet", () => {
     await fireEvent.press(sheetSend());
     expect(await screen.findByText(en.session.done)).toBeTruthy();
     expect(screen.queryByText(resources.en.common.error.generic)).toBeNull();
+  });
+});
+
+describe("the stored conversation", () => {
+  const storedPlaylist = {
+    id: 1,
+    role: "ai",
+    kind: "playlist",
+    reply: playlistReplyOf("Night drive"),
+    playlistId: "ai-5-1",
+    origin: { prompt: "make it", provider: "claude", model: "claude-sonnet-5-5" },
+    resolution: { state: "resolved", found: songs(3), notFound: 0 },
+  } as const;
+
+  async function seedConversation(ctx: ReturnType<typeof makeCore>, saved: boolean) {
+    await ctx.aiHistory.start();
+    await ctx.aiHistory.append(1, { id: 0, role: "user", text: "make it" }, null, null);
+    await ctx.aiHistory.append(1, storedPlaylist, 0, {
+      provider: "claude",
+      model: "claude-sonnet-5-5",
+    });
+    ctx.aiUnsavedPlaylists.put({
+      id: "ai-5-1",
+      title: "Night drive",
+      cover: { family: "noche", hue: 5 },
+      songs: songs(3),
+    });
+    if (saved) ctx.aiUnsavedPlaylists.markSaved("ai-5-1", "p-saved");
+  }
+
+  it("draws the stored entries of an earlier opening instead of the intro", async () => {
+    await setup({
+      seed: async (ctx) => {
+        await ctx.aiHistory.start();
+        await ctx.aiHistory.append(1, { id: 0, role: "user", text: "an old question" }, null, null);
+        await ctx.aiHistory.append(
+          1,
+          { id: 1, role: "ai", kind: "answer", reply: { type: "answer", text: "an old answer" } },
+          0,
+          { provider: "claude", model: "claude-sonnet-5-5" },
+        );
+      },
+    });
+    expect(await screen.findByText("an old question")).toBeTruthy();
+    expect(screen.getByText("an old answer")).toBeTruthy();
+    expect(screen.queryByText(en.general.heading)).toBeNull();
+  });
+
+  it("draws the loading state while the conversation is read, with the field disabled", async () => {
+    await setup({ aiHistory: { last: () => new Promise(() => undefined) } });
+    expect(screen.getByRole("progressbar", { name: resources.en.common.loading })).toBeTruthy();
+    expect(screen.queryByText(en.general.heading)).toBeNull();
+    expect(field().props.editable).toBe(false);
+  });
+
+  it("draws a failed read as an AI message with Retry, which reads again", async () => {
+    let reads = 0;
+    const ctx = await setup({
+      aiHistory: {
+        last: () => {
+          reads += 1;
+          return Promise.resolve(
+            reads === 1
+              ? { kind: "storage_failure", cause: "read" }
+              : { kind: "success", data: null },
+          );
+        },
+      },
+    });
+    expect(await screen.findByText(en.historyUnavailable)).toBeTruthy();
+    expect(screen.queryByText("storage_failure")).toBeNull();
+    await fireEvent.press(screen.getByRole("link", { name: resources.en.common.retry }));
+    expect(await screen.findByText(en.general.heading)).toBeTruthy();
+    expect(ctx.aiHistory.last).toHaveBeenCalledTimes(2);
+  });
+
+  it("a send after a failed read draws the user's message and the failed-read message goes away", async () => {
+    await setup({
+      outcomes: [answerOf("fine")],
+      aiHistory: { last: () => Promise.resolve({ kind: "storage_failure", cause: "read" }) },
+    });
+    expect(await screen.findByText(en.historyUnavailable)).toBeTruthy();
+    await ask("typed anyway");
+    expect(await screen.findByText("typed anyway")).toBeTruthy();
+    expect(await screen.findByText("fine")).toBeTruthy();
+    expect(screen.queryByText(en.historyUnavailable)).toBeNull();
+  });
+
+  it("the New conversation button is disabled with no messages and while an answer is on its way", async () => {
+    const ctx = await setup({ hold: true });
+    const button = () => screen.getByRole("button", { name: en.newConversation });
+    expect(button()).toBeDisabled();
+    await ask("hello");
+    expect(button()).toBeDisabled();
+    await act(() => {
+      ctx.release.current(answerOf("hi"));
+    });
+    await screen.findByText("hi");
+    expect(button()).toBeEnabled();
+  });
+
+  it("New conversation draws the empty intro again and the previous one stays stored", async () => {
+    const ctx = await setup({ outcomes: [answerOf("hi")] });
+    await ask("hello");
+    await screen.findByText("hi");
+    await fireEvent.press(screen.getByRole("button", { name: en.newConversation }));
+    expect(await screen.findByText(en.general.heading)).toBeTruthy();
+    expect(screen.queryByText("hello")).toBeNull();
+    expect(ctx.aiHistory.start).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: en.newConversation })).toBeDisabled();
+  });
+
+  it("a card read back from a stored saved playlist reads Saved and offers no Save", async () => {
+    const ctx = await setup({ seed: (c) => seedConversation(c, true) });
+    expect(
+      await screen.findByRole("button", { name: resources.en.aiChat.playlist.saved }),
+    ).toBeDisabled();
+    expect(screen.queryByRole("button", { name: resources.en.aiChat.playlist.save })).toBeNull();
+    expect(ctx.createAiPlaylist).not.toHaveBeenCalled();
+  });
+
+  it("a card read back from an unsaved playlist still offers Save", async () => {
+    await setup({ seed: (c) => seedConversation(c, false) });
+    expect(
+      await screen.findByRole("button", { name: resources.en.aiChat.playlist.save }),
+    ).toBeTruthy();
   });
 });

@@ -62,6 +62,22 @@
       "footer": "Whichever you choose, Beatly gives it the same rules: it only talks about music and always answers in the same format.",
       "empty": "Your key doesn't enable any text models.",
       "close": "Close"
+    },
+    "history": {
+      "title": "AI history",
+      "summary_one": "{{count}} conversation · {{size}}",
+      "summary_other": "{{count}} conversations · {{size}}",
+      "empty": "No conversations yet",
+      "sizeKb": "{{value}} KB",
+      "sizeMb": "{{whole}}.{{tenth}} MB",
+      "delete": "Delete history",
+      "rowLabel": "AI history: {{summary}}",
+      "confirmDelete": {
+        "title": "Delete the AI history?",
+        "message": "Conversations and unsaved playlists are deleted from this phone. The ones you saved stay in your library.",
+        "cancel": "Cancel",
+        "confirm": "Delete"
+      }
     }
   }
 }

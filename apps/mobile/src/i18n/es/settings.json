@@ -62,6 +62,22 @@
       "footer": "Elijas el que elijas, Beatly le da las mismas reglas: solo habla de música y responde siempre con el mismo formato.",
       "empty": "Tu clave no habilita modelos de texto.",
       "close": "Cerrar"
+    },
+    "history": {
+      "title": "Historial de IA",
+      "summary_one": "{{count}} conversación · {{size}}",
+      "summary_other": "{{count}} conversaciones · {{size}}",
+      "empty": "Todavía no hay conversaciones",
+      "sizeKb": "{{value}} KB",
+      "sizeMb": "{{whole}},{{tenth}} MB",
+      "delete": "Borrar historial",
+      "rowLabel": "Historial de IA: {{summary}}",
+      "confirmDelete": {
+        "title": "¿Borrar el historial de IA?",
+        "message": "Se borran de este teléfono las conversaciones y las playlists sin guardar. Las que guardaste siguen en tu biblioteca.",
+        "cancel": "Cancelar",
+        "confirm": "Borrar"
+      }
     }
   }
 }
