@@ -7,6 +7,7 @@
 // - Both are the same value
 // - ios.appleTeamId follows APPLE_TEAM_ID and is omitted when it is unset or empty
 // - The expo-audio plugin enables background playback without the microphone
+// - The expo-secure-store plugin keeps the store out of Android Auto Backup and asks for no Face ID permission
 //
 // What is covered:
 // - A native build needs both identifiers; a dynamic config cannot have
@@ -31,6 +32,16 @@ describe("app config plugins", () => {
       enableBackgroundPlayback: true,
       microphonePermission: false,
       recordAudioAndroid: false,
+    });
+  });
+
+  it("keeps the secure store out of Android Auto Backup with the plugin's own rules and asks for no Face ID permission", () => {
+    const entry = config.plugins?.find(
+      (plugin) => Array.isArray(plugin) && plugin[0] === "expo-secure-store",
+    );
+    expect(Array.isArray(entry) ? entry[1] : undefined).toEqual({
+      configureAndroidBackup: true,
+      faceIDPermission: false,
     });
   });
 });

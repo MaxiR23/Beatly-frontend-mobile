@@ -13,6 +13,7 @@
 // - editing an own playlist's tracks from its options, back showing the new order, count and duration
 // - opening the profile from the account sheet in home, back returning to home with home selected
 // - opening All reports from the account sheet in home as an admin, back returning to home
+// - opening settings from the account sheet in home and by cold deep link, back returning to home with home selected
 // - opening another album from an album's carousel and going back to the first album
 // - opening an artist from the search top artist, a home artist recent and an album's artist name, and a similar artist from an artist, back returning to the origin
 //
@@ -342,6 +343,18 @@ describe("the shared tab stack", () => {
     expect(isSelected(screen.getByRole("tab", { name: en.tabs.home }))).toBe(true);
   });
 
+  it("opens settings from the account sheet in home and back returns to home with home selected", async () => {
+    mockCore.set("signed_in");
+    await renderRouter("app", { initialUrl: "/" });
+    await screen.findByTestId("home");
+    await fireEvent.press(await screen.findByRole("button", { name: en.common.account.open }));
+    await fireEvent.press(await screen.findByTestId("account-settings"));
+    expect(await screen.findByTestId("settings")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: en.settings.back }));
+    expect(await screen.findByTestId("home")).toBeTruthy();
+    expect(isSelected(screen.getByRole("tab", { name: en.tabs.home }))).toBe(true);
+  });
+
   function artistBack() {
     return screen.getByRole("button", { name: en.artist.back });
   }
@@ -441,6 +454,16 @@ describe("the shared tab stack", () => {
     expect(await screen.findByTestId("album")).toBeTruthy();
     expect(router.canGoBack()).toBe(true);
     await fireEvent.press(backButton());
+    expect(await screen.findByTestId("home")).toBeTruthy();
+    expect(isSelected(screen.getByRole("tab", { name: en.tabs.home }))).toBe(true);
+  });
+
+  it("opens settings by cold deep link over home, and back returns to home with home selected", async () => {
+    mockCore.set("signed_in");
+    await renderRouter("app", { initialUrl: "/settings" });
+    expect(await screen.findByTestId("settings")).toBeTruthy();
+    expect(router.canGoBack()).toBe(true);
+    await fireEvent.press(screen.getByRole("button", { name: en.settings.back }));
     expect(await screen.findByTestId("home")).toBeTruthy();
     expect(isSelected(screen.getByRole("tab", { name: en.tabs.home }))).toBe(true);
   });

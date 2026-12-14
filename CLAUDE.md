@@ -25,8 +25,7 @@ legacy audit that drives the port lives in the old repo under
     routes, the screens, the query hooks and every adapter.
 - One HTTP client, in `core`, for the Beatly API. It reads `ok`/`reason`
   from the body, validates every response with zod at the edge, and has
-  a timeout. The stream resolver is the second caller of the `http`
-  port (ADR 021). The global `fetch` lives in the `http` adapter and
+  a timeout. The stream resolver (ADR 021) and the AI key service (ADR 038) are its only other callers. The global `fetch` lives in the `http` adapter and
   nowhere else.
 - TanStack Query for data in the UI. Cache times come from the
   backend's `Cache-Control` header, exposed by the HTTP client. They
@@ -38,7 +37,9 @@ legacy audit that drives the port lives in the old repo under
   and the audio itself, which go to the external provider (ADR 021),
   and the connectivity library's own reachability probe on iOS, which
   goes to its default URL, a third-party host, to tell no internet apart
-  from a backend outage (ADR 036).
+  from a backend outage (ADR 036), and the AI key check, which goes from
+  the phone straight to the AI provider's fixed API host with the user's
+  own key (ADR 038).
 - i18n in `es` and `en` from the first screen. Single dark theme,
   defined once in `packages/ui` tokens.
 - Tests: vitest in `core`; jest-expo only where React Native is
@@ -102,7 +103,7 @@ Dependencies point one way: `apps/mobile` depends on `ui` and `core`;
 enforces the boundaries; nobody relies on discipline.
 
 Ports are interfaces in `packages/core/src/ports/`: `http`, `auth`,
-`player`, `config`, `log`, `storage`, `db`. Each one has exactly one adapter
+`player`, `config`, `log`, `storage`, `db`, `aiKey`. Each one has exactly one adapter
 in `apps/mobile/src/adapters/` and an in-memory fake for tests. A
 service receives its ports; it never imports a library. `createCore()`
 wires the adapters once, at app start.
@@ -122,26 +123,33 @@ that needs it opens a backend issue instead of computing it here.
 - No visible text outside i18n. Every string ships in `es` and `en`
   in the same change.
 - No HTTP call outside `core`: the Beatly API goes through the `core`
-  client, and the external provider's stream endpoint through the stream
-  resolver (ADR 021). The one other exception is the connectivity
+  client, the external provider's stream endpoint through the stream
+  resolver (ADR 021), and the AI provider's key check through the
+  AI key service (ADR 038), at a URL fixed in the code. The one other exception is the connectivity
   library's own reachability probe on iOS, left at its default URL (a
   third-party host) to tell no internet apart from a backend outage (ADR 036). The global `fetch` appears in exactly one file,
   `apps/mobile/src/adapters/http.ts`, behind the `http` port. Screens
   and hooks never build a URL.
 - No external library imported outside its adapter. `expo-audio`,
   `@supabase/*`, storage, file system: each one lives in one file
-  under `apps/mobile/src/adapters/`. The one exception: libraries that
+  under `apps/mobile/src/adapters/` (`expo-secure-store` in `auth.ts`
+  for the session and in `secureStore.ts` for the AI key, and in no other
+  adapter, pinned in `eslint.config.js`, ADR 038). The one exception: libraries that
   draw UI have a single importer in `packages/ui` (`Icon.tsx`,
   `GlassSurface.tsx`, `GradientFill.tsx`, `swiftUI.ts`, `BlurFill.tsx`, `AlphaMask.tsx`, `Picture.tsx`), enforced in `eslint.config.js`; see ADR 017, ADR 023, ADR 025, ADR 026 and ADR 029.
 - Never name the external provider, in code, comments, docs, tests or
-  commits. It is "the external provider".
+  commits. It is "the external provider". The rule covers the catalog and stream
+  provider; the AI provider, Claude by Anthropic, is named (ADR
+  038).
 - Zero secrets in the code. The only env values are the API base URL,
   the Supabase URL and anon key, and the three stream config values
   (endpoint, client name and version; ADR 021), all public by design,
   plus `APPLE_TEAM_ID`, the one build-time value without the
   `EXPO_PUBLIC_` prefix: the public Apple Team ID for local iOS signing,
   embedded in the native build's app config, not secret and not
-  versioned. Anything else has no place in a client bundle.
+  versioned. Anything else has no place in a client bundle. The user's own AI key is
+  not a code secret: the user types it and it lives only in the
+  device's secure store (ADR 038).
 - No direct `console.*`. Use the `log` port. No `any`, explicit or via
   a cast; a response without a type gets a zod schema.
 - No `catch` that swallows an error and returns an empty value or a
@@ -160,13 +168,13 @@ that needs it opens a backend issue instead of computing it here.
       app/                  expo-router routes, thin files that render a screen
       src/screens/          one folder per screen
       src/queries/          TanStack Query hooks over core services
-      src/adapters/         one file per external library: http, auth, player, config, log, storage, db, i18n, device, network
+      src/adapters/         one file per external library: http, auth, player, config, log, storage, db, secureStore, i18n, device, network
       src/i18n/es/ en/      one namespace per screen, key parity enforced by a test
       src/providers/        thin React providers over core and over the window's insets
       src/auth/             pure helpers of the auth adapter (no library import)
       test/                 mirrors src/
     packages/core/
-      src/ports/            the seven interfaces
+      src/ports/            the eight interfaces
       src/http/             the single HTTP client and the paginated helper
       src/db/               the local database's migrations
       src/domain/           zod schemas and the types inferred from them
@@ -313,7 +321,7 @@ the secret and provider ones (and for `https://`) before
 
 Blocking:
 
-- An HTTP call outside the `core` client, the stream resolver and the
+- An HTTP call outside the `core` client, the stream resolver, the AI key service (ADR 038) and the
   connectivity library's own reachability probe (ADR 036), or
   the global `fetch` outside its adapter.
 - An external library imported outside its adapter.

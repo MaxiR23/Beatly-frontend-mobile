@@ -1,4 +1,4 @@
-// INFO: public entry of @beatly/core: ports, the envelope, the HTTP client, the paginated helper, the services, the playback controller, the listening counter, the errors service, the playback error reporter, the stream resolver, the local database and its migrations, and the likes mirror.
+// INFO: public entry of @beatly/core: ports, the envelope, the HTTP client, the paginated helper, the services, the playback controller, the listening counter, the errors service, the playback error reporter, the stream resolver, the local database and its migrations, the likes mirror, and the AI key service.
 export type {
   AuthChange,
   AuthFailure,
@@ -12,6 +12,7 @@ export type {
   SignUpResult,
 } from "./ports/auth.ts";
 export type { HttpMethod, HttpPort, HttpRequest, HttpResponse } from "./ports/http.ts";
+export type { AiKeyStorePort } from "./ports/aiKey.ts";
 export type { ConfigPort } from "./ports/config.ts";
 export type { DbExecutor, DbPort, SqlValue } from "./ports/db.ts";
 export type { LogFields, LogPort } from "./ports/log.ts";
@@ -211,6 +212,21 @@ export type {
   StreamResolution,
   StreamResolver,
 } from "./services/playback.ts";
+export {
+  CLAUDE_API_VERSION,
+  CLAUDE_KEYS_PAGE_URL,
+  CLAUDE_MODELS_URL,
+  createAiKeyService,
+} from "./services/aiKey.ts";
+export type {
+  AiKeyRemoveOutcome,
+  AiKeySaveOutcome,
+  AiKeyService,
+  AiKeyStatus,
+  AiKeyStatusOutcome,
+  AiProvider,
+  AiProviderId,
+} from "./services/aiKey.ts";
 export { STREAM_CONTAINERS, chooseStreamFormat, createStreamResolver } from "./services/streams.ts";
 export type { ChosenStreamFormat, StreamFormat, StreamPlatform } from "./services/streams.ts";
 export {

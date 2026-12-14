@@ -8,7 +8,9 @@
 // What is covered:
 // - With reveal, the entry starts hidden, the eye shows it and hides it again, and its label follows the state
 // - Without reveal there is no eye button and secureTextEntry passes through
+// - disabled makes the entry not editable; errorIcon draws an alert glyph before the error on both platforms
 // - multiline passes through to the text entry
+// - autoCorrect, autoComplete off and textContentType none pass through to the entry on both platforms, and are absent when not passed
 // - the prefix is drawn before the entry and is not part of its value
 // - iOS: the label above, the box on the card surface, no outline overlay, no animation
 // - iOS: the error is drawn by ErrorText, announced once when it appears or changes and again on a new errorAttempt, never on every render or when it goes away, and is the text entry's accessibilityHint; Android does not announce and keeps the alert role and polite live region
@@ -95,6 +97,61 @@ describe("Input", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Hide" }));
     expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(true);
   });
+
+  it.each(["ios", "android"] as const)(
+    "passes autoCorrect, autoComplete off and textContentType none to the entry on %s",
+    async (os) => {
+      Platform.OS = os;
+      await render(
+        <Input
+          reduceMotion={false}
+          label="Key"
+          value="x"
+          onChangeText={jest.fn()}
+          secureTextEntry
+          autoCorrect={false}
+          autoComplete="off"
+          textContentType="none"
+        />,
+      );
+      const entry = screen.getByLabelText("Key");
+      expect(entry.props.autoCorrect).toBe(false);
+      expect(entry.props.autoComplete).toBe("off");
+      expect(entry.props.textContentType).toBe("none");
+    },
+  );
+
+  it.each(["ios", "android"] as const)(
+    "leaves autoCorrect, autoComplete and textContentType unset when not passed on %s",
+    async (os) => {
+      Platform.OS = os;
+      await render(<Input reduceMotion={false} label="Key" value="x" onChangeText={jest.fn()} />);
+      const entry = screen.getByLabelText("Key");
+      expect(entry.props.autoComplete).toBeUndefined();
+      expect(entry.props.textContentType).toBeUndefined();
+    },
+  );
+
+  it.each(["ios", "android"] as const)(
+    "is not editable when disabled and draws the alert glyph before the error on %s",
+    async (os) => {
+      Platform.OS = os;
+      await render(
+        <Input
+          reduceMotion={false}
+          label="Key"
+          value="x"
+          onChangeText={jest.fn()}
+          disabled
+          error="Bad"
+          errorIcon
+        />,
+      );
+      expect(screen.getByLabelText("Key").props.editable).toBe(false);
+      expect(screen.getByText("Bad")).toBeTruthy();
+      expect(JSON.stringify(screen.toJSON())).toContain("RNSVG");
+    },
+  );
 
   it("draws no eye button without reveal", async () => {
     await render(

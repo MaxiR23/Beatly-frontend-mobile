@@ -1,6 +1,7 @@
 // INFO: wires the adapters and the services once, at app start; takes no argument so route tests can replace this module.
 import {
   createActivityService,
+  createAiKeyService,
   createAlbumService,
   createArtistsService,
   createAutoplayService,
@@ -29,6 +30,7 @@ import {
 } from "@beatly/core";
 import type {
   ActivityService,
+  AiKeyService,
   AlbumService,
   ArtistsService,
   AuthPort,
@@ -62,11 +64,13 @@ import { createHttpAdapter } from "./adapters/http.ts";
 import { createLogAdapter } from "./adapters/log.ts";
 import { i18n } from "./adapters/i18n.ts";
 import { createPlayerAdapter } from "./adapters/player.ts";
+import { createAiKeyStoreAdapter } from "./adapters/secureStore.ts";
 import { createStorageAdapter } from "./adapters/storage.ts";
 import { readPublicEnv } from "./env.ts";
 import { resolveOnlyOnline } from "./queries/onlineManager.ts";
 
 export interface Core {
+  readonly aiKey: AiKeyService;
   readonly activity: ActivityService;
   readonly album: AlbumService;
   readonly artists: ArtistsService;
@@ -135,6 +139,7 @@ export function createCore(): Core {
     log,
   });
   return {
+    aiKey: createAiKeyService({ http, store: createAiKeyStoreAdapter(), log }),
     activity,
     album: createAlbumService(client),
     artists: createArtistsService(client),

@@ -3,7 +3,9 @@
 // package is installed). expo-splash-screen is configured by its plugin and
 // imported by the root layout to hold the splash until the session is known.
 // expo-audio is not applied by default, so its plugin is listed with background playback on
-// and the microphone off.
+// and the microphone off. expo-secure-store is not applied by default either: its
+// plugin is listed so the session and the AI key stay out of Android Auto Backup, with no
+// Face ID permission (ADR 038).
 // typedRoutes stays off: it generates .expo/types/, which CI never has.
 import { color } from "@beatly/ui";
 import type { ExpoConfig } from "expo/config";
@@ -37,6 +39,8 @@ const config: ExpoConfig = {
   plugins: [
     "expo-router",
     "expo-sqlite",
+    // The secure store (session and AI key) is left out of Android Auto Backup by the plugin's own rules; no Face ID permission while nothing asks for biometrics (ADR 038).
+    ["expo-secure-store", { configureAndroidBackup: true, faceIDPermission: false }],
     // Background playback and the lock screen service; the app never records, so no microphone permission.
     [
       "expo-audio",

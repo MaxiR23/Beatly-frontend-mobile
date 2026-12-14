@@ -1,7 +1,8 @@
 // INFO: labeled text input on the card surface, 48 high, with an optional
 // error, an optional multiline mode at text area height, and an optional eye
-// button that shows and hides a secure entry, and an optional fixed prefix
-// drawn before the entry, outside its value. On Android it is the Material 3
+// button that shows and hides a secure entry, an optional fixed prefix
+// drawn before the entry, outside its value, and optional autoCorrect and
+// textContentType passed to the entry, an optional disabled state and an optional alert glyph before the error. On Android it is the Material 3
 // outlined text field (ADR 027): an outline with extra-small corners, the label
 // inside at rest rising onto the outline on focus or with text (without an
 // animation under reduce motion), a thicker accent outline on focus, the error
@@ -36,7 +37,13 @@ interface InputProps {
   reveal?: { show: string; hide: string };
   keyboardType?: "default" | "email-address";
   autoCapitalize?: "none" | "sentences" | "words";
-  autoComplete?: "email" | "password" | "new-password" | "name";
+  autoComplete?: "email" | "password" | "new-password" | "name" | "off";
+  autoCorrect?: boolean;
+  // The entry cannot be edited.
+  disabled?: boolean;
+  // An alert glyph before the error message.
+  errorIcon?: boolean;
+  textContentType?: "none";
   prefix?: string;
   // On Android: the label moves without an animation; iOS ignores it.
   reduceMotion: boolean;
@@ -62,6 +69,10 @@ export function Input({
   keyboardType,
   autoCapitalize,
   autoComplete,
+  autoCorrect,
+  textContentType,
+  disabled,
+  errorIcon,
   prefix,
   reduceMotion,
 }: InputProps) {
@@ -83,6 +94,10 @@ export function Input({
         keyboardType={keyboardType}
         autoCapitalize={autoCapitalize}
         autoComplete={autoComplete}
+        autoCorrect={autoCorrect}
+        textContentType={textContentType}
+        disabled={disabled}
+        errorIcon={errorIcon}
         prefix={prefix}
         reduceMotion={reduceMotion}
         secure={secure}
@@ -127,6 +142,9 @@ export function Input({
           keyboardType={keyboardType}
           autoCapitalize={autoCapitalize}
           autoComplete={autoComplete}
+          autoCorrect={autoCorrect}
+          textContentType={textContentType}
+          editable={disabled === true ? false : undefined}
           style={[
             styles.input,
             multiline ? styles.inputMultiline : undefined,
@@ -147,7 +165,7 @@ export function Input({
           </Pressable>
         ) : null}
       </View>
-      {error ? <ErrorText message={error} attempt={errorAttempt} /> : null}
+      {error ? <ErrorText message={error} attempt={errorAttempt} icon={errorIcon} /> : null}
     </View>
   );
 }
@@ -166,6 +184,10 @@ function AndroidInput({
   keyboardType,
   autoCapitalize,
   autoComplete,
+  autoCorrect,
+  textContentType,
+  disabled,
+  errorIcon,
   prefix,
   reduceMotion,
   secure,
@@ -238,6 +260,9 @@ function AndroidInput({
           keyboardType={keyboardType}
           autoCapitalize={autoCapitalize}
           autoComplete={autoComplete}
+          autoCorrect={autoCorrect}
+          textContentType={textContentType}
+          editable={disabled === true ? false : undefined}
           onFocus={() => {
             setFocused(true);
           }}
@@ -279,7 +304,12 @@ function AndroidInput({
       </View>
       {error ? (
         <View style={styles.androidSupporting} testID="input-error">
-          <ErrorText message={error} attempt={errorAttempt} testID="input-error-message" />
+          <ErrorText
+            message={error}
+            attempt={errorAttempt}
+            testID="input-error-message"
+            icon={errorIcon}
+          />
         </View>
       ) : null}
     </View>

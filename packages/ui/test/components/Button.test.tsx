@@ -8,6 +8,7 @@
 // What is covered:
 // - onPress fires on a press, and does not fire while disabled or loading
 // - Loading swaps the label for a spinner but keeps the accessible name
+// - the destructive variant: error text and an error border; a loadingLabel drawn beside the spinner and used as the accessible name while loading
 // - the optional glyph before the label, and fill taking its share of a row at the control height
 //
 // Run with: pnpm --filter @beatly/ui test -- Button
@@ -18,6 +19,8 @@ import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
 import { Button } from "../../src/components/Button.tsx";
+import { border } from "../../src/tokens/border.ts";
+import { color } from "../../src/tokens/color.ts";
 import { layout } from "../../src/tokens/spacing.ts";
 
 interface JsonNode {
@@ -91,5 +94,25 @@ describe("Button", () => {
     });
     await view.rerender(<Button label="Go" onPress={jest.fn()} />);
     expect(screen.getByRole("button", { name: "Go" })).not.toHaveStyle({ flex: 1 });
+  });
+
+  it("draws the destructive variant with error text and an error border", async () => {
+    await render(<Button label="Delete" onPress={jest.fn()} variant="destructive" />);
+    expect(screen.getByRole("button", { name: "Delete" })).toHaveStyle({
+      borderWidth: border.width,
+      borderColor: color.status.error,
+    });
+    expect(screen.getByText("Delete")).toHaveStyle({ color: color.status.error });
+  });
+
+  it("draws the spinner beside the loading label and names the button by it", async () => {
+    const onPress = jest.fn();
+    await render(<Button label="Go" loadingLabel="Going..." onPress={onPress} loading />);
+    const button = screen.getByRole("button", { name: "Going..." });
+    expect(screen.getByText("Going...")).toBeTruthy();
+    expect(screen.queryByText("Go")).toBeNull();
+    expect(button.props.accessibilityState).toMatchObject({ disabled: true, busy: true });
+    await fireEvent.press(button);
+    expect(onPress).not.toHaveBeenCalled();
   });
 });

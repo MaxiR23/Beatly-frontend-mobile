@@ -10,6 +10,7 @@
 // - the row from the cache with no new request, No name, the skeleton row while the profile loads or fails, always opening the profile
 // - the report form and My reports opening in place of the account sheet
 // - All reports below My reports for a developer or an admin, never for a user or a tester, nor while the profile loads or fails, opening its screen and closing the sheet
+// - Settings below My reports (and below All reports for an admin) and above Log out, opening its screen and closing the sheet
 // - the sheet attached to the bottom and side edges, its content 34 above the bottom edge inside a native tab (the window's inset, not the tab's 83)
 // - the account sheet drawn through its close, the report form opening only once it has closed
 //
@@ -202,6 +203,35 @@ describe("the account sheet", () => {
     });
     await fireEvent.press(await screen.findByTestId("account-all-reports"));
     expect(mockPush).toHaveBeenCalledWith("/bug-reports");
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: en.common.account.logout })).toBeNull();
+    });
+  });
+
+  it.each(["user", "admin"] as const)(
+    "offers Settings below My reports and above Log out, also after All reports for a %s",
+    async (role) => {
+      await setup({
+        getMyProfile: () => Promise.resolve(successOf({ ...profileFixture, role })),
+      });
+      await screen.findByRole("button", { name: profileLabel("Maxi") });
+      const names = screen.getAllByRole("button").map((node) => {
+        const label: unknown = node.props.accessibilityLabel;
+        return typeof label === "string" ? label : "";
+      });
+      const settings = names.indexOf(en.common.account.settings);
+      expect(settings).toBeGreaterThan(names.indexOf(en.common.account.myReports));
+      if (role === "admin") {
+        expect(settings).toBeGreaterThan(names.indexOf(en.common.account.allReports));
+      }
+      expect(names.indexOf(en.common.account.logout)).toBeGreaterThan(settings);
+    },
+  );
+
+  it("opens the Settings screen from its entry and closes the sheet", async () => {
+    await setup();
+    await fireEvent.press(await screen.findByTestId("account-settings"));
+    expect(mockPush).toHaveBeenCalledWith("/settings");
     await waitFor(() => {
       expect(screen.queryByRole("button", { name: en.common.account.logout })).toBeNull();
     });

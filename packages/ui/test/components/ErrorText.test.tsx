@@ -10,6 +10,7 @@
 // - Both platforms: the alert role and the polite live region on the wrapper
 // - iOS: announced once on mount, never again on a re-render with the same message and attempt, again on a changed message, again on a new attempt with the same message, not when it unmounts, again when it mounts again
 // - Android: never announced
+// - the optional alert glyph before the message, with the message taking the rest of the row so it wraps
 //
 // Run with: pnpm --filter @beatly/ui test -- ErrorText
 //
@@ -17,7 +18,13 @@
 
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { render, screen } from "@testing-library/react-native";
-import { AccessibilityInfo, Platform, type StyleProp, type TextStyle } from "react-native";
+import {
+  AccessibilityInfo,
+  Platform,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
+} from "react-native";
 
 import { ErrorText } from "../../src/components/ErrorText.tsx";
 import { color } from "../../src/tokens/color.ts";
@@ -80,5 +87,20 @@ describe("ErrorText", () => {
     Platform.OS = "android";
     await render(<ErrorText message="Wrong" attempt={1} />);
     expect(announce).not.toHaveBeenCalled();
+  });
+
+  it("draws an alert glyph before the message only when asked", async () => {
+    const view = await render(<ErrorText message="Wrong" icon />);
+    expect(screen.toJSON()).toMatchObject({
+      children: [{ props: { xmlns: expect.anything() } }, expect.anything()],
+    });
+    await view.rerender(<ErrorText message="Wrong" />);
+    expect(screen.toJSON()).toMatchObject({ children: [expect.anything()] });
+  });
+
+  it("lets the message wrap inside its row when the glyph is drawn", async () => {
+    await render(<ErrorText message="Wrong" icon />);
+    const holder = screen.getByText("Wrong").parent;
+    expect(flatStyle(holder?.props.style as StyleProp<ViewStyle>).flex).toBe(1);
   });
 });

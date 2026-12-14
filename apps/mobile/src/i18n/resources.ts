@@ -15,6 +15,7 @@ import enPlayer from "./en/player.json";
 import enPlaylist from "./en/playlist.json";
 import enProfile from "./en/profile.json";
 import enSearch from "./en/search.json";
+import enSettings from "./en/settings.json";
 import enSignUp from "./en/signUp.json";
 import enTabs from "./en/tabs.json";
 import enTrackMenu from "./en/trackMenu.json";
@@ -33,6 +34,7 @@ import esPlayer from "./es/player.json";
 import esPlaylist from "./es/playlist.json";
 import esProfile from "./es/profile.json";
 import esSearch from "./es/search.json";
+import esSettings from "./es/settings.json";
 import esSignUp from "./es/signUp.json";
 import esTabs from "./es/tabs.json";
 import esTrackMenu from "./es/trackMenu.json";
@@ -55,6 +57,7 @@ export const resources = {
     playlist: esPlaylist,
     profile: esProfile,
     search: esSearch,
+    settings: esSettings,
     tabs: esTabs,
     trackMenu: esTrackMenu,
   },
@@ -75,6 +78,7 @@ export const resources = {
     playlist: enPlaylist,
     profile: enProfile,
     search: enSearch,
+    settings: enSettings,
     tabs: enTabs,
     trackMenu: enTrackMenu,
   },

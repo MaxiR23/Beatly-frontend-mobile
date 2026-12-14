@@ -1,0 +1,43 @@
+{
+  "title": "Ajustes",
+  "back": "Volver",
+  "ai": {
+    "title": "Inteligencia artificial",
+    "intro": "Con tu clave de API, Beatly puede armarte playlists según lo que quieras escuchar y contarte sobre una canción.",
+    "provider": "Proveedor",
+    "providers": {
+      "claude": "Claude"
+    },
+    "keyLabel": "Clave de API",
+    "keyPlaceholder": "Pegá tu clave",
+    "save": "Guardar clave",
+    "verifying": "Verificando la clave…",
+    "notice": "Se guarda cifrada y solo en este teléfono. Beatly la usa únicamente para hablar de música.",
+    "howToGet": "¿Cómo consigo una clave?",
+    "keyEnding": "•••• •••• {{lastFour}}",
+    "keyEndingLabel": "Clave de API terminada en {{lastFour}}",
+    "active": "Activa",
+    "change": "Cambiar clave",
+    "delete": "Borrar clave",
+    "invalid": "La clave no es válida. Revisala y probá de nuevo.",
+    "unverified": "No pudimos verificar la clave. Probá de nuevo.",
+    "capabilities": {
+      "title": "Qué podés hacer",
+      "playlist": {
+        "title": "Armar una playlist",
+        "subtitle": "Contale qué querés escuchar"
+      },
+      "song": {
+        "title": "Preguntar por una canción",
+        "subtitle": "Desde el menú de cualquier tema"
+      },
+      "musicOnly": "Solo responde sobre música."
+    },
+    "confirmDelete": {
+      "title": "¿Borrar la clave?",
+      "message": "Beatly va a dejar de usarla en este teléfono. Podés volver a agregarla cuando quieras.",
+      "cancel": "Cancelar",
+      "confirm": "Borrar"
+    }
+  }
+}
