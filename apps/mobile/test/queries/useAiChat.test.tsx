@@ -10,6 +10,7 @@
 // - an invalid reply, a key the AI rejected (or none stored), a failed request and a storage failure drawn as their own AI entries, hadReply staying false
 // - the history sent holds only the exchanges that got a reply: a request that failed is not in it, the new message and the track context go with every ask
 // - a playlist reply resolved before it is drawn (typing meanwhile), its entry holding the found songs, the not found count and the origin (prompt, AI, model); found [] kept as a resolved entry; rate_limited and any other failure as their own resolutions; resolveAgain resolving the same tracks without asking the AI; a playlist reply counting as a reply and entering the history even when the resolve fails
+// - lastOrigin following the last reply of any type (the user's request, the AI and the model), null until one comes
 // - retry resending the same message without drawing it twice and dropping the failed entry
 // - a blank message and a message sent while another is pending ignored
 // - no message, reply or key in the query cache or the mutation cache (the chat never goes through TanStack Query)
@@ -118,6 +119,25 @@ describe("useAiChatSession", () => {
       expect(view.result.current.hadReply).toBe(false);
     },
   );
+
+  it("lastOrigin is null until a reply comes and then follows the last reply of any type", async () => {
+    const { view } = await setup([
+      { kind: "failed", cause: "network" },
+      answerOf("first"),
+      refusalOutcome,
+    ]);
+    expect(view.result.current.lastOrigin).toBeNull();
+    await sendAndWait(view, "lost request");
+    expect(view.result.current.lastOrigin).toBeNull();
+    await sendAndWait(view, "What is it about?");
+    expect(view.result.current.lastOrigin).toEqual({
+      prompt: "What is it about?",
+      provider: "claude",
+      model: "claude-sonnet-5-5",
+    });
+    await sendAndWait(view, "Capital of France?");
+    expect(view.result.current.lastOrigin?.prompt).toBe("Capital of France?");
+  });
 
   it("sends the new message with the track context and no history at the start", async () => {
     const { view, aiAsk } = await setup([answerOf("ok")]);

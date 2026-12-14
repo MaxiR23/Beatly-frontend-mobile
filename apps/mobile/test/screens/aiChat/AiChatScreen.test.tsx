@@ -14,6 +14,7 @@
 // - AI text drawn as plain text: markup and a link in a reply are shown as written and nothing in the bubble is a link
 // - a refusal, an invalid reply with its retry, an unanswered one with its retry (the same message sent again), a rejected key
 // - a playlist request: the card with its cover, title, "Beatly · 10 songs", Play and Save; Play plays the found songs under the ai source; Save creates the playlist once and reads Saved, disabled; a failed save shows the generic error and Save again; none found draws its line and no card; rate limited draws its line and no retry; a failed resolve draws could not answer and its retry resolves again without asking the AI
+// - the session feedback: closing after at least one AI answer asks the sheet first, once a local day (a second close the same day, with the same storage, closes at once), with no answer it closes at once; Send disabled until a mood is chosen; the comment stops at 500; Not now closes without sending; Send posts the mood, comment, AI, model, request and the last playlist's amounts, draws Thanks and then closes; a failed send still draws Thanks and no error
 // - the field's limit of 500 characters and the line under it
 //
 // Run with: pnpm --filter @beatly/mobile test -- AiChatScreen
@@ -22,21 +23,23 @@
 
 import type {
   AiAskOutcome,
+  AiService,
   HttpOutcome,
   PlayableTrack,
   PlaylistsService,
   ResolveTracksResult,
+  StoragePort,
 } from "@beatly/core";
-import { color } from "@beatly/ui";
-import { afterEach, beforeAll, describe, expect, it, jest } from "@jest/globals";
+import { color, motion } from "@beatly/ui";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
-import { BackHandler } from "react-native";
+import { AccessibilityInfo, BackHandler } from "react-native";
 
 import { i18n } from "../../../src/adapters/i18n.ts";
 import { resources } from "../../../src/i18n/resources.ts";
 import { AiChatScreen } from "../../../src/screens/aiChat/AiChatScreen.tsx";
 import { flatStyle } from "../../helpers/flatStyle.ts";
-import { makeCore, Wrapper } from "../../helpers/core.tsx";
+import { makeCore, memoryStorage, Wrapper } from "../../helpers/core.tsx";
 import { Insets } from "../../helpers/insets.tsx";
 import {
   answerOf,
@@ -62,6 +65,8 @@ async function setup(
     outcomes?: readonly AiAskOutcome[];
     resolves?: readonly HttpOutcome<ResolveTracksResult>[];
     createAiPlaylist?: PlaylistsService["createAiPlaylist"];
+    sendFeedback?: AiService["sendFeedback"];
+    storage?: StoragePort;
     withTrack?: boolean;
     hold?: boolean;
     // The song the chat was opened about from the track menu.
@@ -79,6 +84,8 @@ async function setup(
     ...(options.createAiPlaylist !== undefined
       ? { createAiPlaylist: options.createAiPlaylist }
       : {}),
+    ...(options.sendFeedback !== undefined ? { sendFeedback: options.sendFeedback } : {}),
+    ...(options.storage !== undefined ? { storage: options.storage } : {}),
     aiAsk: () =>
       options.hold === true
         ? new Promise<AiAskOutcome>((resolve) => {
@@ -430,5 +437,161 @@ describe("a conversation", () => {
     await ask("Make me a playlist");
     await screen.findByTestId("ai-playlist-card");
     expect(screen.queryByText("I made you this playlist: Night drive")).toBeNull();
+  });
+});
+
+describe("the session feedback sheet", () => {
+  beforeEach(() => {
+    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
+  });
+
+  const closeChat = () => fireEvent.press(screen.getByRole("button", { name: en.close }));
+  const sheetSend = () => {
+    const buttons = screen.getAllByRole("button", { name: en.session.send });
+    const last = buttons[buttons.length - 1];
+    if (last === undefined) throw new Error("no send button");
+    return last;
+  };
+  const mood = (label: string) => screen.getByRole("radio", { name: label });
+
+  it("closing with no AI answer closes at once and never asks", async () => {
+    const { onRequestClose, sendFeedback } = await setup();
+    await closeChat();
+    expect(onRequestClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(en.session.title)).toBeNull();
+    expect(sendFeedback).not.toHaveBeenCalled();
+  });
+
+  it("closing after a failed request closes at once: no answer, no sheet", async () => {
+    const { onRequestClose } = await setup({ outcomes: [{ kind: "failed", cause: "network" }] });
+    await ask("Hello");
+    await screen.findByText(en.unanswered);
+    await closeChat();
+    expect(onRequestClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(en.session.title)).toBeNull();
+  });
+
+  it("closing after an answer shows the sheet first and the chat closes only when it is done", async () => {
+    const { onRequestClose } = await setup({ outcomes: [answerOf("It is about the sea.")] });
+    await ask("What is it about?");
+    await screen.findByText("It is about the sea.");
+    await closeChat();
+    expect(await screen.findByText(en.session.title)).toBeTruthy();
+    expect(screen.getByText(en.session.subtitle)).toBeTruthy();
+    expect(onRequestClose).not.toHaveBeenCalled();
+  });
+
+  it("asks once a day: the next close with the same storage closes at once", async () => {
+    const storage = memoryStorage();
+    const first = await setup({ outcomes: [answerOf("one")], storage });
+    await ask("Hello");
+    await screen.findByText("one");
+    await closeChat();
+    await screen.findByText(en.session.title);
+    await fireEvent.press(screen.getByRole("button", { name: en.session.notNow }));
+    await waitFor(() => {
+      expect(first.onRequestClose).toHaveBeenCalledTimes(1);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    // A new session, the same device and day.
+    const second = await setup({ outcomes: [answerOf("two")], storage });
+    await ask("Hello again");
+    await screen.findByText("two");
+    await closeChat();
+    await waitFor(() => {
+      expect(second.onRequestClose).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.queryByText(en.session.title)).toBeNull();
+  });
+
+  it("Send is disabled until a mood is chosen and the comment stops at 500", async () => {
+    await setup({ outcomes: [answerOf("one")] });
+    await ask("Hello");
+    await screen.findByText("one");
+    await closeChat();
+    await screen.findByText(en.session.title);
+    expect(sheetSend()).toBeDisabled();
+    await fireEvent.press(mood(en.session.moods.meh));
+    expect(sheetSend()).toBeEnabled();
+    expect(mood(en.session.moods.meh).props.accessibilityState).toMatchObject({ selected: true });
+    expect(screen.getByLabelText(en.session.comment).props.maxLength).toBe(500);
+  });
+
+  it("Not now closes without sending", async () => {
+    const { onRequestClose, sendFeedback } = await setup({ outcomes: [answerOf("one")] });
+    await ask("Hello");
+    await screen.findByText("one");
+    await closeChat();
+    await screen.findByText(en.session.title);
+    await fireEvent.press(screen.getByRole("button", { name: en.session.notNow }));
+    await waitFor(() => {
+      expect(onRequestClose).toHaveBeenCalledTimes(1);
+    });
+    expect(sendFeedback).not.toHaveBeenCalled();
+  });
+
+  it("Send posts the mood, comment, AI, model, request and the last playlist's amounts, thanks, then closes", async () => {
+    jest.useFakeTimers({ advanceTimers: true });
+    const { onRequestClose, sendFeedback } = await setup({
+      outcomes: [playlistOutcome("Night drive")],
+      resolves: [resolved(songs(7), 3)],
+    });
+    await ask("Make me a playlist");
+    await screen.findByTestId("ai-playlist-card");
+    await closeChat();
+    await screen.findByText(en.session.title);
+    await fireEvent.press(mood(en.session.moods.good));
+    await fireEvent.changeText(screen.getByLabelText(en.session.comment), "  Loved it  ");
+    await fireEvent.press(sheetSend());
+    expect(sendFeedback).toHaveBeenCalledTimes(1);
+    expect(sendFeedback).toHaveBeenCalledWith({
+      kind: "session",
+      mood: "good",
+      comment: "  Loved it  ",
+      provider: "claude",
+      model: "claude-sonnet-5-5",
+      prompt: "Make me a playlist",
+      tracksRequested: 10,
+      tracksFound: 7,
+    });
+    expect(await screen.findByText(en.session.done)).toBeTruthy();
+    expect(onRequestClose).not.toHaveBeenCalled();
+    await act(() => {
+      jest.advanceTimersByTime(motion.duration.notice + 1);
+    });
+    await waitFor(() => {
+      expect(onRequestClose).toHaveBeenCalledTimes(1);
+    });
+    jest.useRealTimers();
+  });
+
+  it("sends no amounts when the session had no resolved playlist", async () => {
+    const { sendFeedback } = await setup({ outcomes: [answerOf("one")] });
+    await ask("Hello");
+    await screen.findByText("one");
+    await closeChat();
+    await screen.findByText(en.session.title);
+    await fireEvent.press(mood(en.session.moods.bad));
+    await fireEvent.press(sheetSend());
+    const sent = sendFeedback.mock.calls[0]?.[0];
+    expect(sent).toMatchObject({ kind: "session", mood: "bad", prompt: "Hello" });
+    expect(sent).toMatchObject({ tracksRequested: undefined, tracksFound: undefined });
+  });
+
+  it.each([
+    ["rate limited", { kind: "api_failure", reason: "rate_limited" } as const],
+    ["a transport failure", { kind: "transport_failure", cause: "timeout" } as const],
+  ])("a failed send (%s) still draws the thanks and no error", async (_name, outcome) => {
+    await setup({ outcomes: [answerOf("one")], sendFeedback: () => Promise.resolve(outcome) });
+    await ask("Hello");
+    await screen.findByText("one");
+    await closeChat();
+    await screen.findByText(en.session.title);
+    await fireEvent.press(mood(en.session.moods.good));
+    await fireEvent.press(sheetSend());
+    expect(await screen.findByText(en.session.done)).toBeTruthy();
+    expect(screen.queryByText(resources.en.common.error.generic)).toBeNull();
   });
 });

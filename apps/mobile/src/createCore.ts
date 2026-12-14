@@ -3,6 +3,7 @@ import {
   createActivityService,
   createAiChatService,
   createAiCoverSeenService,
+  createAiFeedbackDayService,
   createAiKeyService,
   createAiMenuIntroService,
   createAiService,
@@ -36,6 +37,7 @@ import type {
   ActivityService,
   AiChatService,
   AiCoverSeenService,
+  AiFeedbackDayService,
   AiKeyService,
   AiMenuIntroService,
   AiService,
@@ -80,6 +82,7 @@ import { resolveOnlyOnline } from "./queries/onlineManager.ts";
 export interface Core {
   readonly aiChat: AiChatService;
   readonly aiCoverSeen: AiCoverSeenService;
+  readonly aiFeedbackDay: AiFeedbackDayService;
   readonly aiKey: AiKeyService;
   readonly aiMenuIntro: AiMenuIntroService;
   readonly ai: AiService;
@@ -156,6 +159,7 @@ export function createCore(): Core {
     ai: createAiService({ client, log }),
     aiChat: createAiChatService({ http, store: aiKeyStore, storage, log }),
     aiCoverSeen: createAiCoverSeenService({ storage, log }),
+    aiFeedbackDay: createAiFeedbackDayService({ storage, log }),
     aiKey: createAiKeyService({ http, store: aiKeyStore, storage, log }),
     aiMenuIntro: createAiMenuIntroService({ storage, log }),
     activity,

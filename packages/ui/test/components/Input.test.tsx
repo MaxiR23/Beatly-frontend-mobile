@@ -10,6 +10,7 @@
 // - Without reveal there is no eye button and secureTextEntry passes through
 // - disabled makes the entry not editable; errorIcon draws an alert glyph before the error on both platforms
 // - multiline passes through to the text entry
+// - maxLength passes through to the text entry on both platforms, and is absent when not passed
 // - autoCorrect, autoComplete off and textContentType none pass through to the entry on both platforms, and are absent when not passed
 // - the prefix is drawn before the entry and is not part of its value
 // - iOS: the label above, the box on the card surface, no outline overlay, no animation
@@ -178,6 +179,22 @@ describe("Input", () => {
       />,
     );
     expect(screen.getByLabelText("Description").props.multiline).toBe(true);
+  });
+
+  it.each(["ios", "android"] as const)(
+    "passes maxLength through to the text entry on %s",
+    async (os) => {
+      Platform.OS = os;
+      await render(
+        <Input reduceMotion label="Comment" value="" onChangeText={jest.fn()} maxLength={500} />,
+      );
+      expect(screen.getByLabelText("Comment").props.maxLength).toBe(500);
+    },
+  );
+
+  it("has no maxLength without the prop", async () => {
+    await render(<Input reduceMotion label="Comment" value="" onChangeText={jest.fn()} />);
+    expect(screen.getByLabelText("Comment").props.maxLength).toBeUndefined();
   });
 
   it("is single line without the prop", async () => {

@@ -48,5 +48,33 @@
     "saved": "Saved",
     "none": "I couldn't find those songs. Try another request.",
     "rateLimited": "You've asked for a lot of playlists in a row. Try again in a while."
+  },
+  "feedback": {
+    "question": "Was this playlist useful?",
+    "up": "It was useful",
+    "down": "It wasn't useful",
+    "whatFailed": "What went wrong?",
+    "reasons": {
+      "notWhatIAsked": "Not what I asked for",
+      "missingSongs": "Songs are missing",
+      "wrongSongs": "Songs that don't fit",
+      "other": "Other"
+    },
+    "thanks": "Thanks, this helps us improve."
+  },
+  "session": {
+    "title": "How did Early Beta go?",
+    "subtitle": "Your opinion helps us improve Beatly's AI.",
+    "moods": {
+      "good": "Good",
+      "meh": "So-so",
+      "bad": "Bad"
+    },
+    "comment": "Tell us more (optional)",
+    "commentPlaceholder": "What you liked or what you'd change",
+    "notNow": "Not now",
+    "send": "Send",
+    "done": "Thanks!",
+    "close": "Close"
   }
 }

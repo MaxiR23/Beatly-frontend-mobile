@@ -264,7 +264,11 @@ export type { AiCover, AiCoverFamily, AiReply, AiTrack } from "./domain/aiReply.
 export { hasControlCharacters, resolveTracksResultSchema } from "./domain/ai.ts";
 export type { ResolveTracksResult } from "./domain/ai.ts";
 export { createAiService } from "./services/ai.ts";
-export type { AiService } from "./services/ai.ts";
+export type { AiFeedbackInput, AiService } from "./services/ai.ts";
+export { AI_FEEDBACK_LIMITS, AI_FEEDBACK_MOODS, AI_FEEDBACK_REASONS } from "./domain/ai.ts";
+export type { AiFeedbackMood, AiFeedbackReason } from "./domain/ai.ts";
+export { AI_FEEDBACK_DAY_KEY, createAiFeedbackDayService } from "./services/aiFeedbackDay.ts";
+export type { AiFeedbackDayOutcome, AiFeedbackDayService } from "./services/aiFeedbackDay.ts";
 export { STREAM_CONTAINERS, chooseStreamFormat, createStreamResolver } from "./services/streams.ts";
 export type { ChosenStreamFormat, StreamFormat, StreamPlatform } from "./services/streams.ts";
 export {

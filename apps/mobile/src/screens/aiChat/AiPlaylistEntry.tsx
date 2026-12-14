@@ -1,4 +1,4 @@
-// INFO: one AI playlist reply of the chat, by how its songs resolved: found at least one (the result card: the family cover entering on its first mount, the title, "Beatly · N songs" with N the songs found, Play, which plays the found songs under an unsaved "ai" source, and Save, which creates the playlist once and then reads Saved, a failed save drawing the generic error with Save again; the card's footer is left for the feedback), found none (an expected empty, a plain AI message with no card and no retry), rate limited (a plain message and no retry, because a retry would spend the user's quota and fail for up to an hour), or failed (the could not answer message with its retry, which resolves the same tracks again). Each entry holds its own save mutation, so each card has its own pending, saved and error.
+// INFO: one AI playlist reply of the chat, by how its songs resolved: found at least one (the result card: the family cover entering on its first mount, the title, "Beatly · N songs" with N the songs found, Play, which plays the found songs under an unsaved "ai" source, and Save, which creates the playlist once and then reads Saved, a failed save drawing the generic error with Save again; the card's footer is the feedback line), found none (an expected empty, a plain AI message with no card and no retry), rate limited (a plain message and no retry, because a retry would spend the user's quota and fail for up to an hour), or failed (the could not answer message with its retry, which resolves the same tracks again). Each entry holds its own save mutation, so each card has its own pending, saved and error.
 import { AiCover, AiPlaylistCard, ChatBubble, ErrorText, Link, Text } from "@beatly/ui/native";
 import { layout, spacing } from "@beatly/ui";
 import { StyleSheet, View } from "react-native";
@@ -6,6 +6,7 @@ import { StyleSheet, View } from "react-native";
 import { useT } from "../../adapters/i18n.ts";
 import type { ChatEntry } from "../../queries/useAiChat.ts";
 import { useSaveAiPlaylist } from "../../queries/usePlaylists.ts";
+import { PlaylistFeedback } from "./PlaylistFeedback.tsx";
 import { playableOf } from "../player/queue.ts";
 import { usePlaybackActions } from "../player/usePlayback.ts";
 import { useReduceMotion } from "../player/useReduceMotion.ts";
@@ -86,6 +87,14 @@ export function AiPlaylistEntry({ entry, sessionStartedAt, onResolveAgain }: AiP
       saving={save.isPending}
       saved={save.isSuccess}
       savedLabel={t("playlist.saved")}
+      footer={
+        <PlaylistFeedback
+          origin={entry.origin}
+          tracksRequested={reply.tracks.length}
+          tracksFound={found.length}
+          savedPlaylistId={save.data?.id ?? null}
+        />
+      }
       error={
         save.isError ? (
           <ErrorText message={tc("error.generic")} attempt={save.submittedAt} icon />

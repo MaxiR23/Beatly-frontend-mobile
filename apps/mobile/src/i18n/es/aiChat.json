@@ -48,5 +48,33 @@
     "saved": "Guardada",
     "none": "No encontré esas canciones. Probá con otro pedido.",
     "rateLimited": "Pediste muchas playlists seguidas. Probá de nuevo en un rato."
+  },
+  "feedback": {
+    "question": "¿Te sirvió esta playlist?",
+    "up": "Me sirvió",
+    "down": "No me sirvió",
+    "whatFailed": "¿Qué falló?",
+    "reasons": {
+      "notWhatIAsked": "No es lo que pedí",
+      "missingSongs": "Faltan canciones",
+      "wrongSongs": "Canciones que no van",
+      "other": "Otro"
+    },
+    "thanks": "Gracias, nos ayuda a mejorar."
+  },
+  "session": {
+    "title": "¿Cómo te fue con Early Beta?",
+    "subtitle": "Tu opinión nos ayuda a mejorar la IA de Beatly.",
+    "moods": {
+      "good": "Bien",
+      "meh": "Más o menos",
+      "bad": "Mal"
+    },
+    "comment": "Contanos más (opcional)",
+    "commentPlaceholder": "Qué te gustó o qué cambiarías",
+    "notNow": "Ahora no",
+    "send": "Enviar",
+    "done": "¡Gracias!",
+    "close": "Cerrar"
   }
 }

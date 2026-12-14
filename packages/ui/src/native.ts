@@ -69,6 +69,7 @@ export { ErrorText } from "./components/ErrorText.tsx";
 export { Notice } from "./components/Notice.tsx";
 export { ActionRow } from "./components/ActionRow.tsx";
 export { ChoiceRow } from "./components/ChoiceRow.tsx";
+export { ChoiceTile } from "./components/ChoiceTile.tsx";
 export {
   NativeMenu,
   isNativeMenuAvailable,

@@ -1,4 +1,4 @@
-// INFO: one chat session over the AI chat service, kept in this hook's state only: the messages drawn, whether an answer is on its way and whether the AI has answered at all. Nothing goes through TanStack Query (a query or a mutation keeps its data and variables in its cache past the screen), and nothing is stored or logged: the conversation is gone when the component that holds the hook unmounts, which is when the chat closes (ADR 039 (b)). The history sent to the AI holds only the exchanges that got a reply (a playlist reply included, whatever its resolve answered); a request that failed is not part of it. A playlist reply is resolved against the Beatly API before it is drawn, and a failed resolve is retried without asking the AI again; the resolve is not a query because its answer is no-store and the session's data dies with the chat. An outcome of the service is drawn as an AI entry, never its message.
+// INFO: one chat session over the AI chat service, kept in this hook's state only: the messages drawn, whether an answer is on its way and whether the AI has answered at all and where the last answer came from (the user's request, the AI and the model, for the session feedback). Nothing goes through TanStack Query (a query or a mutation keeps its data and variables in its cache past the screen), and nothing is stored or logged: the conversation is gone when the component that holds the hook unmounts, which is when the chat closes (ADR 039 (b)). The history sent to the AI holds only the exchanges that got a reply (a playlist reply included, whatever its resolve answered); a request that failed is not part of it. A playlist reply is resolved against the Beatly API before it is drawn, and a failed resolve is retried without asking the AI again; the resolve is not a query because its answer is no-store and the session's data dies with the chat. An outcome of the service is drawn as an AI entry, never its message.
 import type {
   AiAskOutcome,
   AiChatMessage,
@@ -86,6 +86,7 @@ export function useAiChatSession(context: AiTrackContext | null) {
   const [history, setHistory] = useState<readonly AiChatMessage[]>([]);
   const [pending, setPending] = useState(false);
   const [hadReply, setHadReply] = useState(false);
+  const [lastOrigin, setLastOrigin] = useState<AiPlaylistOrigin | null>(null);
   // Set synchronously, so a second send in the same render is ignored; state alone would still read false.
   const inFlight = useRef(false);
   const nextId = useRef(0);
@@ -105,6 +106,7 @@ export function useAiChatSession(context: AiTrackContext | null) {
     }
     // The AI answered: it counts and enters the history whatever the resolve says.
     setHadReply(true);
+    setLastOrigin({ prompt: text, provider: outcome.provider, model: outcome.model });
     setHistory((current) => [
       ...current,
       { role: "user", text },
@@ -174,5 +176,5 @@ export function useAiChatSession(context: AiTrackContext | null) {
     setPending(false);
   }
 
-  return { entries, pending, hadReply, sessionStartedAt, send, retry, resolveAgain };
+  return { entries, pending, hadReply, lastOrigin, sessionStartedAt, send, retry, resolveAgain };
 }

@@ -2,7 +2,7 @@
 // error, an optional multiline mode at text area height, and an optional eye
 // button that shows and hides a secure entry, an optional fixed prefix
 // drawn before the entry, outside its value, and optional autoCorrect and
-// textContentType passed to the entry, an optional disabled state and an optional alert glyph before the error. On Android it is the Material 3
+// textContentType passed to the entry, an optional maxLength that stops the entry at that many characters, an optional disabled state and an optional alert glyph before the error. On Android it is the Material 3
 // outlined text field (ADR 027): an outline with extra-small corners, the label
 // inside at rest rising onto the outline on focus or with text (without an
 // animation under reduce motion), a thicker accent outline on focus, the error
@@ -34,6 +34,7 @@ interface InputProps {
   errorAttempt?: number | undefined;
   secureTextEntry?: boolean;
   multiline?: boolean;
+  maxLength?: number;
   reveal?: { show: string; hide: string };
   keyboardType?: "default" | "email-address";
   autoCapitalize?: "none" | "sentences" | "words";
@@ -65,6 +66,7 @@ export function Input({
   errorAttempt,
   secureTextEntry,
   multiline,
+  maxLength,
   reveal,
   keyboardType,
   autoCapitalize,
@@ -90,6 +92,7 @@ export function Input({
         errorAttempt={errorAttempt}
         secureTextEntry={secureTextEntry}
         multiline={multiline}
+        maxLength={maxLength}
         reveal={reveal}
         keyboardType={keyboardType}
         autoCapitalize={autoCapitalize}
@@ -139,6 +142,7 @@ export function Input({
           placeholder={placeholder}
           secureTextEntry={secure}
           multiline={multiline}
+          maxLength={maxLength}
           keyboardType={keyboardType}
           autoCapitalize={autoCapitalize}
           autoComplete={autoComplete}
@@ -180,6 +184,7 @@ function AndroidInput({
   error,
   errorAttempt,
   multiline,
+  maxLength,
   reveal,
   keyboardType,
   autoCapitalize,
@@ -257,6 +262,7 @@ function AndroidInput({
           placeholder={raised ? placeholder : undefined}
           secureTextEntry={secure}
           multiline={multiline}
+          maxLength={maxLength}
           keyboardType={keyboardType}
           autoCapitalize={autoCapitalize}
           autoComplete={autoComplete}

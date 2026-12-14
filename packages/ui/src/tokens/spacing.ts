@@ -74,6 +74,8 @@ export const layout = {
   // Side of the cover on an AI playlist's result card in the chat, and the card's width as a share of the list's width.
   aiResultCover: 132,
   aiResultShare: 0.88,
+  // Height of a mood tile of the AI session feedback sheet (ChoiceTile).
+  moodTile: 84,
   genreBarWidth: 6,
   genreBarHeight: 28,
   rowCover: 40,

@@ -9,13 +9,14 @@
 // - without an active key the launcher opens nothing: no chat, no panel, nothing of the AI drawn
 // - with an active key the launcher opens the chat over the content, which stays mounted behind it
 // - closing from the chat: the panel stays through the close animation and is gone at its end
-// - the conversation is erased when the chat closes: reopening shows the empty state and none of the earlier messages
+// - the conversation is erased when the chat closes (the session feedback sheet having asked that day already): reopening shows the empty state and none of the earlier messages
 // - the chat closing by itself when the key is removed while it is open
 //
 // Run with: pnpm --filter @beatly/mobile test -- AiChatHost
 //
 // SEE: apps/mobile/src/screens/aiChat/AiChatHost.tsx
 
+import { AI_FEEDBACK_DAY_KEY } from "@beatly/core";
 import { afterEach, beforeAll, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Animated, Pressable, Text } from "react-native";
@@ -132,7 +133,11 @@ describe("the AI chat host", () => {
   });
 
   it("erases the conversation when the chat closes", async () => {
-    const { client } = await setup({ active: true });
+    const { client, ai } = await setup({ active: true });
+    // The session feedback sheet was already asked today, so closing goes straight through.
+    const today = new Date();
+    const day = `${String(today.getFullYear())}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    await ai.storage.set(AI_FEEDBACK_DAY_KEY, day);
     await waitFor(() => {
       expect(client.getQueryData(aiKeyQueryKey)).toBeDefined();
     });
@@ -144,6 +149,12 @@ describe("the AI chat host", () => {
 
     const held = holdTimings();
     await fireEvent.press(screen.getByRole("button", { name: en.close }));
+    // The day flag is read before the chat closes.
+    await act(async () => {
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    });
     await held.finishLast();
     expect(screen.queryByText("my private question")).toBeNull();
     expect(screen.queryByText("a private reply")).toBeNull();

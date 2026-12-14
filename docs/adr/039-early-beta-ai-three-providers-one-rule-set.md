@@ -62,6 +62,20 @@ Rejected alternatives for (d):
 - **The chat card's cover animates on its first mount** without the seen store: the chat's entry ids restart every session, so marking them seen would stop later sessions' first playlist from animating. Saving marks the saved playlist's id seen, so its own header does not replay what the chat played.
 - **The control-character rule is the backend's** (Unicode category Cc and U+2028, U+2029), in one function used by the reply schema, so no valid reply earns a 422 on the resolve.
 
+### (g) Beta feedback: silent, fire and forget
+
+- **Two moments, one route.** The thumbs on a playlist card ("Was this playlist useful?"; up sends at once, down asks what went wrong with four reasons and sends when one is chosen) and a sheet when the chat closes ("How did Early Beta go?", a mood, an optional comment of at most 500 characters) both go to `POST /ai/feedback`, with the user's request, the AI, the model and the songs requested and found. The sheet asks only after at least one AI answer and at most once a local day (`aiFeedbackDay`, a `YYYY-MM-DD` in the app's storage, marked when the sheet is shown, so closing it with "Not now" also counts as today's).
+- **The request is sent as the backend's ADR decides**: the prompt is stored during the beta so the team can read what was asked. The prompt, the comment and the model are never logged and never in an outcome; a failed send logs only its event, its kind and its cause.
+- **A failed send shows nothing.** The thanks draws whatever the route answered (including `rate_limited` and a transport failure), and no reason has an i18n key. The call is not a mutation, so nothing keeps the text in a cache.
+- **Values follow the contract's limits and rules, cut and never edited.** Texts are trimmed and cut to 500 code points and the model to 100; a blank text is omitted. A prompt or comment with a control character the backend rejects (anything in Unicode category Cc and U+2028, U+2029 except line breaks and tabs) is dropped, logged by field name only, so the rest of the feedback still lands and the whole feedback is not lost to a 422. `tracks_found` is sent only with `tracks_requested` and never above it.
+- **The playlist's id goes only if it was saved before the vote**; the feedback is not updated if the playlist is saved later.
+
+Rejected alternatives for (g):
+
+- Showing an error or a retry on a failed send: the issue asks for nothing visible, and a retry would only repeat a telemetry call.
+- Editing a text with a forbidden character: it would change what the user wrote; dropping the field keeps the feedback and the user's words intact.
+- Asking the sheet every time the chat closes: a nag; once a day after a real answer is what the issue asks.
+
 ## Pending
 
 - Asking for Face ID or fingerprint before using, changing or deleting the key (moved from ADR 038's pending, still pending).

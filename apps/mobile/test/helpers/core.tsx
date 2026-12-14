@@ -71,6 +71,7 @@ import type {
 } from "@beatly/core";
 import {
   createAiCoverSeenService,
+  createAiFeedbackDayService,
   createAiMenuIntroService,
   createAiKeyService,
   createPlaybackController,
@@ -772,6 +773,8 @@ export function makeCore(
     createAiPlaylist?: PlaylistsService["createAiPlaylist"];
     // What resolving an AI reply's tracks answers; fails with a network cause by default.
     resolveTracks?: AiService["resolveTracks"];
+    // What sending feedback answers; succeeds with null by default.
+    sendFeedback?: AiService["sendFeedback"];
     listLibrary?: LibraryService["listLibrary"];
     getSavedState?: LibraryService["getSavedState"];
     saveItem?: LibraryService["saveItem"];
@@ -890,6 +893,10 @@ export function makeCore(
   const resolveTracks = jest.fn<AiService["resolveTracks"]>(
     options.resolveTracks ??
       (() => Promise.resolve({ kind: "transport_failure", cause: "network" })),
+  );
+  const sendFeedback = jest.fn<AiService["sendFeedback"]>(
+    options.sendFeedback ??
+      (() => Promise.resolve({ kind: "success", data: null, maxAgeSeconds: 0 })),
   );
   const listLibrary = jest.fn<LibraryService["listLibrary"]>(
     options.listLibrary ?? (() => Promise.resolve(pageOf<LibraryEntry>([likedEntryFixture]))),
@@ -1059,7 +1066,7 @@ export function makeCore(
     log,
   });
   const core: Core = {
-    ai: { resolveTracks },
+    ai: { resolveTracks, sendFeedback },
     aiChat: { ask: aiAsk },
     aiKey: createAiKeyService({ http: aiKeyHttp, store: aiKeyStore, storage, log }),
     activity: { listRecents, logPlay, registerRecent },
@@ -1104,6 +1111,7 @@ export function makeCore(
     profile: { getMyProfile, updateMyProfile },
     publicShare: { getGenrePlaylist },
     aiCoverSeen: createAiCoverSeenService({ storage, log }),
+    aiFeedbackDay: createAiFeedbackDayService({ storage, log }),
     aiMenuIntro: createAiMenuIntroService({ storage, log }),
     autoplay: createAutoplayService({ storage, log }),
     recentSearches: createRecentSearchesService({ storage, log }),
@@ -1134,6 +1142,7 @@ export function makeCore(
     createPlaylist,
     createAiPlaylist,
     resolveTracks,
+    sendFeedback,
     listLibrary,
     getSavedState,
     saveItem,

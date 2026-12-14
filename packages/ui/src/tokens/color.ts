@@ -45,6 +45,8 @@ export const color = {
   ai: {
     label: "#C4B5FD",
     accent: "#A78BFA",
+    // The fill of a chosen tile of the session feedback sheet (ChoiceTile), under its color.ai.accent outline.
+    selected: "rgba(124, 92, 230, 0.18)",
     badge: ["#5B86E5", "#7C5CE6", "#A855F7"],
     // The track menu's AI row: its resting fill, the brighter fill it passes through on its first-time animation, the pulse ring around its badge, the shine band across the badge (transparent, bright, transparent) and the three twinkling stars (violet, blue, pink).
     highlight: "rgba(124, 92, 230, 0.14)",

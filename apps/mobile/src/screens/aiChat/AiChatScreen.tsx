@@ -1,4 +1,4 @@
-// INFO: the AI chat, full screen: a header (close arrow, the AI's mark and "Early Beta"), the song as context (the one now playing when one is loaded, or the one the track menu opened it about, with its bars only while it is the loaded one), a list that sits at the bottom with its empty state (a heading, a subheading and four labelled suggestions, the set of a song or the general one, entering like the detail cascade) or the conversation (each new message entering the same way; the AI's text drawn as plain text, never as links, markup or a selectable run), the typing indicator while an answer is on its way, and the message field with its line under it. A failed answer is an AI message, with its retry when the message can be sent again. The conversation lives in this component's state only: it is gone when the screen unmounts. A playlist reply is resolved first and then draws, by its resolution, the result card with its cover, Play and Save, an AI message when none of its songs was found, one when the request was rate limited, or the could not answer message with a retry that resolves again without asking the AI. Android back closes it like the arrow.
+// INFO: the AI chat, full screen: a header (close arrow, the AI's mark and "Early Beta"), the song as context (the one now playing when one is loaded, or the one the track menu opened it about, with its bars only while it is the loaded one), a list that sits at the bottom with its empty state (a heading, a subheading and four labelled suggestions, the set of a song or the general one, entering like the detail cascade) or the conversation (each new message entering the same way; the AI's text drawn as plain text, never as links, markup or a selectable run), the typing indicator while an answer is on its way, and the message field with its line under it. A failed answer is an AI message, with its retry when the message can be sent again. The conversation lives in this component's state only: it is gone when the screen unmounts. A playlist reply is resolved first and then draws, by its resolution, the result card with its cover, Play and Save, an AI message when none of its songs was found, one when the request was rate limited, or the could not answer message with a retry that resolves again without asking the AI. Closing (the arrow or the Android back) after at least one AI answer asks the session feedback sheet first, at most once a local day, and closes when it is done; with no answer, or already asked today, it closes at once.
 import { AI_MAX_MESSAGE_CHARS, type AiTrackContext, type PlayableTrack } from "@beatly/core";
 import { border, color, layout, radius, spacing } from "@beatly/ui";
 import {
@@ -31,7 +31,9 @@ import { useAiChatSession, type ChatEntry } from "../../queries/useAiChat.ts";
 import { useWindowInsets } from "../../providers/WindowInsetsProvider.tsx";
 import { usePlayback } from "../player/usePlayback.ts";
 import { useReduceMotion } from "../player/useReduceMotion.ts";
+import { useSessionFeedbackDue } from "../../queries/useAiFeedback.ts";
 import { AiPlaylistEntry } from "./AiPlaylistEntry.tsx";
+import { SessionFeedbackSheet } from "./SessionFeedbackSheet.tsx";
 import { generalSuggestions, songSuggestions } from "./suggestions.ts";
 
 interface AiChatScreenProps {
@@ -40,7 +42,7 @@ interface AiChatScreenProps {
   onRequestClose: () => void;
 }
 
-export function AiChatScreen({ track: fixed = null, onRequestClose }: AiChatScreenProps) {
+export function AiChatScreen({ track: fixed = null, onRequestClose: close }: AiChatScreenProps) {
   const t = useT("aiChat");
   const tc = useT("common");
   const insets = useWindowInsets();
@@ -57,9 +59,40 @@ export function AiChatScreen({ track: fixed = null, onRequestClose }: AiChatScre
   const context: AiTrackContext | null =
     track === null ? null : { title: track.title, artist, album: track.album };
   const session = useAiChatSession(context);
+  const feedback = useSessionFeedbackDue();
+  const [sheetOpen, setSheetOpen] = useState(false);
   const withSong = track !== null;
   const suggestions = withSong ? songSuggestions : generalSuggestions;
   const empty = session.entries.length === 0 && !session.pending;
+
+  // The session's last playlist that resolved to songs: its amounts go with the session feedback.
+  const lastResolved = session.entries.findLast(
+    (entry) =>
+      entry.role === "ai" && entry.kind === "playlist" && entry.resolution.state === "resolved",
+  );
+  const amounts =
+    lastResolved?.role === "ai" &&
+    lastResolved.kind === "playlist" &&
+    lastResolved.resolution.state === "resolved"
+      ? { requested: lastResolved.reply.tracks.length, found: lastResolved.resolution.found.length }
+      : null;
+
+  // Closes at once, unless the AI answered and the sheet was not asked today: then the sheet comes first and the chat closes when it is done.
+  const onRequestClose = () => {
+    if (sheetOpen) return;
+    if (!session.hadReply) {
+      close();
+      return;
+    }
+    void feedback.isDue().then((due) => {
+      if (!due) {
+        close();
+        return;
+      }
+      feedback.markShown();
+      setSheetOpen(true);
+    });
+  };
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -242,6 +275,18 @@ export function AiChatScreen({ track: fixed = null, onRequestClose }: AiChatScre
           {t("musicOnly")}
         </Text>
       </View>
+
+      {session.lastOrigin !== null ? (
+        <SessionFeedbackSheet
+          visible={sheetOpen}
+          onClose={() => {
+            setSheetOpen(false);
+          }}
+          onClosed={close}
+          origin={session.lastOrigin}
+          amounts={amounts}
+        />
+      ) : null}
     </KeyboardAvoidingView>
   );
 }
