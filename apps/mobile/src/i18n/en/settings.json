@@ -1,0 +1,43 @@
+{
+  "title": "Settings",
+  "back": "Back",
+  "ai": {
+    "title": "Artificial intelligence",
+    "intro": "With your API key, Beatly can build you playlists from what you want to hear and tell you about a song.",
+    "provider": "Provider",
+    "providers": {
+      "claude": "Claude"
+    },
+    "keyLabel": "API key",
+    "keyPlaceholder": "Paste your key",
+    "save": "Save key",
+    "verifying": "Verifying the key…",
+    "notice": "It is stored encrypted and only on this phone. Beatly only uses it to talk about music.",
+    "howToGet": "How do I get a key?",
+    "keyEnding": "•••• •••• {{lastFour}}",
+    "keyEndingLabel": "API key ending in {{lastFour}}",
+    "active": "Active",
+    "change": "Change key",
+    "delete": "Delete key",
+    "invalid": "The key is not valid. Check it and try again.",
+    "unverified": "We couldn't verify the key. Try again.",
+    "capabilities": {
+      "title": "What you can do",
+      "playlist": {
+        "title": "Build a playlist",
+        "subtitle": "Tell it what you want to hear"
+      },
+      "song": {
+        "title": "Ask about a song",
+        "subtitle": "From the menu of any track"
+      },
+      "musicOnly": "It only answers about music."
+    },
+    "confirmDelete": {
+      "title": "Delete the key?",
+      "message": "Beatly will stop using it on this phone. You can add it again anytime.",
+      "cancel": "Cancel",
+      "confirm": "Delete"
+    }
+  }
+}

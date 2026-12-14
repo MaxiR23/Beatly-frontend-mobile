@@ -66,15 +66,16 @@ port has exactly one adapter in `apps/mobile/src/adapters/`, which is
 the only file allowed to import the library behind it, and one
 in-memory fake in `packages/core/test/fakes/`.
 
-| Port      | What core needs                                                                                                                                    | Adapter               | Library behind it                             | Fake for tests                           |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | --------------------------------------------- | ---------------------------------------- |
-| `http`    | send a request, get status, headers and raw body back                                                                                              | `adapters/http.ts`    | the platform `fetch`                          | handlers per route; unknown route throws |
-| `auth`    | the access token, sign in / up / out, confirmEmail, getStatus, getEmail, getUserId, events                                                         | `adapters/auth.ts`    | `@supabase/supabase-js` + `expo-secure-store` | a fixed token, email and user id         |
-| `player`  | load a URL, play, pause, seek, unload, playback events, now playing for the lock screen, remote next/previous (queue-next arrives with preloading) | `adapters/player.ts`  | `expo-audio`                                  | in-memory player with a manual clock     |
-| `config`  | the public build-time values core needs: the stream endpoint, client name and version                                                              | `adapters/config.ts`  | the build-time env, read in `src/env.ts`      | an object literal                        |
-| `log`     | `debug`, `info`, `warn`, `error` with structured fields; `debug` writes only in dev builds                                                         | `adapters/log.ts`     | `console`, the only file allowed to           | an array                                 |
-| `storage` | get / set / delete small key-value data (recent searches, the stream identifier, preferences)                                                      | `adapters/storage.ts` | async storage                                 | a `Map`                                  |
-| `db`      | run a statement, read rows, run work in a transaction                                                                                              | `adapters/db.ts`      | `expo-sqlite`                                 | `node:sqlite` in memory, real migrations |
+| Port      | What core needs                                                                                                                                    | Adapter                   | Library behind it                                                                 | Fake for tests                                           |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `http`    | send a request, get status, headers and raw body back                                                                                              | `adapters/http.ts`        | the platform `fetch`                                                              | handlers per route; unknown route throws                 |
+| `auth`    | the access token, sign in / up / out, confirmEmail, getStatus, getEmail, getUserId, events                                                         | `adapters/auth.ts`        | `@supabase/supabase-js` + `expo-secure-store` (the session)                       | a fixed token, email and user id                         |
+| `player`  | load a URL, play, pause, seek, unload, playback events, now playing for the lock screen, remote next/previous (queue-next arrives with preloading) | `adapters/player.ts`      | `expo-audio`                                                                      | in-memory player with a manual clock                     |
+| `config`  | the public build-time values core needs: the stream endpoint, client name and version                                                              | `adapters/config.ts`      | the build-time env, read in `src/env.ts`                                          | an object literal                                        |
+| `log`     | `debug`, `info`, `warn`, `error` with structured fields; `debug` writes only in dev builds                                                         | `adapters/log.ts`         | `console`, the only file allowed to                                               | an array                                                 |
+| `storage` | get / set / delete small key-value data (recent searches, the stream identifier, preferences)                                                      | `adapters/storage.ts`     | async storage                                                                     | a `Map`                                                  |
+| `db`      | run a statement, read rows, run work in a transaction                                                                                              | `adapters/db.ts`          | `expo-sqlite`                                                                     | `node:sqlite` in memory, real migrations                 |
+| `aiKey`   | read, write and remove the user's own AI provider key, kept encrypted on this device only                                                          | `adapters/secureStore.ts` | `expo-secure-store` (its own key and keychain service, unlocked-this-device-only) | an in-memory value; a test can make one operation reject |
 
 The six public build-time values are read in `apps/mobile/src/env.ts`.
 `createCore()` passes the API base URL, auth URL and anon key to the
@@ -105,6 +106,8 @@ port because `core` receives the device as a plain value.
 
 `adapters/network.ts` wraps `@react-native-community/netinfo`. It has no port because `core` never reads connectivity; `QueryProvider` connects it to TanStack Query's `onlineManager`, the one source of the app's connection state. Online means connected and the internet reachable (`null`, not yet known, counts as online). On Android the OS supplies reachability (the network's validated capability); on iOS the library probes it itself, to its default URL (a third-party host), which the adapter leaves unconfigured so that offline means only that the phone has no internet and a backend outage stays a server failure (ADR 036). `createCore` wraps the stream resolver with `resolveOnlyOnline`, so an offline start fails at once with `network`.
 
+`expo-secure-store` has two importers among the adapters, pinned by a lint block over `adapters/`: `auth.ts` for the session and `adapters/secureStore.ts` for the AI key. The latter implements the `aiKey` port with its own storage key and keychain service, and signing out removes the key (ADR 038).
+
 The list grows by one row per adapter, in the same PR as the adapter,
 and the library's name is added to the adapter-only list in
 `eslint.config.js` in that same PR. The exception is a library that draws UI:
@@ -123,10 +126,13 @@ enforced the same way in `eslint.config.js`; see ADR 017, ADR 023, ADR 025, ADR 
   timeout, reads `ok`/`reason`, validates the body with zod and turns
   the response into one of three outcomes: success with typed data,
   API failure with its `reason`, transport failure. It also exposes
-  the `Cache-Control` max-age of the response. The one other caller of
-  the `http` port is the stream resolver (`services/streams.ts`, ADR 021),
-  because the external provider's endpoint does not answer the envelope;
-  it applies its own timeout and zod schema and never sends the token.
+  the `Cache-Control` max-age of the response. Two other services call the
+  `http` port, because their endpoints do not answer the envelope; each
+  applies its own timeout and never sends the token. The stream resolver
+  (`services/streams.ts`, ADR 021) validates the answer with its own zod
+  schema. The AI key service (`services/aiKey.ts`, ADR 038) checks the
+  user's key against the AI provider's fixed models URL and reads only the
+  status.
 - A **service** (`packages/core/src/services/`) is a use case over the
   client and the other ports: `listPlaylists`, `likeTrack`,
   `playFromQueue`. It returns outcomes; it never throws for an
@@ -140,7 +146,10 @@ enforced the same way in `eslint.config.js`; see ADR 017, ADR 023, ADR 025, ADR 
   not `ok`, so the caller reads `isError` (`useCreatePlaylist`). A
   mutation over a port with more results than success and failure
   returns the outcome as data (the auth mutations, where
-  `confirmation_sent` is neither).
+  `confirmation_sent` is neither). The one hook that is not a
+  mutation over a write: `useSaveAiKey`, because a TanStack
+  mutation keeps its variables, here the user's AI key, in the cache
+  (ADR 038).
 - A **screen** reads the hook, maps each state (loading, data,
   expected empty, error) to `ui` components, and calls mutations. If a
   screen needs to compute something across pages, rank, aggregate or

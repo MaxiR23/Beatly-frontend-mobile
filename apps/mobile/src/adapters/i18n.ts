@@ -35,6 +35,7 @@ void i18n.init({
     "album",
     "artist",
     "player",
+    "settings",
   ],
   defaultNS: "common",
   interpolation: { escapeValue: false },

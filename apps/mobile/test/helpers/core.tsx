@@ -7,7 +7,7 @@
 //
 // What is covered:
 // apps/mobile/test/screens, apps/mobile/test/queries, apps/mobile/test/providers, apps/mobile/test/app
-// (the stateful likes mirror, credits, membership, add, create-with-track, remove and move fakes, the activity writes, a play and a recent, the playback controller over an inline player, the up next, lyrics and related fixtures and fakes, the profile and its update, recents, playlists, playlist detail, liked, genre header with its tracks, playlist track, library, library artist entry, library item, the saved read, add and remove, created playlist, genres, new releases, search album and artist fixtures and fakes, the in-memory storage, the autoplay setting, the onboarding mark over the in-memory storage, the onboarding artists, similar artists (empty by default), completion and finish fakes with the recommendations generate and the full recommendations fixture,  the bug reports fixtures and fakes (including the triage fixtures with a reporter, the list and the status update), and the page builder)
+// (the AI key service over an in-memory store and an inline http port, the stateful likes mirror, credits, membership, add, create-with-track, remove and move fakes, the activity writes, a play and a recent, the playback controller over an inline player, the up next, lyrics and related fixtures and fakes, the profile and its update, recents, playlists, playlist detail, liked, genre header with its tracks, playlist track, library, library artist entry, library item, the saved read, add and remove, created playlist, genres, new releases, search album and artist fixtures and fakes, the in-memory storage, the autoplay setting, the onboarding mark over the in-memory storage, the onboarding artists, similar artists (empty by default), completion and finish fakes with the recommendations generate and the full recommendations fixture,  the bug reports fixtures and fakes (including the triage fixtures with a reporter, the list and the status update), and the page builder)
 //
 import type {
   ActivityService,
@@ -61,8 +61,9 @@ import type {
   TracksService,
   UpNext,
 } from "@beatly/core";
-import type { SheetNudgeService } from "@beatly/core";
+import type { AiKeyStorePort, HttpPort, SheetNudgeService } from "@beatly/core";
 import {
+  createAiKeyService,
   createPlaybackController,
   createAutoplayService,
   createOnboardingMarkService,
@@ -653,6 +654,26 @@ export function makeAuth(overrides: Partial<MockAuth> = {}): MockAuth {
   return { ...baseAuth(), ...overrides };
 }
 
+// An in-memory AI key store for the screen and hook tests; read() shows what is stored.
+export function memoryAiKeyStore(initial: string | null = null) {
+  let value = initial;
+  const port: AiKeyStorePort = {
+    read: () => Promise.resolve(value),
+    write: (key) => {
+      value = key;
+      return Promise.resolve();
+    },
+    remove: () => {
+      value = null;
+      return Promise.resolve();
+    },
+  };
+  return {
+    port,
+    read: () => value,
+  };
+}
+
 export function makeLog() {
   return {
     debug: jest.fn<LogPort["debug"]>(),
@@ -750,6 +771,8 @@ export function makeCore(
     finishOnboarding?: OnboardingService["finish"];
     generateRecommendations?: RecommendationsService["generate"];
     storage?: StoragePort;
+    aiKeyStore?: AiKeyStorePort;
+    aiKeyHttp?: HttpPort;
     sheetNudge?: SheetNudgeService;
     resolve?: StreamResolver["resolve"];
   } = {},
@@ -970,6 +993,10 @@ export function makeCore(
   };
   const storage = options.storage ?? memoryStorage();
   const log = makeLog();
+  const aiKeyStore = options.aiKeyStore ?? memoryAiKeyStore().port;
+  const aiKeyHttp: HttpPort = options.aiKeyHttp ?? {
+    send: () => Promise.reject(new Error("unexpected AI key request")),
+  };
   const player = makePlayer();
   const resolve = jest.fn<StreamResolver["resolve"]>(
     options.resolve ?? ((id) => Promise.resolve({ kind: "resolved", url: `test://audio/${id}` })),
@@ -980,6 +1007,7 @@ export function makeCore(
     log,
   });
   const core: Core = {
+    aiKey: createAiKeyService({ http: aiKeyHttp, store: aiKeyStore, log }),
     activity: { listRecents, logPlay, registerRecent },
     album: { getAlbum },
     artists: { getArtist },

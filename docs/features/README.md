@@ -19,5 +19,6 @@ One file per screen; every file follows `_template.md`.
 | `likes.md`            | the likes mirror (no screen)                                   |
 | `bug-reports.md`      | the report form, My reports and All reports                    |
 | `profile.md`          | the profile screen and the edit profile sheet                  |
+| `settings.md`         | the settings screen (the AI API key)                           |
 | `track-menu.md`       | the heart, the track menu, the playlist picker and the credits |
 | `unexpected-error.md` | the screen a route draws when rendering it throws              |

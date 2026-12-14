@@ -10,6 +10,7 @@
 // - a successful sign-out clears the stored recents and drops the cached list
 // - a failed sign-out keeps them
 // - a failed clear does not fail the sign-out
+// - a successful sign-out removes the AI key from the secure store and drops its cached status; a failed sign-out keeps it; a failed removal does not fail the sign-out and is logged without the key
 // - the stored session's email, read again on every mount since local data carries no max-age
 // - Not applicable: the cache time from Cache-Control, because a mutation has none
 //
@@ -26,12 +27,15 @@ import type { ReactNode } from "react";
 import { useEmail, useSignOut } from "../../src/queries/useAuth.ts";
 import { createTestQueryClient } from "../helpers/queryClient.ts";
 import { recentSearchesQueryKey } from "../../src/queries/useRecentSearches.ts";
-import { makeCore, memoryStorage, Wrapper } from "../helpers/core.tsx";
+import { aiKeyQueryKey, useAiKeyStatus } from "../../src/queries/useAiKey.ts";
+import { makeCore, memoryAiKeyStore, memoryStorage, Wrapper } from "../helpers/core.tsx";
+
+const KEY = "sk-ant-FAKE-not-a-real-key-0000";
 
 const seeded = () => memoryStorage({ [RECENT_SEARCHES_KEY]: JSON.stringify(["b", "a"]) });
 
-function setup(storage = seeded()) {
-  const ctx = makeCore({ storage });
+function setup(storage = seeded(), aiKeyStore = memoryAiKeyStore(KEY)) {
+  const ctx = makeCore({ storage, aiKeyStore: aiKeyStore.port });
   const client = createTestQueryClient();
   client.setQueryData(recentSearchesQueryKey, { kind: "success", data: ["b", "a"] });
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -39,7 +43,11 @@ function setup(storage = seeded()) {
       {children}
     </Wrapper>
   );
-  return { ctx, client, storage, wrapper };
+  client.setQueryData(aiKeyQueryKey, {
+    kind: "success",
+    data: { kind: "active", lastFour: "0000" },
+  });
+  return { ctx, client, storage, aiKeyStore, wrapper };
 }
 
 afterEach(() => {
@@ -95,6 +103,53 @@ describe("useSignOut", () => {
     });
     expect(outcome).toEqual({ kind: "success" });
     expect(client.getQueryData(recentSearchesQueryKey)).toBeUndefined();
+  });
+});
+
+describe("useSignOut and the AI key", () => {
+  it("removes the AI key and drops its cached status on success", async () => {
+    const { client, aiKeyStore, wrapper } = setup();
+    const { result } = await renderHook(() => useSignOut(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync();
+    });
+    expect(aiKeyStore.read()).toBeNull();
+    expect(client.getQueryData(aiKeyQueryKey)).toBeUndefined();
+    // The Settings status read after the sign-out is no key.
+    const status = await renderHook(() => useAiKeyStatus(), { wrapper });
+    await waitFor(() => {
+      expect(status.result.current.data).toEqual({ kind: "none" });
+    });
+  });
+
+  it("keeps the AI key when the sign-out fails", async () => {
+    const { ctx, client, aiKeyStore, wrapper } = setup();
+    ctx.auth.signOut.mockImplementation(() =>
+      Promise.resolve({ kind: "failure", reason: "network" } as never),
+    );
+    const { result } = await renderHook(() => useSignOut(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync();
+    });
+    expect(aiKeyStore.read()).toBe(KEY);
+    expect(client.getQueryData(aiKeyQueryKey)).toBeDefined();
+  });
+
+  it("still signs out when the AI key cannot be removed, logging it without the key", async () => {
+    const aiKeyStore = memoryAiKeyStore(KEY);
+    const failing = {
+      ...aiKeyStore,
+      port: { ...aiKeyStore.port, remove: () => Promise.reject(new Error(`down ${KEY}`)) },
+    };
+    const { ctx, wrapper } = setup(seeded(), failing);
+    const { result } = await renderHook(() => useSignOut(), { wrapper });
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await result.current.mutateAsync();
+    });
+    expect(outcome).toEqual({ kind: "success" });
+    expect(ctx.log.warn).toHaveBeenCalledWith("ai_key.write");
+    expect(JSON.stringify(ctx.log.warn.mock.calls)).not.toContain(KEY);
   });
 });
 

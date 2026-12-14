@@ -6,7 +6,8 @@
 // (GlassSurface.tsx), react-native-svg (GradientFill.tsx), @expo/ui
 // (swiftUI.ts), expo-blur (BlurFill.tsx),
 // @react-native-masked-view/masked-view (AlphaMask.tsx) and expo-image
-// (Picture.tsx). A boundary is a rule here, not a habit.
+// (Picture.tsx). Inside apps/mobile/src/adapters/, expo-secure-store has two
+// importers, auth.ts (the session) and secureStore.ts (the AI key, ADR 038). A boundary is a rule here, not a habit.
 
 import js from "@eslint/js";
 import comments from "@eslint-community/eslint-plugin-eslint-comments/configs";
@@ -102,6 +103,14 @@ const imageLibraryOnlyInPicture = {
   group: ["expo-image", "expo-image/*"],
   message:
     "Images are drawn with Picture of @beatly/ui/native; packages/ui/src/components/Picture.tsx is the only importer of expo-image.",
+};
+
+// The secure store holds the session (auth.ts) and the user's AI key
+// (secureStore.ts); no other adapter imports it (ADR 038).
+const secureStoreOnlyInItsAdapter = {
+  group: ["expo-secure-store"],
+  message:
+    "expo-secure-store is imported only by apps/mobile/src/adapters/auth.ts (the session) and secureStore.ts (the AI key) (ADR 038).",
 };
 
 // React Native's Image is never drawn: images go through Picture (ADR 029).
@@ -479,6 +488,21 @@ export default tseslint.config(
           imageLibraryOnlyInPicture,
           reactNativeImageThroughPicture,
         ],
+      ),
+    },
+  },
+
+  // apps/mobile/src/adapters: each adapter-only library has its adapter file.
+  // Today only expo-secure-store is pinned. This block replaces the base
+  // no-restricted-imports for these files, so it repeats the workspace rule.
+  {
+    files: ["apps/mobile/src/adapters/**/*.{ts,tsx}"],
+    ignores: ["apps/mobile/src/adapters/auth.ts", "apps/mobile/src/adapters/secureStore.ts"],
+    rules: {
+      ...restricted(
+        crossWorkspacePaths,
+        "Import the workspace by its package name (@beatly/core, @beatly/ui).",
+        [secureStoreOnlyInItsAdapter],
       ),
     },
   },

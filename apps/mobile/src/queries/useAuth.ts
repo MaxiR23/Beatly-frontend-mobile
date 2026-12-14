@@ -1,8 +1,9 @@
-// INFO: the hooks over the auth port: the stored session's email as a query (local data with no Cache-Control, so the default stale time applies) and the mutations; the sign operations never reject, so their outcome is the mutation's data.
+// INFO: the hooks over the auth port: the stored session's email as a query (local data with no Cache-Control, so the default stale time applies) and the mutations (sign out also clears the recent searches and the AI key); the sign operations never reject, so their outcome is the mutation's data.
 import type { EmailLink, SignInInput, SignUpInput } from "@beatly/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useCore } from "../providers/CoreProvider.tsx";
+import { aiKeyQueryKey } from "./useAiKey.ts";
 import { recentSearchesQueryKey } from "./useRecentSearches.ts";
 
 export const emailQueryKey = ["auth", "email"] as const;
@@ -28,7 +29,7 @@ export function useSignUp() {
 }
 
 export function useSignOut() {
-  const { auth, recentSearches } = useCore();
+  const { auth, recentSearches, aiKey } = useCore();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
@@ -40,6 +41,9 @@ export function useSignOut() {
       if (result.kind === "success") {
         await recentSearches.clear();
         queryClient.removeQueries({ queryKey: recentSearchesQueryKey });
+        // The user's own AI key goes with the session (ADR 038): the next account starts with none. A failed removal returns a typed outcome, already logged by the service without the key, and never turns a completed sign-out into a failure.
+        await aiKey.remove();
+        queryClient.removeQueries({ queryKey: aiKeyQueryKey });
       }
       return result;
     },

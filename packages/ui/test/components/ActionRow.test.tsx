@@ -89,4 +89,13 @@ describe("ActionRow", () => {
       color.status.error,
     );
   });
+
+  it("draws a chevron at the end only when asked", async () => {
+    const view = await render(
+      <ActionRow icon="settings" label="Share" onPress={jest.fn()} chevron />,
+    );
+    expect(svgRoots(screen.toJSON())).toHaveLength(2);
+    await view.rerender(<ActionRow icon="settings" label="Share" onPress={jest.fn()} />);
+    expect(svgRoots(screen.toJSON())).toHaveLength(1);
+  });
 });

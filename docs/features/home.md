@@ -59,7 +59,7 @@ playlists without a subtitle.
 
 The avatar and the sheet are `AccountButton`, shared with Explore. The sheet's
 first row is the `AvatarRow`, always drawn: with the profile in the cache it shows the header avatar, `display_name` or `common:account.noName`, and `common:account.viewProfile`, labelled `common:account.profileRow`. With no profile yet (loading or failed), a skeleton circle and bar stand in for the avatar and the name, and the row is labelled `common:account.viewProfile`. Either way it opens `/profile` (`profile.md`). Below it the sheet
-holds report a problem and My reports (`common:account.report`, `common:account.myReports`; `bug-reports.md`), and All reports for developers and admins (`common:account.allReports`; `bug-reports.md`), above the log out button (`common:account.logout`); a failed log out draws
+holds report a problem and My reports (`common:account.report`, `common:account.myReports`; `bug-reports.md`), and All reports for developers and admins (`common:account.allReports`; `bug-reports.md`), and Settings (`common:account.settings`; `settings.md`), above the log out button (`common:account.logout`); a failed log out draws
 `common:error.generic` (`ErrorText`: announced by VoiceOver when it appears and again on each new attempt, a polite live region on Android). The avatar and sheet close use `common:account.open` and
 `common:account.close`.
 
@@ -102,7 +102,7 @@ recently played pushes `/album/[id]` with the entry's `entity_id`, inside the
 Home tab's stack; a card of "Your playlists" pushes `/playlist/[id]?source=user`
 with the playlist's `id`; a playlist recent pushes
 `/playlist/[id]?source=<metadata.kind>` with its `entity_id`; a playlist recent
-without a kind is not pressable; an artist recent pushes `/artist/[id]` with its `entity_id`. A new release card pushes `/album/[id]` with its `album_id`. A recommended album, in any section, pushes `/album/[id]` and a recommended artist `/artist/[id]`. Log out from the sheet lands on `/login` through the session gate.
+without a kind is not pressable; an artist recent pushes `/artist/[id]` with its `entity_id`. A new release card pushes `/album/[id]` with its `album_id`. A recommended album, in any section, pushes `/album/[id]` and a recommended artist `/artist/[id]`. Log out from the sheet lands on `/login` through the session gate, after removing the user's AI key from the secure store (`settings.md`).
 
 ## i18n namespace
 
