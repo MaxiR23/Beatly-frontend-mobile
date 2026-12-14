@@ -8,6 +8,7 @@
 // What is covered:
 // - the header of an own (its mosaic), a liked and a genre playlist: cover, title, creator, description, meta line
 // - an own AI playlist: Beatly as its creator, its family cover as the hero entering only the first time on this device, its recent registered with Beatly as the subtitle and kind user
+// - an unsaved AI playlist (source ai, read from core's in-memory store): the AI cover, Beatly, the meta with no duration, every song with its menu, play and shuffle, Guardar in the side slot, no Beatly API call (also after play), not found for an id not in the store, Guardar saving with the unsaved id and replacing the route with the saved one, a failed save drawing the notice with Guardar again, play and shuffle and a tapped row playing the whole list under the ai source and the queue's next and previous, the play button reading the queue the card started and toggling instead of restarting, the source moving to the saved playlist on save with the queue kept, the header cover animating once and carrying its seen state to the saved id
 // - the wash from the first mosaic element's color (own) or the genre image's, neutral without a color and for liked
 // - the tracks, each with a more button, infinite scroll for own and liked, a genre playlist's tracks from its header
 // - skeleton rows while the next page loads, replaced by its tracks, none with no next page
@@ -33,15 +34,18 @@ import type { HttpOutcome, PageResult, PlaylistTrack } from "@beatly/core";
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
-import { Alert, Animated, processColor } from "react-native";
+import { AccessibilityInfo, Alert, Animated, processColor } from "react-native";
 
-import { layout, motion } from "@beatly/ui";
+import { aiCover, layout, motion } from "@beatly/ui";
 
 import { i18n } from "../../../src/adapters/i18n.ts";
 import { resources } from "../../../src/i18n/resources.ts";
 import { getPlayStartFailure, retryPlayStart } from "../../../src/screens/connection/playStart.ts";
+import { usePlaylists } from "../../../src/queries/usePlaylists.ts";
 import { PlaylistScreen } from "../../../src/screens/playlist/PlaylistScreen.tsx";
+import { songs } from "../aiChat/aiChatHelpers.tsx";
 import {
+  apiCalls,
   createdPlaylistFixture,
   likedDetailFixture,
   makeCore,
@@ -1577,5 +1581,348 @@ describe("an own AI playlist", () => {
     await setup({ listPlaylistTracks: tracksOf(two) });
     expect(await screen.findByText("maxi_23")).toBeTruthy();
     expect(screen.queryByTestId("cover-ai")).toBeNull();
+  });
+});
+
+describe("an unsaved AI playlist", () => {
+  const unsaved = {
+    id: "ai-1-2",
+    title: "Night drive",
+    cover: { family: "noche", hue: 5 },
+    songs: songs(3),
+  } as const;
+  const created = {
+    ...createdPlaylistFixture,
+    id: "p-new",
+    title: "Night drive",
+    source: "ai",
+    cover: { family: "noche", hue: 5 },
+  } as const;
+
+  // Reduce motion: the cover fades in over aiCover.reducedFade, which runs instantly here like the play button's, so its entrance ends in the test.
+  beforeEach(() => {
+    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
+    const instantDurations: readonly number[] = [...playButtonDurations, aiCover.reducedFade];
+    jest
+      .spyOn(Animated, "timing")
+      .mockImplementation((value, config) =>
+        instantDurations.includes(config.duration ?? -1) ? instant() : realTiming(value, config),
+      );
+    mockParams = { id: "ai-1-2" };
+  });
+
+  async function setupAi(options: Parameters<typeof makeCore>[0] = {}, put = true) {
+    const ctx = makeCore(options);
+    if (put) ctx.aiUnsavedPlaylists.put(unsaved);
+    const view = await render(
+      <Wrapper core={ctx.core}>
+        <Insets>
+          <PlaylistScreen source="ai" />
+        </Insets>
+      </Wrapper>,
+    );
+    return { ...ctx, view };
+  }
+
+  it("draws the AI cover, Beatly, the meta without duration, every song with its menu, play, shuffle and Guardar, and calls no API", async () => {
+    const ctx = await setupAi();
+    expect(await screen.findByTestId("cover-ai")).toBeTruthy();
+    expect(within(screen.getByTestId("playlist-creator")).getByText("Beatly")).toBeTruthy();
+    expect(screen.getByText("3 songs")).toBeTruthy();
+    expect(screen.queryByText(/min/)).toBeNull();
+    expect(await screen.findAllByTestId("playlist-track")).toHaveLength(3);
+    expect(screen.getAllByRole("button", { name: en.trackMenu.more })).toHaveLength(3);
+    expect(screen.getByRole("button", { name: en.playlist.play })).toBeTruthy();
+    expect(screen.getByRole("button", { name: en.playlist.shuffle })).toBeEnabled();
+    expect(screen.getByRole("button", { name: en.playlist.save })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: en.playlist.options.more })).toBeNull();
+    expect(apiCalls(ctx.core)).toEqual([]);
+  });
+
+  it("draws playlist not found for an id not in the store, calling no API", async () => {
+    const ctx = await setupAi({}, false);
+    expect(await screen.findByText(en.playlist.notFound)).toBeTruthy();
+    expect(apiCalls(ctx.core)).toEqual([]);
+  });
+
+  it("Play plays every song from the first under the ai source with shuffle off, registering no recent", async () => {
+    const ctx = await setupAi();
+    await fireEvent.press(await screen.findByRole("button", { name: en.playlist.play }));
+    await waitFor(() => {
+      expect(ctx.playback.getState().source).toEqual({
+        kind: "ai",
+        id: "ai-1-2",
+        name: "Night drive",
+      });
+    });
+    const state = ctx.playback.getState();
+    expect(state.shuffle).toBe(false);
+    expect(state.queue.map((t) => t.trackId)).toEqual(songs(3).map((x) => x.track_id));
+    expect(state.index).toBe(0);
+    expect(apiCalls(ctx.core)).toEqual([]);
+  });
+
+  it("Shuffle plays the whole list shuffled", async () => {
+    const ctx = await setupAi();
+    await fireEvent.press(await screen.findByRole("button", { name: en.playlist.shuffle }));
+    await waitFor(() => {
+      expect(ctx.playback.getState().source?.kind).toBe("ai");
+    });
+    expect(ctx.playback.getState().shuffle).toBe(true);
+    expect(ctx.playback.getState().queue).toHaveLength(3);
+  });
+
+  it("tapping a song plays the whole list from it, and next and previous run over that queue", async () => {
+    const ctx = await setupAi();
+    await fireEvent.press(await screen.findByRole("button", { name: "Song 1" }));
+    await waitFor(() => {
+      expect(ctx.playback.getState().current?.trackId).toBe("found1");
+    });
+    expect(ctx.playback.getState().queue).toHaveLength(3);
+    await act(async () => {
+      await ctx.playback.next();
+    });
+    expect(ctx.playback.getState().current?.trackId).toBe("found2");
+    await act(async () => {
+      await ctx.playback.previous();
+    });
+    expect(ctx.playback.getState().current?.trackId).toBe("found1");
+    expect(apiCalls(ctx.core)).toEqual([]);
+  });
+
+  it("shows pause for the queue the card started, and its play toggles instead of restarting", async () => {
+    const ctx = await setupAi();
+    await act(async () => {
+      await ctx.playback.playList(
+        unsaved.songs.map((x) => ({
+          trackId: x.track_id,
+          title: x.title,
+          artists: x.artists,
+          album: x.album,
+          albumId: x.album_id,
+          coverUrl: x.thumbnail_url,
+          image: x.image,
+          durationSeconds: x.duration_seconds,
+        })),
+        0,
+        { kind: "ai", id: "ai-1-2", name: "Night drive" },
+      );
+    });
+    const started = ctx.playback.getState();
+    await playingEvent(ctx);
+    await fireEvent.press(await screen.findByRole("button", { name: en.playlist.pause }));
+    await waitFor(() => {
+      expect(ctx.playback.getState().status).toBe("paused");
+    });
+    expect(ctx.playback.getState().sourceStart).toBe(started.sourceStart);
+    expect(ctx.playback.getState().queue).toBe(started.queue);
+  });
+
+  it("Guardar saves with the unsaved id's title, cover and songs, then replaces the route with the saved playlist", async () => {
+    const ctx = await setupAi({
+      createAiPlaylist: () => Promise.resolve({ kind: "success", data: created, maxAgeSeconds: 0 }),
+    });
+    await fireEvent.press(await screen.findByRole("button", { name: en.playlist.save }));
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith({
+        pathname: "/playlist/[id]",
+        params: { id: "p-new" },
+      });
+    });
+    expect(ctx.createAiPlaylist).toHaveBeenCalledTimes(1);
+    expect(ctx.createAiPlaylist.mock.calls[0]?.[0]).toEqual({
+      title: "Night drive",
+      cover: { family: "noche", hue: 5 },
+      songs: songs(3),
+    });
+    expect(ctx.aiUnsavedPlaylists.get("ai-1-2")).toBeNull();
+    // Until the replace lands, the screen keeps drawing what it saved.
+    expect(screen.queryByText(en.playlist.notFound)).toBeNull();
+  });
+
+  // The saved playlist the screens switch to, and a list of playlists whose refetch never ends, so the save's invalidations stay pending.
+  const savedOptions = (storage = memoryStorage()) => {
+    let listed = 0;
+    return {
+      storage,
+      createAiPlaylist: () =>
+        Promise.resolve({ kind: "success" as const, data: created, maxAgeSeconds: 0 }),
+      getPlaylist: detail({
+        ...playlistDetailFixture,
+        id: "p-new",
+        title: "Night drive",
+        source: "ai",
+        cover: { family: "noche", hue: 5 },
+      } as const),
+      listPlaylistTracks: tracksOf(two),
+      listPlaylists: () => {
+        listed += 1;
+        return listed === 1
+          ? Promise.resolve(pageOf<never>([]))
+          : new Promise<ReturnType<typeof pageOf<never>>>(() => undefined);
+      },
+    };
+  };
+  function PlaylistsProbe() {
+    usePlaylists();
+    return null;
+  }
+
+  it("while the save's invalidations are pending the screen never draws not found and then draws the saved playlist, its seen state already stored", async () => {
+    const storage = memoryStorage();
+    const ctx = makeCore(savedOptions(storage));
+    ctx.aiUnsavedPlaylists.put(unsaved);
+    await render(
+      <Wrapper core={ctx.core}>
+        <PlaylistsProbe />
+        <Insets>
+          <PlaylistScreen source="ai" />
+        </Insets>
+      </Wrapper>,
+    );
+    await waitFor(() => {
+      expect(ctx.aiUnsavedPlaylists.get("ai-1-2")?.seen.header).toBe(true);
+    });
+    await waitFor(() => {
+      expect(ctx.listPlaylists).toHaveBeenCalledTimes(1);
+    });
+    await fireEvent.press(await screen.findByRole("button", { name: en.playlist.save }));
+    await waitFor(() => {
+      expect(ctx.aiUnsavedPlaylists.savedIdOf("ai-1-2")).toBe("p-new");
+    });
+    // The seen state of the saved id is on storage before the screens switch.
+    expect(await storage.get(AI_COVERS_SEEN_KEY)).toBe(
+      JSON.stringify({ v: 2, card: [], header: ["p-new"] }),
+    );
+    expect(screen.queryByText(en.playlist.notFound)).toBeNull();
+    expect(await screen.findAllByTestId("playlist-track")).toHaveLength(2);
+    expect(screen.queryByText(en.playlist.notFound)).toBeNull();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it("a second screen of the same unsaved playlist draws the saved playlist when the other saves it", async () => {
+    const ctx = makeCore(savedOptions());
+    ctx.aiUnsavedPlaylists.put(unsaved);
+    await render(
+      <Wrapper core={ctx.core}>
+        <Insets>
+          <PlaylistScreen source="ai" />
+          <PlaylistScreen source="ai" />
+        </Insets>
+      </Wrapper>,
+    );
+    const buttons = await screen.findAllByRole("button", { name: en.playlist.save });
+    expect(buttons).toHaveLength(2);
+    const [firstSave] = buttons;
+    if (firstSave === undefined) throw new Error("no save button");
+    await fireEvent.press(firstSave);
+    await waitFor(() => {
+      expect(screen.getAllByTestId("playlist-track")).toHaveLength(4);
+    });
+    expect(screen.queryByText(en.playlist.notFound)).toBeNull();
+  });
+
+  it("a failed save shows the notice and Guardar again, with no replace", async () => {
+    const ctx = await setupAi({
+      createAiPlaylist: () => Promise.resolve({ kind: "transport_failure", cause: "network" }),
+    });
+    await fireEvent.press(await screen.findByRole("button", { name: en.playlist.save }));
+    expect(await screen.findByTestId("playlist-notice")).toBeTruthy();
+    expect(screen.getByText(en.common.error.generic)).toBeTruthy();
+    expect(screen.getByRole("button", { name: en.playlist.save })).toBeEnabled();
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(ctx.aiUnsavedPlaylists.get("ai-1-2")).not.toBeNull();
+  });
+
+  it("saving while the queue plays moves the source to the saved playlist and keeps the queue", async () => {
+    const ctx = await setupAi({
+      createAiPlaylist: () => Promise.resolve({ kind: "success", data: created, maxAgeSeconds: 0 }),
+    });
+    await fireEvent.press(await screen.findByRole("button", { name: "Song 0" }));
+    await waitFor(() => {
+      expect(ctx.playback.getState().source?.kind).toBe("ai");
+    });
+    const before = ctx.playback.getState();
+    await fireEvent.press(screen.getByRole("button", { name: en.playlist.save }));
+    await waitFor(() => {
+      expect(ctx.playback.getState().source).toEqual({
+        kind: "playlist",
+        id: "p-new",
+        name: "Night drive",
+      });
+    });
+    expect(ctx.playback.getState().queue).toBe(before.queue);
+    expect(ctx.playback.getState().sourceStart).toBe(before.sourceStart);
+  });
+
+  it("the header animates the first time and is still on a second mount", async () => {
+    const ctx = makeCore();
+    ctx.aiUnsavedPlaylists.put(unsaved);
+    const draw = () => (
+      <Wrapper core={ctx.core}>
+        <Insets>
+          <PlaylistScreen source="ai" />
+        </Insets>
+      </Wrapper>
+    );
+    const first = await render(draw());
+    await screen.findByTestId("cover-ai");
+    await waitFor(() => {
+      expect(ctx.aiUnsavedPlaylists.get("ai-1-2")?.seen.header).toBe(true);
+    });
+    await first.unmount();
+    await render(draw());
+    await screen.findByTestId("cover-ai");
+    // The header is seen: its cover is at rest, so nothing marks again and the card's place stays unseen.
+    expect(ctx.aiUnsavedPlaylists.get("ai-1-2")?.seen).toEqual({ card: false, header: true });
+  });
+
+  it("after saving, the saved header stays still when the unsaved header had been seen", async () => {
+    const storage = memoryStorage();
+    const ctx = await setupAi({
+      storage,
+      createAiPlaylist: () => Promise.resolve({ kind: "success", data: created, maxAgeSeconds: 0 }),
+    });
+    await waitFor(() => {
+      expect(ctx.aiUnsavedPlaylists.get("ai-1-2")?.seen.header).toBe(true);
+    });
+    await fireEvent.press(await screen.findByRole("button", { name: en.playlist.save }));
+    await waitFor(async () => {
+      expect(await storage.get(AI_COVERS_SEEN_KEY)).toBe(
+        JSON.stringify({ v: 2, card: [], header: ["p-new"] }),
+      );
+    });
+  });
+
+  it("a playlist saved from the card without being opened animates its saved header once", async () => {
+    // The card place was seen and stored under the saved id; the header place was not.
+    mockParams = { id: "p-new", source: "user" };
+    const storage = memoryStorage({
+      [AI_COVERS_SEEN_KEY]: JSON.stringify({ v: 2, card: ["p-new"], header: [] }),
+    });
+    await setup({
+      storage,
+      getPlaylist: detail({
+        ...playlistDetailFixture,
+        id: "p-new",
+        title: "Night drive",
+        source: "ai",
+        cover: { family: "noche", hue: 5 },
+      }),
+      listPlaylistTracks: tracksOf(two),
+    });
+    await screen.findByTestId("cover-ai");
+    await waitFor(async () => {
+      expect(await storage.get(AI_COVERS_SEEN_KEY)).toBe(
+        JSON.stringify({ v: 2, card: ["p-new"], header: ["p-new"] }),
+      );
+    });
+  });
+
+  it("is drawn in es", async () => {
+    await i18n.changeLanguage("es");
+    await setupAi();
+    expect(await screen.findByRole("button", { name: es.playlist.play })).toBeTruthy();
+    expect(screen.getByText("3 canciones")).toBeTruthy();
   });
 });

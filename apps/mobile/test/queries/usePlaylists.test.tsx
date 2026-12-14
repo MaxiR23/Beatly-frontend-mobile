@@ -14,7 +14,7 @@
 // What is covered:
 // - the first page unwrapped, cache time from Cache-Control
 // - creation refetching the library and the playlists, and a rejected creation surfacing its outcome
-// - saving an AI playlist invalidating the library and the playlists only, marking the new playlist's cover seen, and a rejected save surfacing its outcome
+// - saving an AI playlist invalidating the library and the playlists only, taking the playlist out of the in-memory store, marking under the saved id only the places whose cover was seen (none when none was), swapping the playing ai source to the saved playlist keeping the queue, and a rejected save surfacing its outcome and leaving the store and the source untouched
 // - the playlist ids that hold a track, cache time from Cache-Control
 // - add and remove invalidating the library, the playlists, that playlist and the membership; create-with-track refreshing them even when the add fails
 // - an edit renaming the playback source when it is that playlist, and leaving another source alone
@@ -26,6 +26,7 @@
 // SEE: apps/mobile/src/queries/usePlaylists.ts
 
 import { AI_COVERS_SEEN_KEY, createHttpClient, createPlaylistsService } from "@beatly/core";
+import type { SearchSong } from "@beatly/core";
 import type { HttpPort, LibraryEntry, PlaylistListItem } from "@beatly/core";
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
@@ -34,6 +35,7 @@ import type { ReactNode } from "react";
 import type { Core } from "../../src/createCore.ts";
 import { OutcomeError } from "../../src/queries/outcomeError.ts";
 import { createTestQueryClient } from "../helpers/queryClient.ts";
+import { playableOf } from "../../src/screens/player/queue.ts";
 import { useLibrary } from "../../src/queries/useLibrary.ts";
 import {
   useAddToPlaylist,
@@ -193,6 +195,17 @@ describe("useCreatePlaylist", () => {
 
 describe("useSaveAiPlaylist", () => {
   const input = { title: "Night drive", cover: { family: "noche", hue: 5 }, songs: [] } as const;
+  const vars = { unsavedId: "ai-1-2", input } as const;
+  const song: SearchSong = {
+    track_id: "t1",
+    title: "Test Song",
+    artists: [{ id: "ar1", name: "Test Artist" }],
+    album: "Test Album",
+    album_id: "al1",
+    duration_seconds: 225,
+    thumbnail_url: "test://img/t1",
+    image: null,
+  };
   const saved = {
     ...createdPlaylistFixture,
     id: "p-ai",
@@ -201,12 +214,20 @@ describe("useSaveAiPlaylist", () => {
     cover: { family: "noche", hue: 5 },
   } as const;
 
-  it("refetches the library and the playlists, and marks the new cover seen", async () => {
+  it("refetches the library and the playlists, marks the playlist saved in the store and carries over only the seen places", async () => {
     const storage = memoryStorage();
     const ctx = makeCore({
       storage,
       createAiPlaylist: () => Promise.resolve({ kind: "success", data: saved, maxAgeSeconds: 0 }),
     });
+    ctx.aiUnsavedPlaylists.put({ id: "ai-1-2", ...input, songs: [song] });
+    ctx.aiUnsavedPlaylists.markSeen("ai-1-2", "card");
+    await ctx.playback.playList([playableOf(song)], 0, {
+      kind: "ai",
+      id: "ai-1-2",
+      name: "Night drive",
+    });
+    const before = ctx.playback.getState();
     const wrapper = ({ children }: { children: ReactNode }) => (
       <Wrapper core={ctx.core}>{children}</Wrapper>
     );
@@ -218,18 +239,69 @@ describe("useSaveAiPlaylist", () => {
       expect(result.current.library.isFetching).toBe(false);
       expect(result.current.playlists.isFetching).toBe(false);
     });
-    await act(() => result.current.save.mutateAsync(input));
+    await act(() => result.current.save.mutateAsync(vars));
     await waitFor(() => {
       expect(ctx.listLibrary).toHaveBeenCalledTimes(2);
       expect(ctx.listPlaylists).toHaveBeenCalledTimes(2);
     });
     expect(ctx.createAiPlaylist).toHaveBeenCalledWith(input);
-    expect(await storage.get(AI_COVERS_SEEN_KEY)).toBe(JSON.stringify(["p-ai"]));
+    expect(ctx.aiUnsavedPlaylists.get("ai-1-2")).toBeNull();
+    expect(ctx.aiUnsavedPlaylists.savedIdOf("ai-1-2")).toBe("p-ai");
+    expect(await storage.get(AI_COVERS_SEEN_KEY)).toBe(
+      JSON.stringify({ v: 2, card: ["p-ai"], header: [] }),
+    );
+    const after = ctx.playback.getState();
+    expect(after.source).toEqual({ kind: "playlist", id: "p-ai", name: "Night drive" });
+    expect(after.queue).toBe(before.queue);
+    expect(after.current).toBe(before.current);
+    expect(after.status).toBe(before.status);
+  });
+
+  it("carries both places to the saved id when both were seen", async () => {
+    const storage = memoryStorage();
+    const ctx = makeCore({
+      storage,
+      createAiPlaylist: () => Promise.resolve({ kind: "success", data: saved, maxAgeSeconds: 0 }),
+    });
+    ctx.aiUnsavedPlaylists.put({ id: "ai-1-2", ...input, songs: [] });
+    ctx.aiUnsavedPlaylists.markSeen("ai-1-2", "card");
+    ctx.aiUnsavedPlaylists.markSeen("ai-1-2", "header");
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <Wrapper core={ctx.core}>{children}</Wrapper>
+    );
+    const { result } = await renderHook(() => useSaveAiPlaylist(), { wrapper });
+    await act(() => result.current.mutateAsync(vars));
+    expect(await storage.get(AI_COVERS_SEEN_KEY)).toBe(
+      JSON.stringify({ v: 2, card: ["p-ai"], header: ["p-ai"] }),
+    );
+    expect(ctx.aiUnsavedPlaylists.savedIdOf("ai-1-2")).toBe("p-ai");
+  });
+
+  it("writes no seen place when the unsaved cover was never seen", async () => {
+    const storage = memoryStorage();
+    const ctx = makeCore({
+      storage,
+      createAiPlaylist: () => Promise.resolve({ kind: "success", data: saved, maxAgeSeconds: 0 }),
+    });
+    ctx.aiUnsavedPlaylists.put({ id: "ai-1-2", ...input, songs: [] });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <Wrapper core={ctx.core}>{children}</Wrapper>
+    );
+    const { result } = await renderHook(() => useSaveAiPlaylist(), { wrapper });
+    await act(() => result.current.mutateAsync(vars));
+    expect(ctx.aiUnsavedPlaylists.get("ai-1-2")).toBeNull();
+    expect(await storage.get(AI_COVERS_SEEN_KEY)).toBeNull();
   });
 
   it("surfaces the outcome of a rejected save and refreshes nothing", async () => {
     const rejected = { kind: "api_failure", reason: "order_key_conflict" } as const;
     const ctx = makeCore({ createAiPlaylist: () => Promise.resolve(rejected) });
+    ctx.aiUnsavedPlaylists.put({ id: "ai-1-2", ...input, songs: [song] });
+    await ctx.playback.playList([playableOf(song)], 0, {
+      kind: "ai",
+      id: "ai-1-2",
+      name: "Night drive",
+    });
     const wrapper = ({ children }: { children: ReactNode }) => (
       <Wrapper core={ctx.core}>{children}</Wrapper>
     );
@@ -241,7 +313,7 @@ describe("useSaveAiPlaylist", () => {
       expect(result.current.library.isFetching).toBe(false);
     });
     await act(() => {
-      result.current.save.mutate(input);
+      result.current.save.mutate(vars);
     });
     await waitFor(() => {
       expect(result.current.save.isError).toBe(true);
@@ -249,6 +321,12 @@ describe("useSaveAiPlaylist", () => {
     const error = result.current.save.error;
     expect(error instanceof OutcomeError && error.outcome).toEqual(rejected);
     expect(ctx.listLibrary).toHaveBeenCalledTimes(1);
+    expect(ctx.aiUnsavedPlaylists.get("ai-1-2")).not.toBeNull();
+    expect(ctx.playback.getState().source).toEqual({
+      kind: "ai",
+      id: "ai-1-2",
+      name: "Night drive",
+    });
   });
 });
 

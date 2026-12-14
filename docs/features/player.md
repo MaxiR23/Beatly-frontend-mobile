@@ -100,6 +100,8 @@ Duration: the resolver returns the chosen format's duration (`approxDurationMs`)
 
 ## Navigation
 
+"Playing from" is a button when its source has a destination (issue 184): an own playlist, a saved AI playlist included, opens `/playlist/[id]`, and an unsaved AI playlist opens `/playlist-ai/[id]` while it is in core's in-memory store; the player closes first and the route is pushed in the current tab, like Go to album. Any other source (album, artist, genre playlist, liked songs, search, track) stays plain text, and so does an unsaved AI playlist no longer in the store (the queue keeps playing). Saving the unsaved playlist that plays swaps the source to the saved one keeping the queue, so its up next suggestions are read once more under the saved playlist's id and can change once.
+
 `/player`, a see-through modal (`transparentModal`) above the tabs that slides up, opened from the mini player. A downward drag from the header, or from the column at its top, closes it; a short one springs back. Close pops, or replaces with `/`. Under reduce motion the route fades in and out and the drag does not move the player. With the sheet open, Android back and the VoiceOver escape close the sheet first, with its reverse motion, and the player stays; a second back or escape closes the player.
 
 An artist or an album of Related closes the player and pushes `/artist/[id]` or `/album/[id]` in the current tab. Go to artist, Go to album and Ask about this song of the track menu close the player too; the first two push the same routes, the last opens the AI chat (`ai-chat.md`) with that track.
@@ -109,6 +111,8 @@ An artist or an album of Related closes the player and pushes `/artist/[id]` or 
 `player`, `trackMenu` (the heart's labels and the menu) and `common`.
 
 ## Checked by hand
+
+Issue 184, on iOS and Android: "Playing from" pressable for a playlist and for an unsaved AI playlist, closing the player and landing in the current tab, and reading as a button in VoiceOver and TalkBack.
 
 Opening the chat from the player's track menu on a device (the player closing, then the chat rising): see `track-menu.md`, Checked by hand.
 

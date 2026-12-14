@@ -10,6 +10,7 @@
 // - the listen identity: bumped on every track start, repeat-one replay and list end, kept by a seek
 // - toggle, next, previous with its restart rule, skipTo, seek, shuffle on and off, repeat one, ended at the end of the list, a stale resolution, stop
 // - renaming the current source in place, ignoring another source or an idle controller
+// - swapping the current source for another (an unsaved AI playlist that was saved) keeping the queue, the track, the status, the seed and sourceStart, ignoring another list or an idle controller
 // - the HTTP status of an unplayable answer in the state: kept on that failure, null on a player error and on a restart
 // - the seed of a source, the sourceStart counter, autoplay at the end of the queue (shuffle, repeat one, no suggestions, stale suggestions) and next at the last track sharing that rule (autoplay off, no suggestions, repeat one, after the list ended, idle) and whether the suggestions are wanted (last track started, the tab asked, sticky, reset by a new source)
 // - the effective duration of the current track (the stream's, else the backend's, else the engine's), the end of a track at it, once, with an iOS-style engine (doubled duration, ended only at it) and an Android-style one (real duration, ended on time), and the seek clamped to it
@@ -618,6 +619,47 @@ describe("renameSource", () => {
     controller.subscribe(listener);
     controller.renameSource({ kind: "playlist", id: "p1" }, "Old");
     expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe("replaceSource", () => {
+  const unsaved: PlaybackSource = { kind: "ai", id: "ai-1-2", name: "Night drive" };
+  const saved: PlaybackSource = { kind: "playlist", id: "p9", name: "Night drive" };
+
+  it("swaps the source of this list keeping the queue, the index, the status, the seed and sourceStart", async () => {
+    const { controller, player } = setup();
+    await controller.playList(list, 1, unsaved);
+    player.advance(1);
+    const before = controller.getState();
+    const callsBefore = player.calls.length;
+    controller.replaceSource({ kind: "ai", id: "ai-1-2" }, saved);
+    const after = controller.getState();
+    expect(after.source).toEqual(saved);
+    expect(after.queue).toBe(before.queue);
+    expect(after.current).toBe(before.current);
+    expect(after.index).toBe(before.index);
+    expect(after.status).toBe(before.status);
+    expect(after.seed).toBe(before.seed);
+    expect(after.sourceStart).toBe(before.sourceStart);
+    expect(player.calls).toHaveLength(callsBefore);
+  });
+
+  it("does nothing while idle", () => {
+    const { controller } = setup();
+    const listener = vi.fn();
+    controller.subscribe(listener);
+    const before = controller.getState();
+    controller.replaceSource({ kind: "ai", id: "ai-1-2" }, saved);
+    expect(controller.getState()).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("leaves another source alone (other kind, other id)", async () => {
+    const { controller } = setup();
+    await controller.playList(list, 0, unsaved);
+    controller.replaceSource({ kind: "ai", id: "ai-1-3" }, saved);
+    controller.replaceSource({ kind: "playlist", id: "ai-1-2" }, saved);
+    expect(controller.getState().source).toEqual(unsaved);
   });
 });
 

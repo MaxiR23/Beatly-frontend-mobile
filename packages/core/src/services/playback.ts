@@ -1,4 +1,4 @@
-// INFO: the playback controller: the queue, the play order (shuffle), repeat one, the current track, a jump to a position of the queue, a rename of the current source, the seed of the source with its suggestions, autoplay at the end of the queue and on next at the last track, whether the source's suggestions are wanted (its last track started or the up next tab asked) and the status over the player port; the effective duration of the current track (the stream's, else the backend's, else the engine's) and the end of a track at it, once, whichever of the position or the engine's ended comes first; the lock screen info after each load with the effective duration, cleared when nothing plays; the lock screen's next and previous as the buttons'; the engine paused, not unloaded, between tracks; an immutable snapshot plus subscribe.
+// INFO: the playback controller: the queue, the play order (shuffle), repeat one, the current track, a jump to a position of the queue, a rename or a swap of the current source, the seed of the source with its suggestions, autoplay at the end of the queue and on next at the last track, whether the source's suggestions are wanted (its last track started or the up next tab asked) and the status over the player port; the effective duration of the current track (the stream's, else the backend's, else the engine's) and the end of a track at it, once, whichever of the position or the engine's ended comes first; the lock screen info after each load with the effective duration, cleared when nothing plays; the lock screen's next and previous as the buttons'; the engine paused, not unloaded, between tracks; an immutable snapshot plus subscribe.
 import type { ImageTiers } from "../domain/image.ts";
 import type { TrackArtistRef } from "../domain/search.ts";
 import type { LogPort } from "../ports/log.ts";
@@ -19,7 +19,7 @@ export interface PlayableTrack {
 }
 
 export interface PlaybackSource {
-  // playlist is one of the caller's own; genre_playlist a curated genre playlist; liked the liked songs; ai an AI playlist of the chat not saved yet (id: per-session, name: its title).
+  // playlist is one of the caller's own; genre_playlist a curated genre playlist; liked the liked songs; ai an AI playlist of the chat not saved yet (id: its id in the unsaved store, which becomes the saved playlist's id, under playlist, once it is saved; name: its title).
   readonly kind:
     "album" | "playlist" | "genre_playlist" | "liked" | "artist" | "search" | "track" | "ai";
   // The album, playlist, genre playlist or artist id; "liked" for liked; the query for search; the track id whose suggestions or related songs play.
@@ -96,6 +96,11 @@ export interface PlaybackController {
   renameSource(
     list: { readonly kind: PlaybackSource["kind"]; readonly id: string },
     name: string,
+  ): void;
+  // Swaps the current source for another when it is this list (an unsaved AI playlist that was saved); the queue, the track, the status, the seed and sourceStart are kept, and any other source is left alone.
+  replaceSource(
+    list: { readonly kind: PlaybackSource["kind"]; readonly id: string },
+    next: PlaybackSource,
   ): void;
   // The suggestions of the current source, in the order the up next tab shows them; dropped unless seedTrackId is the current seed.
   setSuggestions(seedTrackId: string, tracks: readonly PlayableTrack[]): void;
@@ -448,6 +453,11 @@ export function createPlaybackController(deps: {
       if (current === null) return;
       if (current.kind !== list.kind || current.id !== list.id || current.name === name) return;
       update({ source: { ...current, name } });
+    },
+    replaceSource: (list, next) => {
+      const current = state.source;
+      if (current?.kind !== list.kind || current.id !== list.id) return;
+      update({ source: next });
     },
     setSuggestions: (seedTrackId, tracks) => {
       if (state.seed?.trackId !== seedTrackId) {

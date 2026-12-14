@@ -7,7 +7,7 @@
 //
 // What is covered:
 // apps/mobile/test/screens, apps/mobile/test/queries, apps/mobile/test/providers, apps/mobile/test/app
-// (the AI key service over an in-memory store and an inline http port, the AI chat as a recorded fake, the stateful likes mirror, credits, membership, add, create-with-track, remove and move fakes, the activity writes, a play and a recent, the playback controller over an inline player, the up next, lyrics and related fixtures and fakes, the profile and its update, recents, playlists, playlist detail, liked, genre header with its tracks, playlist track, library, library artist entry, library item, the saved read, add and remove, created playlist, genres, new releases, search album and artist fixtures and fakes, the in-memory storage, the AI covers seen over it, the autoplay setting, the onboarding mark over the in-memory storage, the onboarding artists, similar artists (empty by default), completion and finish fakes with the recommendations generate and the full recommendations fixture,  the bug reports fixtures and fakes (including the triage fixtures with a reporter, the list and the status update), and the page builder)
+// (the AI key service over an in-memory store and an inline http port, the AI chat as a recorded fake, the stateful likes mirror, credits, membership, add, create-with-track, remove and move fakes, the activity writes, a play and a recent, the playback controller over an inline player, the up next, lyrics and related fixtures and fakes, the profile and its update, recents, playlists, playlist detail, liked, genre header with its tracks, playlist track, library, library artist entry, library item, the saved read, add and remove, created playlist, genres, new releases, search album and artist fixtures and fakes, the in-memory storage, the AI covers seen over it, the unsaved AI playlists store (real, in memory), the list of faked service calls (apiCalls), the autoplay setting, the onboarding mark over the in-memory storage, the onboarding artists, similar artists (empty by default), completion and finish fakes with the recommendations generate and the full recommendations fixture,  the bug reports fixtures and fakes (including the triage fixtures with a reporter, the list and the status update), and the page builder)
 //
 import type {
   ActivityService,
@@ -66,6 +66,7 @@ import type {
   AiAskOutcome,
   AiKeyStorePort,
   AiService,
+  AiUnsavedPlaylists,
   HttpPort,
   SheetNudgeService,
 } from "@beatly/core";
@@ -74,6 +75,7 @@ import {
   createAiFeedbackDayService,
   createAiMenuIntroService,
   createAiKeyService,
+  createAiUnsavedPlaylists,
   createPlaybackController,
   createAutoplayService,
   createOnboardingMarkService,
@@ -818,6 +820,7 @@ export function makeCore(
     // What the AI chat answers; fails with a network cause by default.
     aiAsk?: (input: AiAskInput) => Promise<AiAskOutcome>;
     sheetNudge?: SheetNudgeService;
+    aiUnsavedPlaylists?: AiUnsavedPlaylists;
     resolve?: StreamResolver["resolve"];
   } = {},
 ) {
@@ -1065,6 +1068,7 @@ export function makeCore(
     streams: { resolve },
     log,
   });
+  const aiUnsavedPlaylists = options.aiUnsavedPlaylists ?? createAiUnsavedPlaylists();
   const core: Core = {
     ai: { resolveTracks, sendFeedback },
     aiChat: { ask: aiAsk },
@@ -1113,6 +1117,7 @@ export function makeCore(
     aiCoverSeen: createAiCoverSeenService({ storage, log }),
     aiFeedbackDay: createAiFeedbackDayService({ storage, log }),
     aiMenuIntro: createAiMenuIntroService({ storage, log }),
+    aiUnsavedPlaylists,
     autoplay: createAutoplayService({ storage, log }),
     recentSearches: createRecentSearchesService({ storage, log }),
     recommendations: { generate: generateRecommendations },
@@ -1174,10 +1179,27 @@ export function makeCore(
     deletePlaylist,
     storage,
     aiAsk,
+    aiUnsavedPlaylists,
     playback,
     player,
     resolve,
   };
+}
+
+// The "service.method" of every faked service member of a core that was called: the screens that read no Beatly API assert this is empty. The device services are real, so only the jest.fn fakes count.
+export function apiCalls(core: Core): string[] {
+  const called: string[] = [];
+  for (const [service, members] of Object.entries(core as unknown as Record<string, unknown>)) {
+    if (typeof members !== "object" || members === null) continue;
+    for (const [name, member] of Object.entries(members)) {
+      // The likes mirror is local: its reads and its subscription call no API.
+      if (service === "likes" && (name === "isLiked" || name === "subscribe")) continue;
+      if (jest.isMockFunction(member) && member.mock.calls.length > 0) {
+        called.push(`${service}.${name}`);
+      }
+    }
+  }
+  return called;
 }
 
 export function Wrapper({

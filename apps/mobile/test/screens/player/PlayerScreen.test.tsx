@@ -12,6 +12,7 @@
 // - the empty state, the resolution failure with retry, loading, close and its fallback, es
 // - the platform split of the close button, the drag down closing, the scroll gate of the drag
 // - the cover shrinking while paused and springing back, reduce motion keeping the cover and the player still
+// - the "playing from" column: a playlist source pressable (closes the player, then pushes /playlist/[id]), an ai source pressable while it is in the store (pushing /playlist-ai/[id]), no link for an ai source no longer in the store (the queue keeps playing) and none for an album
 // - the heart outlined, filled at once on a tap, filled for a liked track, hidden for a track that cannot be liked, the error notice for a rejected like, the more button in the header
 //
 // Run with: pnpm --filter @beatly/mobile test -- PlayerScreen
@@ -44,9 +45,15 @@ import { flatStyle } from "../../helpers/flatStyle.ts";
 
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
+const mockPush = jest.fn();
 let mockCanGoBack = true;
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ back: mockBack, replace: mockReplace, canGoBack: () => mockCanGoBack }),
+  useRouter: () => ({
+    back: mockBack,
+    replace: mockReplace,
+    push: mockPush,
+    canGoBack: () => mockCanGoBack,
+  }),
 }));
 
 let mockNativeMenu = false;
@@ -91,6 +98,7 @@ afterEach(async () => {
   reduce.mockClear().mockResolvedValue(false);
   mockBack.mockClear();
   mockReplace.mockClear();
+  mockPush.mockClear();
   mockCanGoBack = true;
   await i18n.changeLanguage("en");
 });
@@ -777,5 +785,50 @@ describe("the heart and the more button", () => {
     await startWith(ctx, withCover);
     const header = within(screen.getByTestId("player-header"));
     expect(header.getByRole("button", { name: en.trackMenu.more })).toBeTruthy();
+  });
+});
+
+describe("PlayerScreen playing from", () => {
+  it("a playlist source closes the player and opens /playlist/[id]", async () => {
+    const ctx = await setup();
+    await start(ctx, { kind: "playlist", id: "p7", name: "Road" });
+    const source = screen.getByTestId("player-source");
+    expect(source.props.accessibilityLabel).toBe("Playing from, Road");
+    await fireEvent.press(source);
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/playlist/[id]", params: { id: "p7" } });
+  });
+
+  it("draws the ai source's title, and opens /playlist-ai/[id] while it is in the store", async () => {
+    const ctx = await setup();
+    ctx.aiUnsavedPlaylists.put({
+      id: "ai-1-2",
+      title: "Night drive",
+      cover: { family: "noche", hue: 1 },
+      songs: [],
+    });
+    await start(ctx, { kind: "ai", id: "ai-1-2", name: "Night drive" });
+    expect(screen.getByText("Night drive")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("player-source"));
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: "/playlist-ai/[id]",
+      params: { id: "ai-1-2" },
+    });
+  });
+
+  it("draws no link for an ai source no longer in the store and the queue keeps playing", async () => {
+    const ctx = await setup();
+    await start(ctx, { kind: "ai", id: "ai-1-2", name: "Night drive" });
+    const status = ctx.playback.getState().status;
+    expect(screen.queryByTestId("player-source")).toBeNull();
+    expect(screen.getByText("Night drive")).toBeTruthy();
+    expect(ctx.playback.getState().status).toBe(status);
+  });
+
+  it("draws no link for an album source", async () => {
+    const ctx = await setup();
+    await start(ctx);
+    expect(screen.queryByTestId("player-source")).toBeNull();
+    expect(screen.getByText("Test Album")).toBeTruthy();
   });
 });

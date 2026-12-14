@@ -1,4 +1,4 @@
-// INFO: one chat session over the AI chat service, kept in this hook's state only: the messages drawn, whether an answer is on its way and whether the AI has answered at all and where the last answer came from (the user's request, the AI and the model, for the session feedback). Nothing goes through TanStack Query (a query or a mutation keeps its data and variables in its cache past the screen), and nothing is stored or logged: the conversation is gone when the component that holds the hook unmounts, which is when the chat closes (ADR 039 (b)). The history sent to the AI holds only the exchanges that got a reply (a playlist reply included, whatever its resolve answered); a request that failed is not part of it. A playlist reply is resolved against the Beatly API before it is drawn, and a failed resolve is retried without asking the AI again; the resolve is not a query because its answer is no-store and the session's data dies with the chat. An outcome of the service is drawn as an AI entry, never its message.
+// INFO: one chat session over the AI chat service, kept in this hook's state only: the messages drawn, whether an answer is on its way and whether the AI has answered at all and where the last answer came from (the user's request, the AI and the model, for the session feedback). Nothing goes through TanStack Query (a query or a mutation keeps its data and variables in its cache past the screen), and nothing is stored or logged: the conversation is gone when the component that holds the hook unmounts, which is when the chat closes (ADR 039 (b)); the one exception is a found playlist's title, cover and songs, and nothing else, which go to core's in-memory store of unsaved AI playlists and outlive the chat while the app is open (ADR 039 (h)). The history sent to the AI holds only the exchanges that got a reply (a playlist reply included, whatever its resolve answered); a request that failed is not part of it. A playlist reply is resolved against the Beatly API before it is drawn, and a failed resolve is retried without asking the AI again; the resolve is not a query because its answer is no-store and the session's data dies with the chat. An outcome of the service is drawn as an AI entry, never its message.
 import type {
   AiAskOutcome,
   AiChatMessage,
@@ -41,6 +41,8 @@ export type ChatEntry =
       readonly role: "ai";
       readonly kind: "playlist";
       readonly reply: PlaylistReply;
+      // The id of the unsaved playlist: its store entry, its route and its playback source.
+      readonly playlistId: string;
       readonly origin: AiPlaylistOrigin;
       readonly resolution: AiResolution;
     }
@@ -81,7 +83,7 @@ function entryFor(
 }
 
 export function useAiChatSession(context: AiTrackContext | null) {
-  const { aiChat, ai } = useCore();
+  const { aiChat, ai, aiUnsavedPlaylists } = useCore();
   const [entries, setEntries] = useState<readonly ChatEntry[]>([]);
   const [history, setHistory] = useState<readonly AiChatMessage[]>([]);
   const [pending, setPending] = useState(false);
@@ -90,8 +92,19 @@ export function useAiChatSession(context: AiTrackContext | null) {
   // Set synchronously, so a second send in the same render is ignored; state alone would still read false.
   const inFlight = useRef(false);
   const nextId = useRef(0);
-  // Part of the id of an unsaved AI playlist's playback source, so no two sessions share one.
+  // Part of the id of an unsaved AI playlist (its store entry, route and playback source), so no two sessions share one.
   const [sessionStartedAt] = useState(() => Date.now());
+
+  // A resolved playlist with at least one song goes to core's in-memory store, which outlives the chat while the app is open.
+  function keep(playlistId: string, reply: PlaylistReply, resolution: AiResolution) {
+    if (resolution.state !== "resolved" || resolution.found.length === 0) return;
+    aiUnsavedPlaylists.put({
+      id: playlistId,
+      title: reply.title,
+      cover: reply.cover,
+      songs: resolution.found,
+    });
+  }
 
   async function ask(userId: number, text: string) {
     inFlight.current = true;
@@ -116,11 +129,15 @@ export function useAiChatSession(context: AiTrackContext | null) {
     let entry: ChatEntry;
     if (reply.type === "playlist") {
       const resolution = resolutionOf(await ai.resolveTracks(reply.tracks));
+      const id = nextId.current++;
+      const playlistId = `ai-${String(sessionStartedAt)}-${String(id)}`;
+      keep(playlistId, reply, resolution);
       entry = {
-        id: nextId.current++,
+        id,
         role: "ai",
         kind: "playlist",
         reply,
+        playlistId,
         origin: { prompt: text, provider: outcome.provider, model: outcome.model },
         resolution,
       };
@@ -165,6 +182,7 @@ export function useAiChatSession(context: AiTrackContext | null) {
     setPending(true);
     const tracks: readonly AiTrack[] = target.reply.tracks;
     const resolution = resolutionOf(await ai.resolveTracks(tracks));
+    keep(target.playlistId, target.reply, resolution);
     inFlight.current = false;
     setEntries((current) =>
       current.map((entry) =>
@@ -176,5 +194,5 @@ export function useAiChatSession(context: AiTrackContext | null) {
     setPending(false);
   }
 
-  return { entries, pending, hadReply, lastOrigin, sessionStartedAt, send, retry, resolveAgain };
+  return { entries, pending, hadReply, lastOrigin, send, retry, resolveAgain };
 }

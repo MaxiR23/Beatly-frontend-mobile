@@ -59,7 +59,7 @@ Rejected alternatives for (d):
 - **Save is one request**: `POST /playlists` with `source: "ai"`, the AI's `cover` and the found songs as `tracks`, loaded in order by the backend, which deletes the playlist if loading fails. No bulk add.
 - **`source` and `cover` are required in the playlist and library schemas**, as the contract says (`cover` is always present). This branch must not be merged before the backend that sends them is deployed: against an older backend every playlist and library read fails its schema, and a save would create an empty user playlist.
 - **The library tells an AI playlist by `source === "user"` with a `cover`**; its entry `source` stays `user`. The recents do not carry the cover (their `metadata` is a fixed shape), so the home tile of an AI playlist shows the first song's art with "Beatly" as its subtitle until the backend adds it.
-- **The chat card's cover animates on its first mount** without the seen store: the chat's entry ids restart every session, so marking them seen would stop later sessions' first playlist from animating. Saving marks the saved playlist's id seen, so its own header does not replay what the chat played.
+- ~~**The chat card's cover animates on its first mount** without the seen store: the chat's entry ids restart every session, so marking them seen would stop later sessions' first playlist from animating. Saving marks the saved playlist's id seen, so its own header does not replay what the chat played.~~ Superseded by (h): the unsaved id has included the session's start time since issue 182, so the card now uses the seen state per place, and saving carries over only the places actually seen.
 - **The control-character rule is the backend's** (Unicode category Cc and U+2028, U+2029), in one function used by the reply schema, so no valid reply earns a 422 on the resolve.
 
 ### (g) Beta feedback: silent, fire and forget
@@ -76,8 +76,28 @@ Rejected alternatives for (g):
 - Editing a text with a forbidden character: it would change what the user wrote; dropping the field keeps the feedback and the user's words intact.
 - Asking the sheet every time the chat closes: a nag; once a day after a real answer is what the issue asks.
 
+### (h) The AI playlist opens like any playlist (issue 184)
+
+- **The owner's decision.** The conversation is still erased when the chat closes (b), unchanged. The unsaved AI playlists are not part of the conversation: they live in their own in-memory store, separate from it, for as long as the app is open. Closing the chat does not drop them, closing the app does. Nothing is written to disk. Saving takes the playlist out of the store, and from then on the saved playlist is used by its id.
+- **The beta decision.** An unsaved playlist is temporary. If the app closes, or the user signs out, or 20 newer ones push it out, it is gone: the user saves what they want to keep.
+- **The store.** `createAiUnsavedPlaylists()` in `core`, created once in `createCore()` and exposed as `core.aiUnsavedPlaylists`, read in the UI through `useSyncExternalStore` like the playback controller. It holds, per playlist, the unsaved id, the title, the cover (family and hue), the found songs in order and whether the cover was seen in the card and in the header. It holds nothing of the conversation (no prompt, messages, origin, AI or model) and nothing of the key. It keeps the newest 20. A playlist enters it when a playlist reply resolves to at least one song; it leaves it when it is saved (the store then remembers, in memory, the saved id of the newest 20 unsaved ids, so every card or screen of that playlist follows to the saved one), when the user signs out, when the cap drops it and when the app closes.
+- **The unsaved id and route.** The id is `ai-<chat start time>-<entry id>`, unique while the app is open, built once in the chat session and shared by the store, the card, the route and the playback source; it never reaches the Beatly API, the AI or the disk. The route is `/playlist-ai/[id]`, shared by every tab (ADR 020), and renders the same playlist screen with an `ai` source: it makes no Beatly API call and draws "Playlist not found" when the id is not in the store.
+- **One source identity, and `replaceSource`.** The card and the screen play the unsaved playlist under `{ kind: "ai", id: <unsaved id>, name: title }` and the saved one under `{ kind: "playlist", id: <saved id>, name: title }`. Play on the card starts when the playlist is not the playing source, resumes it when paused and does nothing while it plays, so the queue is never restarted. When the playlist is saved while it plays, the controller's `replaceSource` swaps the source to the saved playlist and keeps the queue, the track, the status, the seed and the source's start.
+- **"Playing from".** It is a button for the `playlist` kind (an own playlist, a saved AI playlist included) and for the `ai` kind while the playlist is in the store; every other kind stays plain text. If the playlist is no longer in the store (signed out, dropped by the cap, the app restarted) there is no link and the queue keeps playing.
+- **Open is close, then push.** Opening a playlist from the card closes the chat panel with its exit animation and pushes the route at once, so it lands in the tab the user was in, the way the player's `openInTab` does. The session feedback sheet is not asked: the user asked to go somewhere.
+- **Seen per place.** The cover's entrance plays once in the card and once in the header, per playlist. An unsaved playlist keeps that in the store (nothing on disk); a saved one in `aiCoverSeen`, whose stored value becomes `{"v":2,"card":[...],"header":[...]}`, the newest 500 per place. A stored legacy list of ids reads as seen in the header only, which loses nothing: until now only the header's entrance and the save wrote it. On save, the places seen in the store are marked under the saved id. This supersedes the two statements of (e) quoted above.
+
+Rejected alternatives for (h):
+
+- A second playlist screen: it duplicates the header, the rows, the actions and the queue; the existing screen gets one more data source instead.
+- The store in the chat host's React state: it goes against the owner's decision and dies with a re-key of the host.
+- The TanStack cache: it keeps data past its owner and (b) already rejects it for chat data.
+- Writing the unsaved playlists' seen ids to storage: nothing of an unsaved playlist goes on disk.
+- Restarting the queue on save: it would break "the queue is not restarted".
+
 ## Pending
 
+- Unsaved AI playlists in the local SQLite, deleted after 7 days if not saved; the in-memory store of (h) is the step before it.
 - Asking for Face ID or fingerprint before using, changing or deleting the key (moved from ADR 038's pending, still pending).
 - A session that ends without the user pressing Log out keeps the key (unchanged from ADR 038).
 - Device checks of what the docs only summarize or do not state, for generation: Claude's `2026-10-21` version with `output_config` and the system string; ChatGPT's `anyOf` nullable under `strict` and the absence of a top-level `output_text`; Gemini's `model_output` input step, the `response_format` type array nullable, how a safety block is reported and the 4096 and 45 s limits; and, for the lists: that Gemini accepts `x-goog-api-key` on the models list (a 400 would be could-not-verify), the ChatGPT text-model filter against a real list, and each AI's real key on the tester's own phone.

@@ -6,7 +6,7 @@
 // - playlistMeta
 //
 // What is covered:
-// - private and public, no visibility, the singular, minutes only, hours and minutes
+// - private and public, no visibility, the singular, minutes only, hours and minutes, no duration when it is null
 //
 // Run with: pnpm --filter @beatly/mobile test -- playlistMeta
 //
@@ -42,5 +42,9 @@ describe("playlistMeta", () => {
     expect(playlistMeta({ visibility: null, count: 1, durationSeconds: 240 }, t)).toBe(
       "1 song · 4 min",
     );
+  });
+
+  it("leaves out the duration when it is null", () => {
+    expect(playlistMeta({ visibility: null, count: 7, durationSeconds: null }, t)).toBe("7 songs");
   });
 });

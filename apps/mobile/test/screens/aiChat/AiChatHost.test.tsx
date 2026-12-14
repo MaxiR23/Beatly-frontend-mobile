@@ -11,6 +11,7 @@
 // - closing from the chat: the panel stays through the close animation and is gone at its end
 // - the conversation is erased when the chat closes (the session feedback sheet having asked that day already): reopening shows the empty state and none of the earlier messages
 // - reopening while the close animation has not finished (from the tab and with a track): the earlier messages are gone and the next question is sent with an empty history
+// - opening a playlist from a card: the panel goes through its exit animation (still there until it ends), the route is pushed at once, the feedback sheet is not asked, the conversation is gone after the close and the playlist stays in core's in-memory store
 // - the chat closing by itself when the key is removed while it is open
 //
 // Run with: pnpm --filter @beatly/mobile test -- AiChatHost
@@ -30,7 +31,13 @@ import { AiChatHost } from "../../../src/screens/aiChat/AiChatHost.tsx";
 import { createTestQueryClient } from "../../helpers/queryClient.ts";
 import { makeCore, Wrapper } from "../../helpers/core.tsx";
 import { Insets } from "../../helpers/insets.tsx";
-import { activeAi, answerOf, track } from "./aiChatHelpers.tsx";
+import { activeAi, answerOf, playlistOutcome, resolved, songs, track } from "./aiChatHelpers.tsx";
+
+const mockPush = jest.fn();
+jest.mock("expo-router", () => ({
+  ...jest.requireActual<Record<string, unknown>>("expo-router"),
+  useRouter: () => ({ push: mockPush }),
+}));
 
 const en = resources.en.aiChat;
 const realTiming = Animated.timing;
@@ -41,6 +48,7 @@ beforeAll(async () => {
 });
 
 afterEach(() => {
+  mockPush.mockClear();
   timing.mockReset();
   timing.mockImplementation(realTiming);
 });
@@ -93,10 +101,14 @@ function TrackOpener() {
   );
 }
 
-async function setup(options: { active: boolean }) {
+async function setup(options: { active: boolean; playlist?: boolean }) {
   const ai = activeAi();
   const ctx = makeCore({
-    aiAsk: () => Promise.resolve(answerOf("a private reply")),
+    aiAsk: () =>
+      Promise.resolve(
+        options.playlist === true ? playlistOutcome("Night drive") : answerOf("a private reply"),
+      ),
+    resolveTracks: () => Promise.resolve(resolved(songs(3))),
     ...(options.active ? { aiKeyStore: ai.aiKeyStore, storage: ai.storage } : {}),
   });
   const client = createTestQueryClient();
@@ -244,5 +256,36 @@ describe("the AI chat host", () => {
     await waitFor(() => {
       expect(screen.queryByTestId("ai-chat")).toBeNull();
     });
+  });
+
+  it("opening a playlist from a card closes the panel through its exit animation and pushes the route at once, without asking the feedback sheet", async () => {
+    const { client, aiUnsavedPlaylists } = await setup({ active: true, playlist: true });
+    await waitFor(() => {
+      expect(client.getQueryData(aiKeyQueryKey)).toBeDefined();
+    });
+    await open();
+    await fireEvent.changeText(await screen.findByLabelText(en.fieldLabel), "my private question");
+    await fireEvent.press(screen.getByRole("button", { name: en.send }));
+    const card = await screen.findByTestId("ai-playlist-card-open");
+
+    const held = holdTimings();
+    await fireEvent.press(card);
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    const href = mockPush.mock.calls[0]?.[0] as { pathname: string; params: { id: string } };
+    expect(href.pathname).toBe("/playlist-ai/[id]");
+    // The panel is still there until its exit animation ends, and no sheet asked first.
+    expect(screen.getByTestId("ai-chat")).toBeTruthy();
+    expect(screen.queryByText(resources.en.aiChat.session.title)).toBeNull();
+    await held.finishLast();
+    expect(screen.queryByTestId("ai-chat")).toBeNull();
+
+    // The conversation is erased, the playlist is not.
+    timing.mockImplementation(realTiming);
+    expect(screen.queryByText("my private question")).toBeNull();
+    expect(aiUnsavedPlaylists.get(href.params.id)?.title).toBe("Night drive");
+    await open();
+    expect(await screen.findByText(en.general.heading)).toBeTruthy();
+    expect(screen.queryByText("my private question")).toBeNull();
+    expect(aiUnsavedPlaylists.get(href.params.id)).not.toBeNull();
   });
 });

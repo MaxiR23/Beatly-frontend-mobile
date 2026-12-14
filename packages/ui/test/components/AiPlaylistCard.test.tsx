@@ -10,6 +10,7 @@
 // - the two buttons: play and save call their callbacks
 // - saving: save is busy and cannot be pressed
 // - saved: save shows its saved label and is disabled
+// - onOpen: the intro and the summary (cover, title and meta) are one button read by the title, while Play, Save (also disabled once saved) and the footer never open it; without onOpen there is no open button
 // - the error and footer slots: drawn when given, the divider only with a footer
 //
 // Run with: pnpm --filter @beatly/ui test -- AiPlaylistCard
@@ -85,5 +86,46 @@ describe("AiPlaylistCard", () => {
     await rerender(card({ footer: <Text>rate it</Text> }));
     expect(screen.getByText("rate it")).toBeTruthy();
     expect(screen.getByTestId("ai-playlist-card-divider")).toBeTruthy();
+  });
+
+  it("opens from the intro and the summary, not from Play or Save", async () => {
+    const onOpen = jest.fn();
+    const onPlay = jest.fn();
+    const onSave = jest.fn();
+    await render(card({ onOpen, onPlay, onSave, testID: "card" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Night drive" }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByText("I made you this playlist:"));
+    expect(onOpen).toHaveBeenCalledTimes(2);
+    await fireEvent.press(screen.getByRole("button", { name: "Play" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(onPlay).toHaveBeenCalledTimes(1);
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onOpen).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not open the card from the disabled Saved button", async () => {
+    const onOpen = jest.fn();
+    const onSave = jest.fn();
+    await render(card({ onOpen, onSave, saved: true, savedLabel: "Saved" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Saved" }));
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("exposes the summary as a button labelled by the title while Play and Save stay separate", async () => {
+    await render(card({ onOpen: () => undefined }));
+    const names = screen.getAllByRole("button").map((b) => b.props.accessibilityLabel as unknown);
+    expect(screen.getByRole("button", { name: "Night drive" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
+    expect(names.filter((n) => n === "Night drive")).toHaveLength(1);
+  });
+
+  it("is exactly as before without onOpen: no summary button", async () => {
+    await render(card({ testID: "card" }));
+    expect(screen.queryByRole("button", { name: "Night drive" })).toBeNull();
+    expect(screen.queryByTestId("ai-playlist-card-open")).toBeNull();
+    expect(screen.getAllByRole("button")).toHaveLength(2);
   });
 });
