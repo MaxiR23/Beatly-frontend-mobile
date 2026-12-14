@@ -191,6 +191,7 @@ export default tseslint.config(
       "**/android/",
       "pnpm-lock.yaml",
       "**/expo-env.d.ts",
+      "docs/design/",
     ],
   },
 

@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Prototipo D: sin canción sonando</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:-apple-system,"SF Pro Text",system-ui,sans-serif;background:#0e0e0e;color:#ffffff}
+@keyframes slideIn{from{transform:translateY(100%)}to{transform:none}}
+@keyframes slideOut{from{transform:none}to{transform:translateY(100%)}}
+@keyframes zoomIn{from{transform:scale(.06);opacity:0;border-radius:60px}to{transform:none;opacity:1;border-radius:0}}
+@keyframes zoomOut{from{transform:none;opacity:1;border-radius:0}to{transform:scale(.06);opacity:0;border-radius:60px}}
+@keyframes revealIn{from{clip-path:circle(0px at 331px 784px)}to{clip-path:circle(1000px at 331px 784px)}}
+@keyframes revealOut{from{clip-path:circle(1000px at 331px 784px)}to{clip-path:circle(0px at 331px 784px)}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes dot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+@keyframes eq{0%,100%{height:4px}50%{height:14px}}
+.slide-in{animation:slideIn .4s cubic-bezier(.05,.7,.1,1) both}.slide-out{animation:slideOut .25s cubic-bezier(.3,0,.8,.15) both}
+.zoom-in{transform-origin:331px 784px;animation:zoomIn .4s cubic-bezier(.2,0,0,1) both}.zoom-out{transform-origin:331px 784px;animation:zoomOut .28s cubic-bezier(.4,0,1,1) both}
+.reveal-in{animation:revealIn .5s cubic-bezier(.4,0,.2,1) both}.reveal-out{animation:revealOut .32s cubic-bezier(.4,0,1,1) both}
+.rise{animation:fadeUp .3s .14s cubic-bezier(.05,.7,.1,1) both}.rise2{animation:fadeUp .3s .2s cubic-bezier(.05,.7,.1,1) both}.msg{animation:fadeUp .3s cubic-bezier(.05,.7,.1,1) both}
+.d1{animation:dot 1.1s infinite}.d2{animation:dot 1.1s .15s infinite}.d3{animation:dot 1.1s .3s infinite}
+.e1{animation:eq .8s ease-in-out infinite}.e2{animation:eq 1.1s ease-in-out infinite}.e3{animation:eq .65s ease-in-out infinite}
+.home{transition:transform .25s cubic-bezier(.3,0,.8,.15),filter .25s cubic-bezier(.3,0,.8,.15)}.home-back{transform:scale(.94);filter:brightness(.4);transition:transform .4s cubic-bezier(.05,.7,.1,1),filter .4s cubic-bezier(.05,.7,.1,1)}
+@media (prefers-reduced-motion:reduce){.slide-in,.rise,.rise2,.msg{animation:fadeIn .25s linear both}.slide-out{animation:fadeOut .25s linear both}.home,.home-back{transform:none;transition:none}.e1,.e2,.e3{animation:none}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}@keyframes fadeOut{from{opacity:1}to{opacity:0}}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #000000">
+<div class="{{homeClass}}" style="position: absolute; inset: 0; background: #0e0e0e; border-radius: 40px; overflow: hidden">
+<div style="padding-top: 59px; display: flex; flex-direction: column; gap: 24px">
+<div style="height: 44px; padding: 0 16px; display: flex; justify-content: flex-end; align-items: center">
+<span style="width: 36px; height: 36px; border-radius: 9999px; background: linear-gradient(135deg, #7F00FF, #E100FF); display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700">MR</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px">
+<span style="padding: 0 16px; font-size: 18px; font-weight: 700">Escuchado recientemente</span>
+<div style="display: flex; gap: 12px; padding-left: 16px">
+<div style="width: 140px; height: 140px; flex-shrink: 0; border-radius: 8px; background: #2c3b4c"></div>
+<div style="width: 140px; height: 140px; flex-shrink: 0; border-radius: 9999px; background: #4a2f45"></div>
+<div style="width: 140px; height: 140px; flex-shrink: 0; border-radius: 8px; background: #3d3a2a"></div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px">
+<span style="padding: 0 16px; font-size: 18px; font-weight: 700">Tus playlists</span>
+<div style="display: flex; gap: 12px; padding-left: 16px">
+<div style="width: 140px; height: 140px; flex-shrink: 0; border-radius: 8px; background: #26403a"></div>
+<div style="width: 140px; height: 140px; flex-shrink: 0; border-radius: 8px; background: #402a2a"></div>
+<div style="width: 140px; height: 140px; flex-shrink: 0; border-radius: 8px; background: #2c3b4c"></div>
+</div>
+</div>
+</div>
+<sc-if value="{{playing}}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; left: 50%; transform: translateX(-50%); width: 280px; box-sizing: border-box; bottom: 100px; height: 60px; border-radius: 9999px; background: rgba(44,59,76,0.75); border: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center; gap: 8px; padding: 0 12px 0 6px">
+<div style="width: 48px; height: 48px; border-radius: 9999px; background: #3d4e61; flex-shrink: 0"></div>
+<div style="flex-grow: 1; display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 600">[Canción]</span><span style="font-size: 12px; color: #aaaaaa">[Artista]</span></div>
+<svg width="22" height="22" viewBox="0 0 24 24" fill="#ffffff" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>
+</div>
+</sc-if>
+<nav aria-label="Principal" style="position: absolute; left: 21px; bottom: 30px; padding: 6px; display: flex; gap: 4px; border-radius: 9999px; background: rgba(30,30,30,0.85); border: 1px solid rgba(255,255,255,0.08)">
+<span style="background: rgba(255,255,255,0.15); width: 64px; height: 48px; border-radius: 9999px; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"></path></svg></span>
+<span style="width: 64px; height: 48px; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#aaaaaa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36Z"></path></svg></span>
+<span style="width: 64px; height: 48px; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#aaaaaa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg></span>
+<span style="width: 64px; height: 48px; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#aaaaaa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 6 4 14"></path><path d="M12 6v14"></path><path d="M8 8v12"></path><path d="M4 4v16"></path></svg></span>
+<button type="button" aria-label="Abrir IA" onClick="{{open}}" style="width: 64px; height: 48px; border: 0; border-radius: 9999px; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#A78BFA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"></path><path d="M20 3v4"></path><path d="M22 5h-4"></path></svg></button>
+</nav>
+</div>
+<sc-if value="{{showChat}}" hint-placeholder-val="{{ false }}">
+<div class="{{chatClass}}" style="position: absolute; inset: 0; background: #0e0e0e; display: flex; flex-direction: column">
+<div style="padding: 54px 8px 8px; display: flex; align-items: center; gap: 4px">
+<button type="button" aria-label="Cerrar" onClick="{{close}}" style="width: 44px; height: 44px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+<div style="flex-grow: 1; display: flex; align-items: center; justify-content: center; gap: 8px; margin-right: 44px">
+<span style="width: 26px; height: 26px; border-radius: 8px; background: linear-gradient(135deg, #5B86E5 0%, #7C5CE6 55%, #A855F7 100%); display: flex; align-items: center; justify-content: center"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"></path></svg></span>
+<span style="font-size: 16px; font-weight: 700">Early Beta</span>
+</div>
+</div>
+<sc-if value="{{playing}}" hint-placeholder-val="{{ true }}">
+<div class="rise" style="margin: 0 16px; padding: 10px 12px; border-radius: 14px; background: #1a1a1a; display: flex; align-items: center; gap: 12px">
+<div style="width: 44px; height: 44px; border-radius: 6px; background: #3d4e61; flex-shrink: 0"></div>
+<div style="flex-grow: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0"><span style="font-size: 12px; color: #aaaaaa">Sonando ahora</span><span style="font-size: 15px; font-weight: 600">[Canción] · [Artista]</span></div>
+<div aria-hidden="true" style="display: flex; align-items: flex-end; gap: 3px; height: 16px"><span class="e1" style="width: 3px; height: 8px; border-radius: 2px; background: #A78BFA"></span><span class="e2" style="width: 3px; height: 12px; border-radius: 2px; background: #A78BFA"></span><span class="e3" style="width: 3px; height: 6px; border-radius: 2px; background: #A78BFA"></span></div>
+</div>
+</sc-if>
+<div style="flex-grow: 1; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 12px; padding: 16px">
+<sc-if value="{{empty}}" hint-placeholder-val="{{ true }}">
+<div class="rise" style="display: flex; flex-direction: column; gap: 6px; align-items: center; text-align: center; padding-bottom: 8px">
+<h1 style="margin: 0; font-size: 24px; font-weight: 800; line-height: 30px">{{heading}}</h1>
+<p style="margin: 0; font-size: 15px; line-height: 21px; color: #aaaaaa">{{subheading}}</p>
+</div>
+<div class="rise2" style="display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{suggestions}}" as="s" hint-placeholder-count="4">
+<button type="button" onClick="{{s.pick}}" style="min-height: 48px; padding: 10px 14px; border-radius: 14px; border: 1px solid #2a2a2a; background: #161616; color: #ffffff; font-size: 15px; font-family: inherit; text-align: left; display: flex; align-items: center; gap: 10px; cursor: pointer"><span style="font-size: 12px; font-weight: 700; color: #A78BFA; min-width: 64px">{{s.tag}}</span><span>{{s.label}}</span></button>
+</sc-for>
+</div>
+</sc-if>
+<sc-for list="{{messages}}" as="m" hint-placeholder-count="0">
+<sc-if value="{{m.isUser}}" hint-placeholder-val="{{ true }}">
+<div class="msg" style="align-self: flex-end; max-width: 80%; padding: 10px 14px; border-radius: 18px 18px 4px 18px; background: #ffffff; color: #000000; font-size: 15px; line-height: 21px">{{m.text}}</div>
+</sc-if>
+<sc-if value="{{m.isAiText}}" hint-placeholder-val="{{ false }}">
+<div class="msg" style="align-self: flex-start; max-width: 85%; padding: 10px 14px; border-radius: 18px 18px 18px 4px; background: #1e1e1e; font-size: 15px; line-height: 21px; color: #ffffff">[Acá va la respuesta de la IA sobre la canción]</div>
+</sc-if>
+<sc-if value="{{m.isAiPlaylist}}" hint-placeholder-val="{{ false }}">
+<div class="msg" style="align-self: flex-start; width: 85%; padding: 12px; border-radius: 18px 18px 18px 4px; background: #1e1e1e; display: flex; flex-direction: column; gap: 12px">
+<span style="font-size: 15px; line-height: 21px">Te armé esta playlist:</span>
+<div style="display: flex; gap: 12px; align-items: center">
+<div style="width: 64px; height: 64px; border-radius: 8px; background: linear-gradient(135deg, #5B86E5 0%, #7C5CE6 55%, #A855F7 100%); flex-shrink: 0"></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 700">[Nombre de la playlist]</span><span style="font-size: 13px; color: #aaaaaa">[N] canciones · armada con IA</span></div>
+</div>
+<div style="display: flex; gap: 8px">
+<button type="button" style="flex: 1; height: 40px; border-radius: 9999px; border: 0; background: #ffffff; color: #000000; font-size: 14px; font-weight: 700; font-family: inherit">Reproducir</button>
+<button type="button" style="flex: 1; height: 40px; border-radius: 9999px; border: 1px solid rgba(255,255,255,0.2); background: transparent; color: #ffffff; font-size: 14px; font-weight: 700; font-family: inherit">Guardar</button>
+</div>
+</div>
+</sc-if>
+</sc-for>
+<sc-if value="{{typing}}" hint-placeholder-val="{{ false }}">
+<div class="msg" aria-label="La IA está escribiendo" style="align-self: flex-start; padding: 14px 16px; border-radius: 18px 18px 18px 4px; background: #1e1e1e; display: flex; gap: 5px"><span class="d1" style="width: 7px; height: 7px; border-radius: 9999px; background: #aaaaaa"></span><span class="d2" style="width: 7px; height: 7px; border-radius: 9999px; background: #aaaaaa"></span><span class="d3" style="width: 7px; height: 7px; border-radius: 9999px; background: #aaaaaa"></span></div>
+</sc-if>
+</div>
+<div style="padding: 10px 16px 30px; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid rgba(255,255,255,0.08)">
+<div style="display: flex; align-items: center; gap: 8px">
+<label for="ask" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Tu pregunta</label>
+<input id="ask" type="text" value="{{text}}" onChange="{{onText}}" onKeyDown="{{onKey}}" placeholder="{{placeholder}}" style="flex-grow: 1; min-width: 0; height: 48px; box-sizing: border-box; border-radius: 9999px; border: 1px solid #2a2a2a; background: #1e1e1e; color: #ffffff; padding: 0 16px; font-size: 15px; font-family: inherit">
+<button type="button" aria-label="Enviar" onClick="{{send}}" style="width: 48px; height: 48px; flex-shrink: 0; border-radius: 9999px; border: 0; background: #ffffff; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"></path><path d="M12 19V5"></path></svg></button>
+</div>
+<span style="font-size: 12px; color: #aaaaaa; text-align: center">Solo responde sobre música.</span>
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"transition":{"editor":"enum","options":["slide","zoom","reveal"],"default":"slide"},"playing":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { phase: 'home', messages: [], typing: false, text: '' };
+    this.timers = [];
+  }
+  componentWillUnmount() { this.timers.forEach(clearTimeout); }
+  later(fn, ms) { this.timers.push(setTimeout(fn, ms)); }
+  ask(text, kind) {
+    if (!text || this.state.typing) return;
+    const id = Date.now();
+    this.setState({ messages: this.state.messages.concat([{ id: id, role: 'user', text: text }]), typing: true, text: '' });
+    this.later(() => {
+      this.setState({ typing: false, messages: this.state.messages.concat([{ id: id + 1, role: 'ai', kind: kind }]) });
+    }, 1400);
+  }
+  renderVals() {
+    const t = this.props.transition ?? 'slide';
+    const playing = this.props.playing ?? false;
+    const s = this.state;
+    const songTips = [
+      { tag: 'Canción', label: '¿De qué habla la letra?', kind: 'text' },
+      { tag: 'Canción', label: '¿Cuándo y cómo se grabó?', kind: 'text' },
+      { tag: 'Playlist', label: 'Armame una playlist parecida a esta', kind: 'playlist' },
+      { tag: 'Playlist', label: 'Para entrenar, rap americano', kind: 'playlist' }
+    ];
+    const generalTips = [
+      { tag: 'Playlist', label: 'Para entrenar, rap americano', kind: 'playlist' },
+      { tag: 'Playlist', label: 'Tranqui para estudiar', kind: 'playlist' },
+      { tag: 'Playlist', label: 'Cumbia para la previa', kind: 'playlist' },
+      { tag: 'Música', label: '¿Cómo nació el trap?', kind: 'text' }
+    ];
+    const tips = (playing ? songTips : generalTips).map((x) => ({ tag: x.tag, label: x.label, pick: () => this.ask(x.label, x.kind) }));
+    const kindOf = (txt) => (/playlist|canciones|para /i.test(txt) ? 'playlist' : 'text');
+    return {
+      playing: playing,
+      showChat: s.phase !== 'home',
+      chatClass: t + (s.phase === 'closing' ? '-out' : '-in'),
+      homeClass: 'home' + (s.phase === 'open' ? ' home-back' : ''),
+      empty: s.messages.length === 0 && !s.typing,
+      heading: playing ? '¿Qué querés saber?' : '¿Qué querés escuchar?',
+      subheading: playing ? 'Preguntame sobre la canción que está sonando, o pedime una playlist.' : 'Contame el momento, el género o artistas parecidos.',
+      placeholder: playing ? 'Preguntá sobre esta canción…' : 'Ej: canciones para entrenar, trap',
+      suggestions: tips,
+      messages: s.messages.map((m) => ({ text: m.text, isUser: m.role === 'user', isAiText: m.role === 'ai' && m.kind === 'text', isAiPlaylist: m.role === 'ai' && m.kind === 'playlist' })),
+      typing: s.typing,
+      text: s.text,
+      onText: (e) => this.setState({ text: e.target.value }),
+      onKey: (e) => { if (e.key === 'Enter') this.ask(s.text.trim(), kindOf(s.text)); },
+      send: () => this.ask(s.text.trim(), kindOf(s.text)),
+      open: () => this.setState({ phase: 'open' }),
+      close: () => {
+        this.setState({ phase: 'closing' });
+        this.later(() => this.setState({ phase: 'home', messages: [], typing: false, text: '' }), 250);
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>
