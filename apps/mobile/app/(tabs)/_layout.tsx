@@ -63,7 +63,9 @@ function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
           label: t(tab.label),
           selected: false,
           fillWhenSelected: tab.fill,
-          onPress: chat.open,
+          onPress: () => {
+            chat.open();
+          },
         },
       ];
     }
@@ -120,7 +122,16 @@ export default function TabsLayout() {
               key={tab.name}
               name={tab.name}
               accessibilityLabel={t(tab.label)}
-              {...(isAiTab(tab.name) ? { disabled: true, listeners: { tabPress: chat.open } } : {})}
+              {...(isAiTab(tab.name)
+                ? {
+                    disabled: true,
+                    listeners: {
+                      tabPress: () => {
+                        chat.open();
+                      },
+                    },
+                  }
+                : {})}
             >
               <NativeTabs.Trigger.Icon sf={tab.sf} />
               <NativeTabs.Trigger.Label hidden />

@@ -4,6 +4,7 @@ import {
   createAiChatService,
   createAiCoverSeenService,
   createAiKeyService,
+  createAiMenuIntroService,
   createAlbumService,
   createArtistsService,
   createAutoplayService,
@@ -35,6 +36,7 @@ import type {
   AiChatService,
   AiCoverSeenService,
   AiKeyService,
+  AiMenuIntroService,
   AlbumService,
   ArtistsService,
   AuthPort,
@@ -77,6 +79,7 @@ export interface Core {
   readonly aiChat: AiChatService;
   readonly aiCoverSeen: AiCoverSeenService;
   readonly aiKey: AiKeyService;
+  readonly aiMenuIntro: AiMenuIntroService;
   readonly activity: ActivityService;
   readonly album: AlbumService;
   readonly artists: ArtistsService;
@@ -150,6 +153,7 @@ export function createCore(): Core {
     aiChat: createAiChatService({ http, store: aiKeyStore, storage, log }),
     aiCoverSeen: createAiCoverSeenService({ storage, log }),
     aiKey: createAiKeyService({ http, store: aiKeyStore, storage, log }),
+    aiMenuIntro: createAiMenuIntroService({ storage, log }),
     activity,
     album: createAlbumService(client),
     artists: createArtistsService(client),

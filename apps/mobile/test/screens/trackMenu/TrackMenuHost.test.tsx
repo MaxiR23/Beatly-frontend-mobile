@@ -7,6 +7,7 @@
 //
 // What is covered:
 // - the sheet with only the items that apply, closing on a choice
+// - the AI row: first and highlighted with its subtitle only with an active key, opening the chat about the track (or calling the screen's own action), animating the first time the menu opens and never again
 // - the header: the regular cover on iOS; on Android the 48 cover full width with a divider under it
 // - like through the likes service with the mapped input, the error notice for a rejected like and for a storage failure, hiding after its time, the error notice on Android at the bottom inset, hiding after its time, nothing for a pending one
 // - a secondary artist without an id drawn by name in the sheet header, never linked
@@ -32,6 +33,7 @@ import { expectSheetOverWindow } from "../../helpers/insets.tsx";
 import { fullTrack, setupMenu } from "./trackMenuHelpers.tsx";
 import { flatStyle } from "../../helpers/flatStyle.ts";
 import { expectFlushRows } from "../../helpers/rowSpacing.ts";
+import { activeAi } from "../aiChat/aiChatHelpers.tsx";
 import { holdSheetMotion } from "../../helpers/sheetMotion.ts";
 
 const en = resources.en;
@@ -117,7 +119,14 @@ describe("the track menu", () => {
     await setupMenu({}, { ownPlaylistId: "p1" });
     await openMenu();
     for (const label of Object.values(en.trackMenu.items)) {
-      if (label === en.trackMenu.items.unlike) continue;
+      // Unlike replaces like; the AI row needs an active key (below).
+      if (
+        label === en.trackMenu.items.unlike ||
+        label === en.trackMenu.items.askAi ||
+        label === en.trackMenu.items.askAiSubtitle
+      ) {
+        continue;
+      }
       expect(screen.getByRole("button", { name: label })).toBeTruthy();
     }
   });
@@ -289,6 +298,13 @@ describe("the track menu", () => {
     }
   });
 
+  it("offers no AI row without an active key", async () => {
+    await setupMenu();
+    await openMenu();
+    expect(screen.queryByRole("button", { name: en.trackMenu.items.askAi })).toBeNull();
+    expect(screen.queryByText(en.trackMenu.items.askAiSubtitle)).toBeNull();
+  });
+
   it("sends the report with the track attached", async () => {
     const ctx = await setupMenu();
     await openMenu();
@@ -305,5 +321,80 @@ describe("the track menu", () => {
       description: "The cover is cut",
       entity: { type: "track", id: "t1" },
     });
+  });
+});
+
+describe("the AI row of the track menu", () => {
+  const withKey = () => {
+    const ai = activeAi();
+    return { aiKeyStore: ai.aiKeyStore, storage: ai.storage };
+  };
+  const askRow = () => screen.findByRole("button", { name: en.trackMenu.items.askAi });
+  const closeMenu = () => fireEvent.press(screen.getByLabelText(en.trackMenu.close));
+
+  it("is the first row, highlighted, with its subtitle, only with an active key", async () => {
+    await setupMenu(withKey());
+    await openMenu();
+    const row = await askRow();
+    expect(screen.getByText(en.trackMenu.items.askAiSubtitle)).toBeTruthy();
+    const sheet = screen.getByTestId("track-menu-sheet");
+    const labels = within(sheet)
+      .getAllByRole("button")
+      .map((button) => button.props.accessibilityLabel as string);
+    expect(labels[0]).toBe(en.trackMenu.items.askAi);
+    expect(labels[1]).toBe(en.trackMenu.items.like);
+    expect(within(row).getByTestId("ask-ai-fill")).toBeTruthy();
+  });
+
+  it("opens the chat about that track and closes the sheet", async () => {
+    const ctx = await setupMenu(withKey());
+    await openMenu();
+    await fireEvent.press(await askRow());
+    expect(ctx.openChat).toHaveBeenCalledWith({ track: fullTrack });
+    await waitFor(() => {
+      expect(screen.queryByTestId("track-menu-sheet")).toBeNull();
+    });
+  });
+
+  it("hands the track to the screen's own action instead when it passes one", async () => {
+    const onAskAi = jest.fn<(track: typeof fullTrack) => void>();
+    const ctx = await setupMenu(withKey(), { onAskAi });
+    await openMenu();
+    await fireEvent.press(await askRow());
+    expect(onAskAi).toHaveBeenCalledWith(fullTrack);
+    expect(ctx.openChat).not.toHaveBeenCalled();
+  });
+
+  it("animates its icon the first time the menu opens and writes the flag, and stays still after", async () => {
+    const options = withKey();
+    await setupMenu(options);
+    await openMenu();
+    await askRow();
+    expect(await screen.findByTestId("ask-ai-glow")).toBeTruthy();
+    expect(screen.getAllByTestId("ask-ai-star")).toHaveLength(3);
+    await waitFor(async () => {
+      expect(await options.storage.get("beatly-ai-menu-intro")).toBe("seen");
+    });
+    await closeMenu();
+    await waitFor(() => {
+      expect(screen.queryByTestId("track-menu-sheet")).toBeNull();
+    });
+    await openMenu();
+    await askRow();
+    expect(screen.queryByTestId("ask-ai-glow")).toBeNull();
+    expect(screen.queryByTestId("ask-ai-star")).toBeNull();
+    expect(screen.queryByTestId("ask-ai-shine")).toBeNull();
+  });
+
+  it("stays still when the flag was already stored", async () => {
+    const options = withKey();
+    await options.storage.set("beatly-ai-menu-intro", "seen");
+    await setupMenu(options);
+    await openMenu();
+    await askRow();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.queryByTestId("ask-ai-glow")).toBeNull();
   });
 });

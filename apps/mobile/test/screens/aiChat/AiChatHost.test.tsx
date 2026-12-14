@@ -64,7 +64,13 @@ function holdTimings() {
 function Opener() {
   const chat = useAiChat();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="open chat" onPress={chat.open}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="open chat"
+      onPress={() => {
+        chat.open();
+      }}
+    >
       <Text>behind</Text>
     </Pressable>
   );

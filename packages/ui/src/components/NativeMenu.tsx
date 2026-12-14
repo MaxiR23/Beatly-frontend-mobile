@@ -32,6 +32,7 @@ const sfSymbol: Partial<Record<IconName, SFSymbol>> = {
   info: "info.circle",
   flag: "flag",
   x: "minus.circle",
+  sparkles: "sparkles",
 };
 
 export function isNativeMenuAvailable(): boolean {

@@ -1,4 +1,4 @@
-// INFO: motion tokens: the duration scale, the easing of a surface entering and leaving the screen, the one spring used app-wide, the opacity a pressed control drops to, the scale a paused player cover drops to, the scale the player drops to behind the open sheet, the scale a control enters from, the detail play button's fade, shrink and scale-in durations, the now playing bars' fall, loop periods and static heights, the points the sheet handle rises in each bounce of its nudge, the thresholds of the vertical drag (the player's close, the sheet's open and close), the speed and rest of a scrolling title, the edge zone and speed of a reorder list's auto-scroll, the scroll each detail header layer takes to fade, the scale the hero cover shrinks to, the share of a fade the top bar leads by, the chat's typing dots, the detail entry cascade's duration, stagger, offset, first row step and post-navigation delay, how long a brief notice stays, how long each onboarding phrase stays, the logo's lowest bar scale and each bar's period, and how long a picture loaded from the network fades in.
+// INFO: motion tokens: the duration scale, the easing of a surface entering and leaving the screen, the one spring used app-wide, the opacity a pressed control drops to, the scale a paused player cover drops to, the scale the player drops to behind the open sheet, the scale a control enters from, the detail play button's fade, shrink and scale-in durations, the now playing bars' fall, loop periods and static heights, the points the sheet handle rises in each bounce of its nudge, the thresholds of the vertical drag (the player's close, the sheet's open and close), the speed and rest of a scrolling title, the edge zone and speed of a reorder list's auto-scroll, the scroll each detail header layer takes to fade, the scale the hero cover shrinks to, the share of a fade the top bar leads by, the chat's typing dots, the track menu's AI row first-time animation, the detail entry cascade's duration, stagger, offset, first row step and post-navigation delay, how long a brief notice stays, how long each onboarding phrase stays, the logo's lowest bar scale and each bar's period, and how long a picture loaded from the network fades in.
 export const motion = {
   duration: {
     fast: 150,
@@ -81,6 +81,29 @@ export const motion = {
   },
   // The chat's typing dots: each dot's loop period, the delay between one dot and the next, the points it rises at the top of its loop and the opacity it rests at.
   typing: { period: 1100, stagger: 150, rise: 3, restOpacity: 0.25 },
+  // The first-time animation of the track menu's AI row (milliseconds from the sheet opening): the icon's pop (a bezier, scales and rotations in degrees at the progress shares in at), the badge's pulse ring (repeated, spreading by spread points), the shine band (an ease-in-out bezier, its width as a share of the badge, its skew in degrees, crossing from minus 1.5 to 2.5 of its own width), the three stars' twinkles (a delay each) and the row's fill rising to its peak at peakAt of its duration and settling to rest.
+  aiIntro: {
+    pop: {
+      delay: 250,
+      duration: 750,
+      easing: [0.2, 0, 0, 1],
+      scales: [0.3, 1.3, 0.9, 1],
+      rotations: [-120, 18, -6, 0],
+      at: [0, 0.55, 0.78, 1],
+    },
+    glow: { delay: 550, duration: 1000, repeat: 2, spread: 16 },
+    shine: {
+      delay: 850,
+      duration: 900,
+      easing: [0.42, 0, 0.58, 1],
+      widthShare: 0.4,
+      skew: -20,
+      from: -1.5,
+      to: 2.5,
+    },
+    stars: { delays: [600, 850, 1050], duration: 900, minScale: 0.2 },
+    highlight: { delay: 300, duration: 1800, peakAt: 0.3 },
+  },
   detailCascade: {
     // Milliseconds each block of a detail screen takes to enter (opacity 0 and offset lower, to rest).
     duration: 300,

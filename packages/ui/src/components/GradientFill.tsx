@@ -1,5 +1,5 @@
-// INFO: a linear or radial gradient that fills its parent, and StrokePath, one stroked line drawn by a progress. The parent supplies the
-// size and overflow: "hidden". The only importer of react-native-svg: linear and radial gradient fills and one stroked path.
+// INFO: a linear or radial gradient that fills its parent, StrokePath, one stroked line drawn by a progress, and FillPath, one filled shape. The parent supplies the
+// size and overflow: "hidden". The only importer of react-native-svg: linear and radial gradient fills, one stroked path and one filled path.
 // The svg library drops the alpha of a stop color, so each stop also gets a
 // stopOpacity read from the color's own alpha (a transparent stop fades).
 // With color and stops it draws one color at the given offsets and opacities (the stop opacity times the color's own alpha).
@@ -173,6 +173,20 @@ export function StrokePath({ d, strokeWidth, color, pathLength, progress }: Stro
           outputRange: [pathLength, 0],
         })}
       />
+    </Svg>
+  );
+}
+
+interface FillPathProps {
+  // The path in a 24 by 24 box, stretched to the parent.
+  d: string;
+  color: string;
+}
+
+export function FillPath({ d, color }: FillPathProps) {
+  return (
+    <Svg style={StyleSheet.absoluteFill} viewBox="0 0 24 24" preserveAspectRatio="none">
+      <Path d={d} fill={color} />
     </Svg>
   );
 }

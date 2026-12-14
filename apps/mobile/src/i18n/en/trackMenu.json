@@ -2,6 +2,8 @@
   "more": "More options",
   "close": "Close",
   "items": {
+    "askAi": "Ask about this song",
+    "askAiSubtitle": "History, meaning, fun facts",
     "like": "Like",
     "unlike": "Remove from Liked",
     "addToPlaylist": "Add to a playlist",

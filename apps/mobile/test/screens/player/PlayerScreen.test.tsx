@@ -35,9 +35,11 @@ import {
 
 import { i18n } from "../../../src/adapters/i18n.ts";
 import { resources } from "../../../src/i18n/resources.ts";
+import { AiChatContext, type AiChatLauncher } from "../../../src/screens/aiChat/aiChatContext.ts";
 import { PlayerScreen } from "../../../src/screens/player/PlayerScreen.tsx";
 import { makeCore, stateFlag, tiers, Wrapper } from "../../helpers/core.tsx";
 import { Insets } from "../../helpers/insets.tsx";
+import { activeAi } from "../aiChat/aiChatHelpers.tsx";
 import { flatStyle } from "../../helpers/flatStyle.ts";
 
 const mockBack = jest.fn();
@@ -679,6 +681,33 @@ describe("PlayerScreen", () => {
     await start(ctx);
     expect(screen.getByText(es.player.playingFrom)).toBeTruthy();
     expect(screen.getByRole("button", { name: es.player.shuffle })).toBeTruthy();
+  });
+});
+
+describe("ask the AI from the player's menu", () => {
+  it("closes the player first and then opens the chat about that track", async () => {
+    const ai = activeAi();
+    const ctx = makeCore({ aiKeyStore: ai.aiKeyStore, storage: ai.storage });
+    const open = jest.fn<AiChatLauncher["open"]>();
+    await render(
+      <Wrapper core={ctx.core}>
+        <Insets>
+          <AiChatContext.Provider value={{ open }}>
+            <PlayerScreen />
+          </AiChatContext.Provider>
+        </Insets>
+      </Wrapper>,
+    );
+    await act(async () => {
+      await ctx.playback.playList([track("1")], 0, album);
+    });
+    await fireEvent.press(screen.getByRole("button", { name: en.trackMenu.more }));
+    await fireEvent.press(await screen.findByRole("button", { name: en.trackMenu.items.askAi }));
+    expect(open).toHaveBeenCalledWith({ track: track("1") });
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(mockBack.mock.invocationCallOrder[0]).toBeLessThan(
+      open.mock.invocationCallOrder[0] ?? 0,
+    );
   });
 });
 

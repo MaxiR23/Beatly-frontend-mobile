@@ -54,6 +54,8 @@ No Beatly route is read in this screen. It calls `core.aiChat.ask` (ADR 039 (b))
 
 ## Navigation
 
+Opened from the track menu's first item (`track-menu.md`), the chat is about that song: the song is fixed for the session (the one the user chose, not what is playing), sent as the context with the newest message as the tab's song is. The card says "About this song" (`aiChat:aboutThisSong`) instead of "Now playing" and draws the now playing bars only while that song is the loaded one; the heading is the song heading, the subheading is `song.subheadingMenu` ("Preguntame sobre esta canción, o pedime una playlist."), with the song's four suggestions and placeholder. From the player the player closes first. Opened by the tab it follows what is playing, as above.
+
 Opened by the AI tab, which exists only while the chosen AI has a key that works. It is not a route: a root host draws it over everything, so the app behind scales with it. Closed with the arrow or the Android back button; it closes by itself if the key is removed. The route `/ai` only redirects to the home.
 
 ## i18n namespace

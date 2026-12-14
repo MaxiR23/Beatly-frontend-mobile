@@ -1,5 +1,5 @@
-// INFO: the AI chat, full screen: a header (close arrow, the AI's mark and "Early Beta"), the song now playing as context when one is loaded, a list that sits at the bottom with its empty state (a heading, a subheading and four labelled suggestions, the set of a song or the general one, entering like the detail cascade) or the conversation (each new message entering the same way; the AI's text drawn as plain text, never as links, markup or a selectable run), the typing indicator while an answer is on its way, and the message field with its line under it. A failed answer is an AI message, with its retry when the message can be sent again. The conversation lives in this component's state only: it is gone when the screen unmounts. A playlist reply draws its intro line with the title until its card exists. Android back closes it like the arrow.
-import { AI_MAX_MESSAGE_CHARS, type AiTrackContext } from "@beatly/core";
+// INFO: the AI chat, full screen: a header (close arrow, the AI's mark and "Early Beta"), the song as context (the one now playing when one is loaded, or the one the track menu opened it about, with its bars only while it is the loaded one), a list that sits at the bottom with its empty state (a heading, a subheading and four labelled suggestions, the set of a song or the general one, entering like the detail cascade) or the conversation (each new message entering the same way; the AI's text drawn as plain text, never as links, markup or a selectable run), the typing indicator while an answer is on its way, and the message field with its line under it. A failed answer is an AI message, with its retry when the message can be sent again. The conversation lives in this component's state only: it is gone when the screen unmounts. A playlist reply draws its intro line with the title until its card exists. Android back closes it like the arrow.
+import { AI_MAX_MESSAGE_CHARS, type AiTrackContext, type PlayableTrack } from "@beatly/core";
 import { border, color, layout, radius, spacing } from "@beatly/ui";
 import {
   Cascade,
@@ -34,15 +34,20 @@ import { useReduceMotion } from "../player/useReduceMotion.ts";
 import { generalSuggestions, songSuggestions } from "./suggestions.ts";
 
 interface AiChatScreenProps {
+  // The song the chat was opened about (from the track menu), fixed for the session; null follows what is playing.
+  track?: PlayableTrack | null;
   onRequestClose: () => void;
 }
 
-export function AiChatScreen({ onRequestClose }: AiChatScreenProps) {
+export function AiChatScreen({ track: fixed = null, onRequestClose }: AiChatScreenProps) {
   const t = useT("aiChat");
   const tc = useT("common");
   const insets = useWindowInsets();
   const reduceMotion = useReduceMotion();
-  const track = usePlayback((state) => state.current);
+  const playing = usePlayback((state) => state.current);
+  const track = fixed ?? playing;
+  // The bars follow playback only when the card's song is the one loaded.
+  const showBars = fixed === null || playing?.trackId === fixed.trackId;
   const status = usePlayback((state) => state.status);
   const [text, setText] = useState("");
   const list = useRef<ScrollViewInstance>(null);
@@ -154,17 +159,19 @@ export function AiChatScreen({ onRequestClose }: AiChatScreenProps) {
           />
           <View style={styles.contextText}>
             <Text variant="meta" tone="secondary">
-              {t("nowPlaying")}
+              {t(fixed === null ? "nowPlaying" : "aboutThisSong")}
             </Text>
             <Text variant="rowTitle" numberOfLines={1}>
               {t("nowPlayingLine", { title: track.title, artist })}
             </Text>
           </View>
-          <NowPlayingBars
-            state={status === "playing" ? "playing" : "paused"}
-            reduceMotion={reduceMotion}
-            tone="ai"
-          />
+          {showBars ? (
+            <NowPlayingBars
+              state={status === "playing" ? "playing" : "paused"}
+              reduceMotion={reduceMotion}
+              tone="ai"
+            />
+          ) : null}
         </View>
       ) : null}
 
@@ -185,7 +192,13 @@ export function AiChatScreen({ onRequestClose }: AiChatScreenProps) {
                 {t(withSong ? "song.heading" : "general.heading")}
               </Text>
               <Text tone="secondary" align="center">
-                {t(withSong ? "song.subheading" : "general.subheading")}
+                {t(
+                  withSong
+                    ? fixed === null
+                      ? "song.subheading"
+                      : "song.subheadingMenu"
+                    : "general.subheading",
+                )}
               </Text>
             </View>
             <View style={styles.suggestions}>

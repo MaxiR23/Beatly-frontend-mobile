@@ -293,6 +293,12 @@ export type {
   AiCoverSeenOutcome,
   AiCoverSeenService,
 } from "./services/aiCoverSeen.ts";
+export { AI_MENU_INTRO_KEY, createAiMenuIntroService } from "./services/aiMenuIntro.ts";
+export type {
+  AiMenuIntroFailure,
+  AiMenuIntroOutcome,
+  AiMenuIntroService,
+} from "./services/aiMenuIntro.ts";
 export { AUTOPLAY_KEY, createAutoplayService } from "./services/autoplay.ts";
 export type { AutoplayOutcome, AutoplayService } from "./services/autoplay.ts";
 export { ONBOARDING_MARK_KEY, createOnboardingMarkService } from "./services/onboardingMark.ts";

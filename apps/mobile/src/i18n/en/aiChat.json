@@ -2,10 +2,12 @@
   "title": "Early Beta",
   "close": "Close",
   "nowPlaying": "Now playing",
+  "aboutThisSong": "About this song",
   "nowPlayingLine": "{{title}} · {{artist}}",
   "song": {
     "heading": "What do you want to know?",
-    "subheading": "Ask me about the song that's playing, or ask me for a playlist."
+    "subheading": "Ask me about the song that's playing, or ask me for a playlist.",
+    "subheadingMenu": "Ask me about this song, or ask me for a playlist."
   },
   "general": {
     "heading": "What do you want to hear?",

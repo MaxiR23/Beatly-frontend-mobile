@@ -70,6 +70,7 @@ import type {
 } from "@beatly/core";
 import {
   createAiCoverSeenService,
+  createAiMenuIntroService,
   createAiKeyService,
   createPlaybackController,
   createAutoplayService,
@@ -1075,6 +1076,7 @@ export function makeCore(
     profile: { getMyProfile, updateMyProfile },
     publicShare: { getGenrePlaylist },
     aiCoverSeen: createAiCoverSeenService({ storage, log }),
+    aiMenuIntro: createAiMenuIntroService({ storage, log }),
     autoplay: createAutoplayService({ storage, log }),
     recentSearches: createRecentSearchesService({ storage, log }),
     recommendations: { generate: generateRecommendations },

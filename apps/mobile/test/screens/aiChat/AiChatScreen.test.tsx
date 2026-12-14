@@ -8,6 +8,7 @@
 // What is covered:
 // - the header: the close arrow calling onRequestClose and "Early Beta"; the Android back doing the same
 // - with a track loaded: "Now playing" with its line, the bars in the AI's accent, the song heading and subheading and the four labelled suggestions in order, the song placeholder; with none: no card and the general set and placeholder
+// - opened about a song from the track menu: "About this song", that song as context and its suggestions, the menu subheading, the bars only while it is the loaded one
 // - a suggestion sending its translated label, the user's bubble, the typing indicator with its label while an answer is on its way, the answer bubble, the message field sending and clearing
 // - the track context and the history passed to the chat service
 // - AI text drawn as plain text: markup and a link in a reply are shown as written and nothing in the bubble is a link
@@ -18,7 +19,7 @@
 //
 // SEE: apps/mobile/src/screens/aiChat/AiChatScreen.tsx
 
-import type { AiAskOutcome } from "@beatly/core";
+import type { AiAskOutcome, PlayableTrack } from "@beatly/core";
 import { color } from "@beatly/ui";
 import { afterEach, beforeAll, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
@@ -43,7 +44,13 @@ afterEach(() => {
 });
 
 async function setup(
-  options: { outcomes?: readonly AiAskOutcome[]; withTrack?: boolean; hold?: boolean } = {},
+  options: {
+    outcomes?: readonly AiAskOutcome[];
+    withTrack?: boolean;
+    hold?: boolean;
+    // The song the chat was opened about from the track menu.
+    fixed?: PlayableTrack;
+  } = {},
 ) {
   const queue = [...(options.outcomes ?? [])];
   const release: { current: (outcome: AiAskOutcome) => void } = { current: () => undefined };
@@ -64,7 +71,7 @@ async function setup(
   await render(
     <Wrapper core={ctx.core}>
       <Insets>
-        <AiChatScreen onRequestClose={onRequestClose} />
+        <AiChatScreen track={options.fixed ?? null} onRequestClose={onRequestClose} />
       </Insets>
     </Wrapper>,
   );
@@ -125,6 +132,35 @@ describe("the empty state", () => {
       `${en.tags.playlist}, ${en.suggestions.workout}`,
     ]);
     expect(field().props.placeholder).toBe(en.placeholder.song);
+  });
+
+  it("opened about a song: the card says 'About this song', the song set and the menu subheading, and sends that song as context", async () => {
+    const { aiAsk } = await setup({
+      fixed: { ...track, title: "Other Song", album: "Other Album" },
+    });
+    const card = screen.getByTestId("ai-chat-now-playing");
+    expect(within(card).getByText(en.aboutThisSong)).toBeTruthy();
+    expect(within(card).queryByText(en.nowPlaying)).toBeNull();
+    expect(within(card).getByText("Other Song · Ann, Bo")).toBeTruthy();
+    // Nothing is loaded in the player, so the card has no bars.
+    expect(within(card).queryAllByTestId("now-playing-bar")).toHaveLength(0);
+    expect(screen.getByText(en.song.heading)).toBeTruthy();
+    expect(screen.getByText(en.song.subheadingMenu)).toBeTruthy();
+    expect(screen.queryByText(en.song.subheading)).toBeNull();
+    expect(field().props.placeholder).toBe(en.placeholder.song);
+    await fireEvent.press(
+      screen.getByRole("button", { name: `${en.tags.song}, ${en.suggestions.lyrics}` }),
+    );
+    expect(aiAsk.mock.calls[0]?.[0]).toMatchObject({
+      context: { title: "Other Song", artist: "Ann, Bo", album: "Other Album" },
+    });
+  });
+
+  it("opened about the song that is loaded: the card keeps its bars", async () => {
+    await setup({ withTrack: true, fixed: track });
+    const card = screen.getByTestId("ai-chat-now-playing");
+    expect(within(card).getByText(en.aboutThisSong)).toBeTruthy();
+    expect(within(card).getAllByTestId("now-playing-bar")).toHaveLength(3);
   });
 
   it("draws the general set and no card while nothing is loaded", async () => {

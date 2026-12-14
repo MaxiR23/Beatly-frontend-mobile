@@ -47,6 +47,7 @@ export { Chip } from "./components/Chip.tsx";
 export { Cover } from "./components/Cover.tsx";
 export { Picture, prefetchPicture, type PictureSource } from "./components/Picture.tsx";
 export { GradientFill } from "./components/GradientFill.tsx";
+export { AskAiRow } from "./components/AskAiRow.tsx";
 export { AiCover } from "./components/AiCover.tsx";
 export { DetailActions } from "./components/DetailActions.tsx";
 export { IconButton } from "./components/IconButton.tsx";

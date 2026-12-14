@@ -46,6 +46,12 @@ export const color = {
     label: "#C4B5FD",
     accent: "#A78BFA",
     badge: ["#5B86E5", "#7C5CE6", "#A855F7"],
+    // The track menu's AI row: its resting fill, the brighter fill it passes through on its first-time animation, the pulse ring around its badge, the shine band across the badge (transparent, bright, transparent) and the three twinkling stars (violet, blue, pink).
+    highlight: "rgba(124, 92, 230, 0.14)",
+    highlightPeak: "rgba(124, 92, 230, 0.32)",
+    glow: "rgba(168, 85, 247, 0.75)",
+    shine: ["rgba(255, 255, 255, 0)", "rgba(255, 255, 255, 0.7)", "rgba(255, 255, 255, 0)"],
+    stars: ["#C4B5FD", "#93C5FD", "#F0ABFC"],
   },
   overlay: {
     backdrop: "rgba(0, 0, 0, 0.6)",
