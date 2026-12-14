@@ -1,8 +1,11 @@
-// INFO: image and mosaic are the tiers of a track's thumbnail_url and of each thumbnail_urls element; a playlist as POST /playlists returns it, and the item of GET /playlists, which adds thumbnail_urls: up to four cover urls for the mosaic, [] when the playlist has none; the endpoint has no single thumbnail_url; the detail adds total_count and total_duration_seconds to the list item (thumbnail_urls included) and serves GET /playlists/{id}; the liked playlist has the same fields without thumbnail_urls and serves GET /playlists/liked; a playlist track is the item of the three /tracks routes; owned-with-track returns the ids of the caller's playlists that hold a track, a song's artists follow the track artists rule.
+// INFO: every playlist carries its source (user or ai) and its cover ({family, hue} on an AI playlist, null otherwise); image and mosaic are the tiers of a track's thumbnail_url and of each thumbnail_urls element; a playlist as POST /playlists returns it, and the item of GET /playlists, which adds thumbnail_urls: up to four cover urls for the mosaic, [] when the playlist has none; the endpoint has no single thumbnail_url; the detail adds total_count and total_duration_seconds to the list item (thumbnail_urls included) and serves GET /playlists/{id}; the liked playlist has the same fields without thumbnail_urls and serves GET /playlists/liked; a playlist track is the item of the three /tracks routes; owned-with-track returns the ids of the caller's playlists that hold a track, a song's artists follow the track artists rule.
 import { z } from "zod";
 
+import { aiCoverSchema } from "./aiReply.ts";
 import { trackArtistsSchema } from "./search.ts";
 import { imageTiersSchema } from "./image.ts";
+
+export const playlistSourceSchema = z.enum(["user", "ai"]);
 
 export const playlistSchema = z.object({
   id: z.string(),
@@ -12,6 +15,8 @@ export const playlistSchema = z.object({
   is_public: z.boolean(),
   created_at: z.string(),
   updated_at: z.string(),
+  source: playlistSourceSchema,
+  cover: aiCoverSchema.nullable(),
 });
 
 export type Playlist = z.infer<typeof playlistSchema>;

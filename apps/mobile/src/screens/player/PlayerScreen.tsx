@@ -26,6 +26,7 @@ import { FailureState } from "../failure/FailureState.tsx";
 import { formatDuration } from "../search/formatDuration.ts";
 import { TrackMenuButton } from "../trackMenu/TrackMenuButton.tsx";
 import { useTrackMenu } from "../trackMenu/trackMenuContext.ts";
+import { useAiChat } from "../aiChat/aiChatContext.ts";
 import { TrackMenuHost } from "../trackMenu/TrackMenuHost.tsx";
 import { playerCoverSize } from "./playerCover.ts";
 import { PlayerSheet } from "./PlayerSheet.tsx";
@@ -66,6 +67,7 @@ export function PlayerScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const playback = usePlaybackActions();
+  const aiChat = useAiChat();
   const state = usePlayback((s) => s);
   const { current, source, status } = state;
   const wash = current?.image?.color ?? null;
@@ -155,6 +157,11 @@ export function PlayerScreen() {
         }}
         onOpenAlbum={(id) => {
           openInTab("/album/[id]", id);
+        }}
+        onAskAi={(track) => {
+          // The native player modal sits above the chat: close it first, like the album and the artist.
+          close();
+          aiChat.open({ track });
         }}
         bottomInset={insets.bottom}
       >

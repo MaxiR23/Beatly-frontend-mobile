@@ -1,8 +1,9 @@
-// INFO: the items the track menu offers for one track, in order, only those that apply: like or remove from liked and add to a playlist when the track carries what their routes require, go to the artist (the first one, when it has an id) and the album when they are known, credits always, remove from this playlist inside an own playlist, and report a problem always, last.
+// INFO: the items the track menu offers for one track, in order, only those that apply: ask the AI about the song first, only while the AI is active, like or remove from liked and add to a playlist when the track carries what their routes require, go to the artist (the first one, when it has an id) and the album when they are known, credits always, remove from this playlist inside an own playlist, and report a problem always, last.
 import { addTrackInputOf, likeInputOf, type PlayableTrack } from "@beatly/core";
 import type { IconName } from "@beatly/ui/native";
 
 export type TrackMenuItemKey =
+  | "askAi"
   | "like"
   | "unlike"
   | "addToPlaylist"
@@ -25,9 +26,12 @@ export interface TrackMenuItem {
 
 export function trackMenuItems(
   track: PlayableTrack,
-  ctx: { liked: boolean; ownPlaylistId: string | null },
+  ctx: { liked: boolean; ownPlaylistId: string | null; aiActive: boolean },
 ): TrackMenuItem[] {
   const items: TrackMenuItem[] = [];
+  if (ctx.aiActive) {
+    items.push({ key: "askAi", labelKey: "items.askAi", icon: "sparkles", destructive: false });
+  }
   if (likeInputOf(track) !== null) {
     items.push(
       ctx.liked

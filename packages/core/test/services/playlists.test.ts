@@ -27,6 +27,8 @@
 // - listLikedTracks sends the cursor and drops a stale cursor on invalid_cursor
 // - listPlaylistsWithTrack returns the ids of the playlists that hold a track, or [] when none
 // - addTrackToPlaylist posts the whole body, counts track_already_in_playlist as added and surfaces other reasons
+// - createAiPlaylist posts source ai, the cover and the found songs as tracks in one request, surfaces order_key_conflict and fails with a timeout, network or schema outcome
+// - A playlist reads its source and cover, and fails the schema without a cover or with an unknown source
 // - createPlaylistWithTrack creates then adds, and stops after a failed create
 // - removeTrackFromPlaylist deletes the track, also when it was not there
 // - moveTrack posts the 1-based positions, surfaces its listed reasons and fails with a timeout, network or schema outcome
@@ -70,6 +72,8 @@ const withCover = {
   updated_at: "2026-01-02T00:00:00Z",
   thumbnail_urls: ["test://img/1", "test://img/2", "test://img/3", "test://img/4"],
   mosaic: [tiers("1"), tiers("2"), tiers("3"), tiers("4")],
+  source: "user",
+  cover: null,
 };
 const withoutCover = {
   ...withCover,
@@ -92,6 +96,8 @@ const created = {
   is_public: true,
   created_at: "2026-02-01T00:00:00Z",
   updated_at: "2026-02-01T00:00:00Z",
+  source: "user",
+  cover: null,
 };
 
 function setup(handler: Handler, post: Handler = never) {
@@ -265,6 +271,137 @@ describe("createPlaylist", () => {
   });
 });
 
+const aiSong = (n: number) => ({
+  track_id: `t${String(n)}`,
+  title: `Song ${String(n)}`,
+  artists: [
+    { id: "ar1", name: "Artist" },
+    { id: null, name: "Guest" },
+  ],
+  album: "Album",
+  album_id: "al1",
+  duration_seconds: 200,
+  thumbnail_url: `test://img/t${String(n)}`,
+  image: tiers(`t${String(n)}`),
+});
+const aiCreated = {
+  ...created,
+  title: "Night drive",
+  description: null,
+  is_public: false,
+  source: "ai",
+  cover: { family: "noche", hue: 5 },
+};
+const aiInput = {
+  title: "Night drive",
+  cover: { family: "noche", hue: 5 },
+  songs: [aiSong(1), aiSong(2)],
+} as const;
+
+describe("createAiPlaylist", () => {
+  it("posts title, is_public false, source ai, the cover and the found songs as tracks, and returns the playlist with its cover", async () => {
+    const { service, http } = setup(never, () => ({ body: { ok: true, data: aiCreated } }));
+    const outcome = await service.createAiPlaylist(aiInput);
+    expect(outcome).toEqual({ kind: "success", maxAgeSeconds: 0, data: aiCreated });
+    expect(http.requests).toHaveLength(1);
+    expect(http.requests[0]?.url).toBe("test://api/playlists");
+    expect(JSON.parse(http.requests[0]?.body ?? "")).toEqual({
+      title: "Night drive",
+      is_public: false,
+      source: "ai",
+      cover: { family: "noche", hue: 5 },
+      tracks: [1, 2].map((n) => ({
+        track_id: `t${String(n)}`,
+        title: `Song ${String(n)}`,
+        artists: [
+          { id: "ar1", name: "Artist" },
+          { id: null, name: "Guest" },
+        ],
+        album: "Album",
+        album_id: "al1",
+        thumbnail_url: `test://img/t${String(n)}`,
+        duration_seconds: 200,
+      })),
+    });
+  });
+
+  it("surfaces order_key_conflict as an api failure", async () => {
+    const { service } = setup(never, () => ({
+      status: 409,
+      body: { ok: false, reason: "order_key_conflict" },
+    }));
+    expect(await service.createAiPlaylist(aiInput)).toEqual({
+      kind: "api_failure",
+      reason: "order_key_conflict",
+    });
+  });
+
+  it("fails with a timeout outcome when the API does not answer", async () => {
+    vi.useFakeTimers();
+    const { service } = setup(never, never);
+    const pending = service.createAiPlaylist(aiInput);
+    await vi.advanceTimersByTimeAsync(DEFAULT_TIMEOUT_MS + 1);
+    expect(await pending).toEqual({ kind: "transport_failure", cause: "timeout" });
+  });
+
+  it("fails with a network outcome when the request cannot be sent", async () => {
+    const { service } = setup(never, () => Promise.reject(new Error("offline")));
+    expect(await service.createAiPlaylist(aiInput)).toEqual({
+      kind: "transport_failure",
+      cause: "network",
+    });
+  });
+
+  it("fails with a schema outcome when the created playlist has no cover key", async () => {
+    const withoutCoverKey: Record<string, unknown> = { ...aiCreated };
+    delete withoutCoverKey.cover;
+    const { service } = setup(never, () => ({ body: { ok: true, data: withoutCoverKey } }));
+    expect(await service.createAiPlaylist(aiInput)).toEqual({
+      kind: "transport_failure",
+      cause: "schema",
+    });
+  });
+});
+
+describe("playlist source and cover", () => {
+  it("a listed AI playlist carries its source and cover", async () => {
+    const page = { limit: 50, next_cursor: null, has_more: false, total: 1 };
+    const ai = { ...withCover, source: "ai", cover: { family: "calma", hue: -10 } };
+    const { service } = setup(() => ({ body: pageBody([ai], page) }));
+    const outcome = await service.listPlaylists(null);
+    expect(outcome.kind === "success" && outcome.data.items).toEqual([ai]);
+  });
+
+  it("fails with a schema outcome when a listed playlist has no cover", async () => {
+    const page = { limit: 50, next_cursor: null, has_more: false, total: 1 };
+    const broken: Record<string, unknown> = { ...withCover };
+    delete broken.cover;
+    const { service } = setup(() => ({ body: pageBody([broken], page) }));
+    expect(await service.listPlaylists(null)).toEqual({
+      kind: "transport_failure",
+      cause: "schema",
+    });
+  });
+
+  it("a detail with a source outside user and ai fails with a schema outcome", async () => {
+    const { service } = setupDetail("/playlists/p1", () => ({
+      body: { ok: true, data: { ...detail, source: "robot" } },
+    }));
+    expect(await service.getPlaylist("p1")).toEqual({
+      kind: "transport_failure",
+      cause: "schema",
+    });
+  });
+
+  it("a detail reads an AI source and its cover", async () => {
+    const ai = { ...detail, source: "ai", cover: { family: "verano", hue: 0 } };
+    const { service } = setupDetail("/playlists/p1", () => ({ body: { ok: true, data: ai } }));
+    const outcome = await service.getPlaylist("p1");
+    expect(outcome.kind === "success" && outcome.data.source).toBe("ai");
+    expect(outcome.kind === "success" && outcome.data.cover).toEqual({ family: "verano", hue: 0 });
+  });
+});
+
 function setupDetail(route: string, handler: Handler) {
   const http = createFakeHttp({ [`GET ${route}`]: handler }, BASE_URL);
   const client = createHttpClient({
@@ -291,6 +428,8 @@ const likedDetail = {
   description: null,
   total_count: 0,
   total_duration_seconds: 0,
+  source: "user",
+  cover: null,
 };
 const track = {
   track_id: "t1",

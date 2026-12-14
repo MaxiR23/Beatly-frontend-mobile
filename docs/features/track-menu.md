@@ -12,6 +12,8 @@ cover; every artist is sent, a later one with id null included), Add to a playli
 Go to album needs an album id. Credits and Report a problem are always offered. The player also draws a heart beside the title with the
 same rule as Like (`likes.md`).
 
+While the chosen AI has a key that works (`useAiActive`), the menu offers one more item, first: Ask about this song ("Preguntar sobre esta canción", subtitle "Historia, significado, datos curiosos"; `trackMenu:items.askAi`, `.askAiSubtitle`), for any track. It opens the chat about that track (`ai-chat.md`), fixed as the chat's context for the session. From the player the player closes first and then the chat opens, the way Go to artist and Go to album close it before opening a detail (the native player modal sits above any root overlay). Without a key the item does not exist.
+
 Every screen with track rows (album, playlist, artist, search, the player's up next and related) renders one
 `TrackMenuHost`, which owns the sheets and a brief notice, and one `TrackMenuButton` per row.
 
@@ -23,6 +25,7 @@ Token names only.
 - Menu sheet: a `Sheet` on a `GlassSurface` `sheet` on iOS (attached to the bottom and side edges, `radius.xl` top corners, `spacing.xl` padding, `spacing.lg` gap): a `MediaRow` header
   with the track (its song row draws `image.small`), then one `ActionRow` per item, with no gap between them (on Android the divider under the header has `spacing.sm` below it), (`layout.controlHeight` tall, `layout.gap` between the icon and the label,
   `typography.body`, the icon at `icon.size.md`; the heart filled when liked; Remove from this playlist in `color.status.error`).
+- Ask about this song (`AskAiRow`, the sheet only): first, highlighted, `spacing.sm` outside the icon column of the rows around it, `layout.actionRowHeightAndroid` tall, `radius.md`, `spacing.sm` padding, `color.ai.highlight` fill. A `layout.aiRowBadge` badge (`radius.sm`, the diagonal gradient `color.ai.badge`, a white `sparkles` at `icon.size.sm`), `spacing.lg` before the text: the label in `typography.subtitle` over the subtitle in `typography.meta`, `color.text.secondary`.
 - Playlist picker: a `Sheet` kept `topInset` below the status bar; `typography.subtitle` title, a New playlist `MediaRow` (`size="medium"`,
   the plus tile), then the playlists as `MediaRow`s of `layout.rowCoverMedium`; a playlist that holds the track has a trailing
   check in `color.status.success` and is not pressable. The new playlist form is an `Input`, Cancel and Create as `Button`s of shape `field`.
@@ -37,12 +40,19 @@ Token names only.
 - Android: the notice is the Material 3 snackbar (`color.surface.inverse`, `radius.xs`, no glyph); iOS keeps the glass bar with the check or the x (ADR 027).
 
 - iOS with the `ExpoUI` native module: the system menu (`NativeMenu`, `@expo/ui`, ADR 023), one button per item with an SF Symbol, the remove item destructive (red). The three dots take `color.text.primary` through the `Host` seed color, like the other icons, never the system tint. The button keeps a `layout.controlHeight` square with the dots centered in it, in the player header and in every row. The whole square is the trigger (the label carries the same frame and a rectangle content shape), not only the glyph.
+- Ask about this song on the iOS system menu: first, with the label and the SF Symbol `sparkles`, and nothing else. The system menu cannot draw a subtitle, a highlighted row or an animated icon (plan decision D17), so those exist only in the sheet. The first-time animation is therefore never played from the iOS menu and never sets its flag; it is set only when the sheet shows the row animating.
 - Android, and any build without the `ExpoUI` module (an old development build): the `Sheet` with `ActionRow`s; the button draws three vertical dots on Android and the horizontal ellipsis on iOS without the module (ADR 027).
 - The sheets open from inside the player route, which is a native `transparentModal`.
 
+## First-time animation of the AI item
+
+The first time the user opens the sheet with the Ask about this song item, its icon plays once (`motion.aiIntro`, from `docs/design/ai/track-menu/TrackMenu.dc.html`, all on the native driver), and never again on that device: the icon spins in and settles with a bounce (`pop`), a shine band crosses the badge (`shine`), a violet ring pulses out of the badge twice (`glow`, `color.ai.glow`), three small stars twinkle at its corners (`stars`, `color.ai.stars`, `layout.aiStars`) and the row's fill rises to `color.ai.highlightPeak` and settles at `color.ai.highlight` (`highlight`). Under reduce motion, or once it has played, everything rests: no pulse, no shine, no stars, the resting fill.
+
+The flag is `beatly-ai-menu-intro` (`"seen"`) in the app's storage, read through `core.aiMenuIntro` and `useAiMenuIntro` (device data: it runs offline, has no `Cache-Control` and no max-age). The row calls `started()` as its animation starts; the cache turns to seen at once, so the next open is still, and the storage write follows. A flag that cannot be read leaves the row still; one that cannot be written replays the animation on the next launch. The animation runs to its end even though the flag turns to seen when it starts.
+
 ## States
 
-The picker:
+The picker (a playlist the AI made draws its family `AiCover` at rest in place of its mosaic):
 
 | State            | What is drawn                                                                                                                                                                        | i18n keys                                                                                                         |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
@@ -86,9 +96,11 @@ Go to artist and Go to album push `/artist/[id]` and `/album/[id]` in the curren
 
 ## i18n namespace
 
-`trackMenu` (`items.report` included), `common`, `bugReports` and `player:artistSeparator`.
+`trackMenu` (`items.report` and `items.askAi`, `items.askAiSubtitle` included), `aiChat` (what the chat draws when opened with a song), `common`, `bugReports` and `player:artistSeparator`.
 
 ## Checked by hand
+
+Left to verify by hand on a device: the first-time animation of the AI item in the sheet (the spin, the shine, the two pulses, the three stars, the fill's peak) and its timings against the mockup, that it plays once and not on the next open or after a relaunch, that it is still under the system Reduce Motion setting, that the ring is not clipped on Android, and that the iOS system menu shows the item first with the sparkles symbol and no highlight; opening the chat from the player's menu (the player closing, then the chat rising).
 
 - VoiceOver on the iPhone: the error of a field or a form announced when it appears and again on a repeated failure, and focusing a field reading its label and then its error.
 

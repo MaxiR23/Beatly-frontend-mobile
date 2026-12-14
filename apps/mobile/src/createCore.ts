@@ -1,7 +1,12 @@
 // INFO: wires the adapters and the services once, at app start; takes no argument so route tests can replace this module.
 import {
   createActivityService,
+  createAiChatService,
+  createAiCoverSeenService,
+  createAiFeedbackDayService,
   createAiKeyService,
+  createAiMenuIntroService,
+  createAiService,
   createAlbumService,
   createArtistsService,
   createAutoplayService,
@@ -30,7 +35,12 @@ import {
 } from "@beatly/core";
 import type {
   ActivityService,
+  AiChatService,
+  AiCoverSeenService,
+  AiFeedbackDayService,
   AiKeyService,
+  AiMenuIntroService,
+  AiService,
   AlbumService,
   ArtistsService,
   AuthPort,
@@ -70,7 +80,12 @@ import { readPublicEnv } from "./env.ts";
 import { resolveOnlyOnline } from "./queries/onlineManager.ts";
 
 export interface Core {
+  readonly aiChat: AiChatService;
+  readonly aiCoverSeen: AiCoverSeenService;
+  readonly aiFeedbackDay: AiFeedbackDayService;
   readonly aiKey: AiKeyService;
+  readonly aiMenuIntro: AiMenuIntroService;
+  readonly ai: AiService;
   readonly activity: ActivityService;
   readonly album: AlbumService;
   readonly artists: ArtistsService;
@@ -138,8 +153,15 @@ export function createCore(): Core {
     device: readDevice(),
     log,
   });
+  // One store adapter for the key's service and for the chat that reads it.
+  const aiKeyStore = createAiKeyStoreAdapter();
   return {
-    aiKey: createAiKeyService({ http, store: createAiKeyStoreAdapter(), log }),
+    ai: createAiService({ client, log }),
+    aiChat: createAiChatService({ http, store: aiKeyStore, storage, log }),
+    aiCoverSeen: createAiCoverSeenService({ storage, log }),
+    aiFeedbackDay: createAiFeedbackDayService({ storage, log }),
+    aiKey: createAiKeyService({ http, store: aiKeyStore, storage, log }),
+    aiMenuIntro: createAiMenuIntroService({ storage, log }),
     activity,
     album: createAlbumService(client),
     artists: createArtistsService(client),

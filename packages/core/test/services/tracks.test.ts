@@ -184,6 +184,7 @@ describe("getUpNext", () => {
     [{ kind: "artist", id: "UCar1", name: "X" }, base],
     [{ kind: "search", id: "daft", name: "daft" }, base],
     [{ kind: "track", id: "t9", name: "Song" }, base],
+    [{ kind: "ai", id: "ai-1-2", name: "Night drive" }, base],
     [null, base],
   ] as const)("sends the source pair of %j as %s", async (source, url) => {
     const { service, http } = setup(() => ({ body: { ok: true, data: upNext } }), route);

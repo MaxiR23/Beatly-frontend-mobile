@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Opinión al cerrar la sesión</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:-apple-system,"SF Pro Text",system-ui,sans-serif;background:#0e0e0e;color:#ffffff}
+@keyframes sheetUp{from{transform:translateY(100%)}to{transform:none}}
+@keyframes scrimIn{from{opacity:0}to{opacity:1}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.sheet{animation:sheetUp .4s cubic-bezier(.05,.7,.1,1) both}.scrim{animation:scrimIn .25s ease-out both}.done{animation:fadeUp .3s cubic-bezier(.05,.7,.1,1) both}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #0e0e0e">
+<div style="padding: 54px 8px 8px; display: flex; align-items: center">
+<span style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></span>
+<span style="flex-grow: 1; margin-right: 44px; text-align: center; font-size: 16px; font-weight: 700">Early Beta</span>
+</div>
+<div style="padding: 120px 16px 0; display: flex; flex-direction: column; gap: 12px">
+<div style="align-self: flex-end; padding: 10px 14px; border-radius: 18px 18px 4px 18px; background: #ffffff; color: #000000; font-size: 15px">Para entrenar, rap americano</div>
+<div style="align-self: flex-start; padding: 10px 14px; border-radius: 18px 18px 18px 4px; background: #1e1e1e; font-size: 15px">Te armé esta playlist: [Nombre]</div>
+</div>
+<div class="scrim" style="position: absolute; inset: 0; background: rgba(0,0,0,0.6)"></div>
+<div class="sheet" style="position: absolute; left: 0; right: 0; bottom: 0; background: #1a1a1a; border-radius: 20px 20px 0 0; padding: 10px 16px 34px; display: flex; flex-direction: column; gap: 16px">
+<div style="width: 36px; height: 5px; border-radius: 9999px; background: rgba(255,255,255,0.25); align-self: center"></div>
+<sc-if value="{{asking}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-size: 20px; font-weight: 800">¿Cómo te fue con Early Beta?</h1>
+<p style="margin: 0; font-size: 14px; line-height: 20px; color: #aaaaaa">Tu opinión nos ayuda a mejorar la IA de Beatly.</p>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{moods}}" as="m" hint-placeholder-count="3">
+<button type="button" aria-pressed="{{m.pressed}}" onClick="{{m.pick}}" style="height: 84px; border-radius: 14px; border: {{m.border}}; background: {{m.bg}}; color: #ffffff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 14px; font-weight: 600; font-family: inherit; cursor: pointer">
+<sc-if value="{{m.isGood}}" hint-placeholder-val="{{ true }}"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M8 14s1.5 2 4 2 4-2 4-2"></path><path d="M9 9h.01"></path><path d="M15 9h.01"></path></svg></sc-if>
+<sc-if value="{{m.isMeh}}" hint-placeholder-val="{{ false }}"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M8 15h8"></path><path d="M9 9h.01"></path><path d="M15 9h.01"></path></svg></sc-if>
+<sc-if value="{{m.isBad}}" hint-placeholder-val="{{ false }}"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M16 16s-1.5-2-4-2-4 2-4 2"></path><path d="M9 9h.01"></path><path d="M15 9h.01"></path></svg></sc-if>
+<span>{{m.label}}</span>
+</button>
+</sc-for>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="more" style="font-size: 12px; color: #aaaaaa">Contanos más (opcional)</label>
+<textarea id="more" rows="3" maxlength="500" placeholder="Qué te gustó o qué cambiarías" style="box-sizing: border-box; border-radius: 12px; border: 1px solid #2a2a2a; background: #1e1e1e; color: #ffffff; padding: 12px 14px; font-size: 15px; font-family: inherit; resize: none"></textarea>
+</div>
+<div style="display: flex; gap: 8px">
+<button type="button" onClick="{{reset}}" style="flex: 1; height: 48px; border-radius: 9999px; border: 1px solid rgba(255,255,255,0.2); background: transparent; color: #ffffff; font-size: 15px; font-weight: 700; font-family: inherit; cursor: pointer">Ahora no</button>
+<button type="button" onClick="{{send}}" disabled="{{noMood}}" style="flex: 1; height: 48px; border-radius: 9999px; border: 0; background: {{sendBg}}; color: #000000; font-size: 15px; font-weight: 700; font-family: inherit; cursor: pointer">Enviar</button>
+</div>
+</sc-if>
+<sc-if value="{{done}}" hint-placeholder-val="{{ false }}">
+<div class="done" style="display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px 0 8px; text-align: center">
+<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="m9 12 2 2 4-4"></path></svg>
+<span style="font-size: 18px; font-weight: 700">¡Gracias!</span>
+<button type="button" onClick="{{reset}}" style="height: 40px; padding: 0 16px; border-radius: 9999px; border: 1px dashed rgba(255,255,255,0.3); background: transparent; color: #aaaaaa; font-size: 13px; font-family: inherit; cursor: pointer">Ver de nuevo</button>
+</div>
+</sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { mood: null, done: false }; }
+  renderVals() {
+    const s = this.state;
+    const list = [{ id: 'good', label: 'Bien' }, { id: 'meh', label: 'Más o menos' }, { id: 'bad', label: 'Mal' }];
+    return {
+      asking: !s.done,
+      done: s.done,
+      noMood: s.mood === null,
+      sendBg: s.mood === null ? 'rgba(255,255,255,0.35)' : '#ffffff',
+      moods: list.map((m) => ({
+        label: m.label,
+        isGood: m.id === 'good', isMeh: m.id === 'meh', isBad: m.id === 'bad',
+        pressed: s.mood === m.id ? 'true' : 'false',
+        border: s.mood === m.id ? '2px solid #A78BFA' : '1px solid #2a2a2a',
+        bg: s.mood === m.id ? 'rgba(124,92,230,0.18)' : '#161616',
+        pick: () => this.setState({ mood: m.id })
+      })),
+      send: () => this.setState({ done: true }),
+      reset: () => this.setState({ mood: null, done: false })
+    };
+  }
+}
+</script>
+</body>
+</html>

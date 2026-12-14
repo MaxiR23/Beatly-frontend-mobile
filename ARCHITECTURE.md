@@ -112,7 +112,7 @@ The list grows by one row per adapter, in the same PR as the adapter,
 and the library's name is added to the adapter-only list in
 `eslint.config.js` in that same PR. The exception is a library that draws UI:
 it has a single importer in `packages/ui` (`Icon.tsx`, `GlassSurface.tsx`,
-`GradientFill.tsx`, `swiftUI.ts`, `BlurFill.tsx`, `AlphaMask.tsx`, `Picture.tsx`),
+`GradientFill.tsx` (gradients and one stroked path), `swiftUI.ts`, `BlurFill.tsx`, `AlphaMask.tsx`, `Picture.tsx`),
 enforced the same way in `eslint.config.js`; see ADR 017, ADR 023, ADR 025, ADR 026 and ADR 029.
 
 ## How a screen gets data
@@ -130,9 +130,17 @@ enforced the same way in `eslint.config.js`; see ADR 017, ADR 023, ADR 025, ADR 
   `http` port, because their endpoints do not answer the envelope; each
   applies its own timeout and never sends the token. The stream resolver
   (`services/streams.ts`, ADR 021) validates the answer with its own zod
-  schema. The AI key service (`services/aiKey.ts`, ADR 038) checks the
-  user's key against the AI provider's fixed models URL and reads only the
-  status.
+  schema. The AI key service (`services/aiKey.ts`, ADR 038, ADR 039) checks the
+  user's key against the chosen AI's fixed models URL (Anthropic, OpenAI
+  or Google, one `AiProviderClient` each over the `http` port) and reads
+  the status and the model list. The chosen AI and model are in the
+  `storage` port (`beatly-ai-selection`); the key, with its AI, is one
+  record in the secure store. The AI chat service (`services/aiChat.ts`,
+  ADR 039) is a fourth caller: it sends one question to the chosen AI
+  through the same `AiProviderClient`s with the key read right before the
+  request, the one system instructions file and one reply format, and
+  validates the reply with zod (`domain/aiReply.ts`) before anything
+  reaches a screen.
 - A **service** (`packages/core/src/services/`) is a use case over the
   client and the other ports: `listPlaylists`, `likeTrack`,
   `playFromQueue`. It returns outcomes; it never throws for an

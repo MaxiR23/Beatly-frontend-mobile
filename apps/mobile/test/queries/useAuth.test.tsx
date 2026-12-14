@@ -45,7 +45,7 @@ function setup(storage = seeded(), aiKeyStore = memoryAiKeyStore(KEY)) {
   );
   client.setQueryData(aiKeyQueryKey, {
     kind: "success",
-    data: { kind: "active", lastFour: "0000" },
+    data: { kind: "active", provider: "claude", lastFour: "0000", model: null, recommended: false },
   });
   return { ctx, client, storage, aiKeyStore, wrapper };
 }
@@ -118,7 +118,7 @@ describe("useSignOut and the AI key", () => {
     // The Settings status read after the sign-out is no key.
     const status = await renderHook(() => useAiKeyStatus(), { wrapper });
     await waitFor(() => {
-      expect(status.result.current.data).toEqual({ kind: "none" });
+      expect(status.result.current.data).toEqual({ kind: "none", provider: "claude" });
     });
   });
 

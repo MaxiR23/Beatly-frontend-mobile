@@ -7,7 +7,7 @@
 //
 // What is covered:
 // apps/mobile/test/screens, apps/mobile/test/queries, apps/mobile/test/providers, apps/mobile/test/app
-// (the AI key service over an in-memory store and an inline http port, the stateful likes mirror, credits, membership, add, create-with-track, remove and move fakes, the activity writes, a play and a recent, the playback controller over an inline player, the up next, lyrics and related fixtures and fakes, the profile and its update, recents, playlists, playlist detail, liked, genre header with its tracks, playlist track, library, library artist entry, library item, the saved read, add and remove, created playlist, genres, new releases, search album and artist fixtures and fakes, the in-memory storage, the autoplay setting, the onboarding mark over the in-memory storage, the onboarding artists, similar artists (empty by default), completion and finish fakes with the recommendations generate and the full recommendations fixture,  the bug reports fixtures and fakes (including the triage fixtures with a reporter, the list and the status update), and the page builder)
+// (the AI key service over an in-memory store and an inline http port, the AI chat as a recorded fake, the stateful likes mirror, credits, membership, add, create-with-track, remove and move fakes, the activity writes, a play and a recent, the playback controller over an inline player, the up next, lyrics and related fixtures and fakes, the profile and its update, recents, playlists, playlist detail, liked, genre header with its tracks, playlist track, library, library artist entry, library item, the saved read, add and remove, created playlist, genres, new releases, search album and artist fixtures and fakes, the in-memory storage, the AI covers seen over it, the autoplay setting, the onboarding mark over the in-memory storage, the onboarding artists, similar artists (empty by default), completion and finish fakes with the recommendations generate and the full recommendations fixture,  the bug reports fixtures and fakes (including the triage fixtures with a reporter, the list and the status update), and the page builder)
 //
 import type {
   ActivityService,
@@ -61,8 +61,18 @@ import type {
   TracksService,
   UpNext,
 } from "@beatly/core";
-import type { AiKeyStorePort, HttpPort, SheetNudgeService } from "@beatly/core";
+import type {
+  AiAskInput,
+  AiAskOutcome,
+  AiKeyStorePort,
+  AiService,
+  HttpPort,
+  SheetNudgeService,
+} from "@beatly/core";
 import {
+  createAiCoverSeenService,
+  createAiFeedbackDayService,
+  createAiMenuIntroService,
   createAiKeyService,
   createPlaybackController,
   createAutoplayService,
@@ -254,6 +264,8 @@ export const playlistFixture: PlaylistListItem = {
   updated_at: "2026-01-02T00:00:00Z",
   thumbnail_urls: ["test://img/1", "test://img/2", "test://img/3", "test://img/4"],
   mosaic: [tiers("1"), tiers("2"), tiers("3"), tiers("4")],
+  source: "user",
+  cover: null,
 };
 
 export const playlistDetailFixture: PlaylistDetail = {
@@ -268,6 +280,8 @@ export const playlistDetailFixture: PlaylistDetail = {
   total_duration_seconds: 4440,
   thumbnail_urls: ["test://img/1", "test://img/2", "test://img/3", "test://img/4"],
   mosaic: [tiers("1"), tiers("2"), tiers("3"), tiers("4")],
+  source: "user",
+  cover: null,
 };
 
 // The liked route sends no thumbnail_urls.
@@ -281,6 +295,8 @@ export const likedDetailFixture: LikedPlaylist = {
   description: null,
   total_count: 0,
   total_duration_seconds: 0,
+  source: "user",
+  cover: null,
 };
 
 export const publicGenrePlaylistFixture: PublicGenrePlaylist = {
@@ -318,6 +334,7 @@ export const likedEntryFixture: LibraryEntry = {
   source: "liked",
   thumbnail_urls: [],
   mosaic: [],
+  cover: null,
 };
 
 export const ownPlaylistEntryFixture: LibraryEntry = {
@@ -330,6 +347,7 @@ export const ownPlaylistEntryFixture: LibraryEntry = {
   source: "user",
   thumbnail_urls: ["test://img/1", "test://img/2", "test://img/3", "test://img/4"],
   mosaic: [tiers("1"), tiers("2"), tiers("3"), tiers("4")],
+  cover: null,
 };
 
 export const savedAlbumEntryFixture: LibraryEntry = {
@@ -342,6 +360,7 @@ export const savedAlbumEntryFixture: LibraryEntry = {
   source: "external",
   thumbnail_urls: [],
   mosaic: [],
+  cover: null,
 };
 
 export const artistEntryFixture: LibraryEntry = {
@@ -354,6 +373,7 @@ export const artistEntryFixture: LibraryEntry = {
   source: "external",
   thumbnail_urls: [],
   mosaic: [],
+  cover: null,
 };
 
 export const savedPlaylistEntryFixture: LibraryEntry = {
@@ -366,6 +386,7 @@ export const savedPlaylistEntryFixture: LibraryEntry = {
   source: "genre",
   thumbnail_urls: [],
   mosaic: [],
+  cover: null,
 };
 
 export const libraryItemFixture: LibraryItem = {
@@ -391,6 +412,8 @@ export const createdPlaylistFixture: Playlist = {
   is_public: false,
   created_at: "2026-02-01T00:00:00Z",
   updated_at: "2026-02-01T00:00:00Z",
+  source: "user",
+  cover: null,
 };
 
 export const genreFixture: Genre = { slug: "pop", name: "Pop", description: null };
@@ -654,7 +677,7 @@ export function makeAuth(overrides: Partial<MockAuth> = {}): MockAuth {
   return { ...baseAuth(), ...overrides };
 }
 
-// An in-memory AI key store for the screen and hook tests; read() shows what is stored.
+// An in-memory AI key store for the screen and hook tests; read() shows what is stored and key() the key inside it.
 export function memoryAiKeyStore(initial: string | null = null) {
   let value = initial;
   const port: AiKeyStorePort = {
@@ -671,6 +694,19 @@ export function memoryAiKeyStore(initial: string | null = null) {
   return {
     port,
     read: () => value,
+    // The key inside the stored record (the store holds the AI and the key as one JSON value); a raw key is its own key.
+    key: (): string | null => {
+      if (value === null) return null;
+      try {
+        const parsed: unknown = JSON.parse(value);
+        if (typeof parsed === "object" && parsed !== null && "key" in parsed) {
+          return typeof parsed.key === "string" ? parsed.key : null;
+        }
+      } catch {
+        return value;
+      }
+      return value;
+    },
   };
 }
 
@@ -733,6 +769,12 @@ export function makeCore(
     updateBugReportStatus?: BugReportsService["updateBugReportStatus"];
     listPlaylists?: PlaylistsService["listPlaylists"];
     createPlaylist?: PlaylistsService["createPlaylist"];
+    // What saving an AI playlist answers; fails with a network cause by default.
+    createAiPlaylist?: PlaylistsService["createAiPlaylist"];
+    // What resolving an AI reply's tracks answers; fails with a network cause by default.
+    resolveTracks?: AiService["resolveTracks"];
+    // What sending feedback answers; succeeds with null by default.
+    sendFeedback?: AiService["sendFeedback"];
     listLibrary?: LibraryService["listLibrary"];
     getSavedState?: LibraryService["getSavedState"];
     saveItem?: LibraryService["saveItem"];
@@ -773,6 +815,8 @@ export function makeCore(
     storage?: StoragePort;
     aiKeyStore?: AiKeyStorePort;
     aiKeyHttp?: HttpPort;
+    // What the AI chat answers; fails with a network cause by default.
+    aiAsk?: (input: AiAskInput) => Promise<AiAskOutcome>;
     sheetNudge?: SheetNudgeService;
     resolve?: StreamResolver["resolve"];
   } = {},
@@ -841,6 +885,18 @@ export function makeCore(
   const createPlaylist = jest.fn<PlaylistsService["createPlaylist"]>(
     options.createPlaylist ??
       (() => Promise.resolve({ kind: "success", data: createdPlaylistFixture, maxAgeSeconds: 0 })),
+  );
+  const createAiPlaylist = jest.fn<PlaylistsService["createAiPlaylist"]>(
+    options.createAiPlaylist ??
+      (() => Promise.resolve({ kind: "transport_failure", cause: "network" })),
+  );
+  const resolveTracks = jest.fn<AiService["resolveTracks"]>(
+    options.resolveTracks ??
+      (() => Promise.resolve({ kind: "transport_failure", cause: "network" })),
+  );
+  const sendFeedback = jest.fn<AiService["sendFeedback"]>(
+    options.sendFeedback ??
+      (() => Promise.resolve({ kind: "success", data: null, maxAgeSeconds: 0 })),
   );
   const listLibrary = jest.fn<LibraryService["listLibrary"]>(
     options.listLibrary ?? (() => Promise.resolve(pageOf<LibraryEntry>([likedEntryFixture]))),
@@ -997,6 +1053,9 @@ export function makeCore(
   const aiKeyHttp: HttpPort = options.aiKeyHttp ?? {
     send: () => Promise.reject(new Error("unexpected AI key request")),
   };
+  const aiAsk = jest.fn<(input: AiAskInput) => Promise<AiAskOutcome>>(
+    options.aiAsk ?? (() => Promise.resolve({ kind: "failed", cause: "network" })),
+  );
   const player = makePlayer();
   const resolve = jest.fn<StreamResolver["resolve"]>(
     options.resolve ?? ((id) => Promise.resolve({ kind: "resolved", url: `test://audio/${id}` })),
@@ -1007,7 +1066,9 @@ export function makeCore(
     log,
   });
   const core: Core = {
-    aiKey: createAiKeyService({ http: aiKeyHttp, store: aiKeyStore, log }),
+    ai: { resolveTracks, sendFeedback },
+    aiChat: { ask: aiAsk },
+    aiKey: createAiKeyService({ http: aiKeyHttp, store: aiKeyStore, storage, log }),
     activity: { listRecents, logPlay, registerRecent },
     album: { getAlbum },
     artists: { getArtist },
@@ -1034,6 +1095,7 @@ export function makeCore(
     playlists: {
       listPlaylists,
       createPlaylist,
+      createAiPlaylist,
       getPlaylist,
       listPlaylistTracks,
       getLikedPlaylist,
@@ -1048,6 +1110,9 @@ export function makeCore(
     },
     profile: { getMyProfile, updateMyProfile },
     publicShare: { getGenrePlaylist },
+    aiCoverSeen: createAiCoverSeenService({ storage, log }),
+    aiFeedbackDay: createAiFeedbackDayService({ storage, log }),
+    aiMenuIntro: createAiMenuIntroService({ storage, log }),
     autoplay: createAutoplayService({ storage, log }),
     recentSearches: createRecentSearchesService({ storage, log }),
     recommendations: { generate: generateRecommendations },
@@ -1075,6 +1140,9 @@ export function makeCore(
     updateBugReportStatus,
     listPlaylists,
     createPlaylist,
+    createAiPlaylist,
+    resolveTracks,
+    sendFeedback,
     listLibrary,
     getSavedState,
     saveItem,
@@ -1105,6 +1173,7 @@ export function makeCore(
     updatePlaylist,
     deletePlaylist,
     storage,
+    aiAsk,
     playback,
     player,
     resolve,

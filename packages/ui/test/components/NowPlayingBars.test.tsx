@@ -6,7 +6,7 @@
 // - NowPlayingBars
 //
 // What is covered:
-// - three bars of the bar width in the accent color inside an icon.size.sm box
+// - three bars of the bar width in the accent color inside an icon.size.sm box, and in the AI's accent with tone ai
 // - one loop per bar with its own duration while playing, stopped when paused and on unmount
 // - reduce motion: no loop, the static heights
 //
@@ -54,6 +54,13 @@ describe("NowPlayingBars", () => {
         width: layout.nowPlayingBarWidth,
         backgroundColor: color.accent.primary,
       });
+    }
+  });
+
+  it("draws the bars in the AI's accent with tone ai", async () => {
+    await render(<NowPlayingBars state="playing" reduceMotion={false} tone="ai" testID="bars" />);
+    for (const bar of screen.getAllByTestId("now-playing-bar")) {
+      expect(bar).toHaveStyle({ backgroundColor: color.ai.accent });
     }
   });
 

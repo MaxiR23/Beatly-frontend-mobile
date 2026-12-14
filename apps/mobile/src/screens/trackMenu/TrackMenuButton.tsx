@@ -3,6 +3,7 @@ import type { PlayableTrack } from "@beatly/core";
 import { IconButton, NativeMenu, isNativeMenuAvailable } from "@beatly/ui/native";
 
 import { useT } from "../../adapters/i18n.ts";
+import { useAiActive } from "../../queries/useAiKey.ts";
 import { useIsLiked } from "../../queries/useLikes.ts";
 import { useTrackMenu } from "./trackMenuContext.ts";
 import { trackMenuItems } from "./trackMenuItems.ts";
@@ -11,12 +12,13 @@ export function TrackMenuButton({ track }: { track: PlayableTrack }) {
   const t = useT("trackMenu");
   const { ownPlaylistId, openMenu, select } = useTrackMenu();
   const liked = useIsLiked(track.trackId);
+  const aiActive = useAiActive();
 
   if (isNativeMenuAvailable()) {
     return (
       <NativeMenu
         accessibilityLabel={t("more")}
-        items={trackMenuItems(track, { liked, ownPlaylistId }).map((item) => ({
+        items={trackMenuItems(track, { liked, ownPlaylistId, aiActive }).map((item) => ({
           key: item.key,
           label: t(item.labelKey),
           icon: item.icon,

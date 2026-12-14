@@ -1,0 +1,80 @@
+{
+  "title": "Early Beta",
+  "close": "Cerrar",
+  "nowPlaying": "Sonando ahora",
+  "aboutThisSong": "Sobre esta canción",
+  "nowPlayingLine": "{{title}} · {{artist}}",
+  "song": {
+    "heading": "¿Qué querés saber?",
+    "subheading": "Preguntame sobre la canción que está sonando, o pedime una playlist.",
+    "subheadingMenu": "Preguntame sobre esta canción, o pedime una playlist."
+  },
+  "general": {
+    "heading": "¿Qué querés escuchar?",
+    "subheading": "Contame el momento, el género o artistas parecidos."
+  },
+  "tags": {
+    "song": "Canción",
+    "playlist": "Playlist",
+    "music": "Música"
+  },
+  "suggestions": {
+    "lyrics": "¿De qué habla la letra?",
+    "recording": "¿Cuándo y cómo se grabó?",
+    "similar": "Armame una playlist parecida a esta",
+    "workout": "Para entrenar, rap americano",
+    "study": "Tranqui para estudiar",
+    "preparty": "Cumbia para la previa",
+    "trap": "¿Cómo nació el trap?"
+  },
+  "placeholder": {
+    "song": "Preguntá sobre esta canción…",
+    "general": "Ej: canciones para entrenar, trap"
+  },
+  "fieldLabel": "Tu pregunta",
+  "send": "Enviar",
+  "musicOnly": "Solo responde sobre música.",
+  "typing": "La IA está escribiendo",
+  "refusal": "Solo puedo hablar de música.",
+  "invalid": "No pude armarla. Probá de nuevo.",
+  "unanswered": "No pude responder. Probá de nuevo.",
+  "keyRejected": "Tu clave de API ya no funciona. Revisala en Ajustes.",
+  "playlist": {
+    "intro": "Te armé esta playlist:",
+    "meta_one": "Beatly · {{count}} canción",
+    "meta_other": "Beatly · {{count}} canciones",
+    "play": "Reproducir",
+    "save": "Guardar",
+    "saved": "Guardada",
+    "none": "No encontré esas canciones. Probá con otro pedido.",
+    "rateLimited": "Pediste muchas playlists seguidas. Probá de nuevo en un rato."
+  },
+  "feedback": {
+    "question": "¿Te sirvió esta playlist?",
+    "up": "Me sirvió",
+    "down": "No me sirvió",
+    "whatFailed": "¿Qué falló?",
+    "reasons": {
+      "notWhatIAsked": "No es lo que pedí",
+      "missingSongs": "Faltan canciones",
+      "wrongSongs": "Canciones que no van",
+      "other": "Otro"
+    },
+    "thanks": "Gracias, nos ayuda a mejorar."
+  },
+  "session": {
+    "title": "¿Cómo te fue con Early Beta?",
+    "subtitle": "Tu opinión nos ayuda a mejorar la IA de Beatly.",
+    "moods": {
+      "good": "Bien",
+      "meh": "Más o menos",
+      "bad": "Mal"
+    },
+    "comment": "Contanos más (opcional)",
+    "commentPlaceholder": "Qué te gustó o qué cambiarías",
+    "notNow": "Ahora no",
+    "send": "Enviar",
+    "done": "¡Gracias!",
+    "close": "Cerrar"
+  }
+}

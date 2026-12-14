@@ -6,7 +6,7 @@
 // - Cover
 //
 // What is covered:
-// - the 2 x 2 mosaic with four images, the first image with one to three, the placeholder with none, each image at the tier its drawn side needs (a row's small, a card's and a hero mosaic cell's medium, a hero's large), every image drawn with the memory and disk cache, each mosaic cell keyed by its own URL, the accent tile with an icon, the round shape, the small and medium corners of a square, the size of the box and the mosaic cells, the priority passed to every image (normal by default)
+// - the 2 x 2 mosaic with four images, the first image with one to three, the placeholder with none, each image at the tier its drawn side needs (a row's small, a card's and a hero mosaic cell's medium, a hero's large), every image drawn with the memory and disk cache, each mosaic cell keyed by its own URL, the AI cover instead of the images (its size and title), the accent tile with an icon, the round shape, the small and medium corners of a square, the size of the box and the mosaic cells, the priority passed to every image (normal by default)
 //
 // Run with: pnpm --filter @beatly/ui test -- Cover
 //
@@ -203,5 +203,19 @@ describe("Cover", () => {
         expect.objectContaining({ width: layout.carouselCard, height: layout.carouselCard }),
       ]),
     );
+  });
+
+  it("draws the AI cover at its size instead of the images, at rest unless asked", async () => {
+    await render(
+      <Cover
+        images={[tiers("1")]}
+        shape="square"
+        size={96}
+        aiCover={{ family: "noche", hue: 5, title: "Night drive", mark: "Beatly" }}
+      />,
+    );
+    expect(screen.getByLabelText("Night drive")).toHaveStyle({ width: 96, height: 96 });
+    expect(screen.queryByTestId("cover-single")).toBeNull();
+    expect(screen.queryByTestId("cover-placeholder")).toBeNull();
   });
 });

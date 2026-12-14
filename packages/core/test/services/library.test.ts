@@ -13,6 +13,7 @@
 // - saveItem posts the body and returns the stored item, surfaces the listed reasons, fails on transport
 // - removeItem deletes and returns null, surfaces library_item_not_found and the listed reasons, fails on transport
 // - albumLibraryInputOf, genrePlaylistLibraryInputOf and artistLibraryInputOf build the bodies and omit what is missing
+// - An own AI playlist entry carries its cover (source stays user), the liked entry and saved items carry null, and a missing cover fails the schema
 // - listLibrary with kind artist sends kind, returns only artists, empty, restarts keeping kind, fails on transport
 // - An artist entry parses in the unfiltered library; getSavedState, saveItem and removeItem work for kind artist
 //
@@ -50,6 +51,7 @@ const liked = {
   source: "liked",
   thumbnail_urls: [],
   mosaic: [],
+  cover: null,
 };
 const ownPlaylist = {
   kind: "playlist",
@@ -61,6 +63,7 @@ const ownPlaylist = {
   source: "user",
   thumbnail_urls: ["test://img/1", "test://img/2", "test://img/3", "test://img/4"],
   mosaic: [tiers("1"), tiers("2"), tiers("3"), tiers("4")],
+  cover: null,
 };
 const savedAlbum = {
   kind: "album",
@@ -72,6 +75,7 @@ const savedAlbum = {
   source: "external",
   thumbnail_urls: [],
   mosaic: [],
+  cover: null,
 };
 
 const savedArtist = {
@@ -84,6 +88,7 @@ const savedArtist = {
   source: "external",
   thumbnail_urls: [],
   mosaic: [],
+  cover: null,
 };
 
 function pageBody(items: unknown[], page: Record<string, unknown>) {
@@ -180,6 +185,27 @@ describe("listLibrary", () => {
     const { service } = setup(() => ({
       body: pageBody([{ ...ownPlaylist, thumbnail_urls: null }], page),
     }));
+    expect(await service.listLibrary(null)).toEqual({
+      kind: "transport_failure",
+      cause: "schema",
+    });
+  });
+
+  it("an own AI playlist entry carries its cover while its source stays user", async () => {
+    const page = { limit: 50, next_cursor: null, has_more: false, total: 2 };
+    const ai = { ...ownPlaylist, id: "p2", cover: { family: "fiesta", hue: 12 } };
+    const { service } = setup(() => ({ body: pageBody([liked, ai, savedAlbum], page) }));
+    const outcome = await service.listLibrary(null);
+    const items = outcome.kind === "success" ? outcome.data.items : [];
+    expect(items.map((entry) => entry.cover)).toEqual([null, { family: "fiesta", hue: 12 }, null]);
+    expect(items[1]?.source).toBe("user");
+  });
+
+  it("fails with a schema outcome when cover is missing", async () => {
+    const page = { limit: 50, next_cursor: null, has_more: false, total: 1 };
+    const broken: Record<string, unknown> = { ...ownPlaylist };
+    delete broken.cover;
+    const { service } = setup(() => ({ body: pageBody([broken], page) }));
     expect(await service.listLibrary(null)).toEqual({
       kind: "transport_failure",
       cause: "schema",

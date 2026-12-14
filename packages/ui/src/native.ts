@@ -44,9 +44,12 @@ export { Carousel, type CarouselItem } from "./components/Carousel.tsx";
 export { GenreRow } from "./components/GenreRow.tsx";
 export { Badge } from "./components/Badge.tsx";
 export { Chip } from "./components/Chip.tsx";
-export { Cover } from "./components/Cover.tsx";
+export { Cover, type AiCoverSpec } from "./components/Cover.tsx";
+export { AiPlaylistCard } from "./components/AiPlaylistCard.tsx";
 export { Picture, prefetchPicture, type PictureSource } from "./components/Picture.tsx";
 export { GradientFill } from "./components/GradientFill.tsx";
+export { AskAiRow } from "./components/AskAiRow.tsx";
+export { AiCover } from "./components/AiCover.tsx";
 export { DetailActions } from "./components/DetailActions.tsx";
 export { IconButton } from "./components/IconButton.tsx";
 export { MediaGrid, gridCardSize } from "./components/MediaGrid.tsx";
@@ -65,6 +68,8 @@ export { Marquee } from "./components/Marquee.tsx";
 export { ErrorText } from "./components/ErrorText.tsx";
 export { Notice } from "./components/Notice.tsx";
 export { ActionRow } from "./components/ActionRow.tsx";
+export { ChoiceRow } from "./components/ChoiceRow.tsx";
+export { ChoiceTile } from "./components/ChoiceTile.tsx";
 export {
   NativeMenu,
   isNativeMenuAvailable,
@@ -85,4 +90,9 @@ export { PhraseCycle } from "./components/PhraseCycle.tsx";
 export { Cascade } from "./components/Cascade.tsx";
 export { PlayButton, type PlayButtonState } from "./components/PlayButton.tsx";
 export { PullUpSheet } from "./components/PullUpSheet.tsx";
+export { RisingPanel } from "./components/RisingPanel.tsx";
+export { TypingDots } from "./components/TypingDots.tsx";
+export { ChatBubble } from "./components/ChatBubble.tsx";
+export { SuggestionRow } from "./components/SuggestionRow.tsx";
+export { MessageField } from "./components/MessageField.tsx";
 export { SegmentedControl } from "./components/SegmentedControl.tsx";

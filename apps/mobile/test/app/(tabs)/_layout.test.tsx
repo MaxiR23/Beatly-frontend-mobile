@@ -9,6 +9,7 @@
 // - four icon-only tabs with accessible labels, home selected on "/", explore, search and library from their tabs
 // - no mini player while idle, the mini player above the tabs once a track is loaded and opening the player from it
 // - the status strip while offline: above the mini player, or above the pill or the tab row when nothing is loaded, gone when the connection returns; inside the Android block
+// - the AI tab: absent without an active key; with one, a fifth tab that opens the chat, is never selected and does not navigate, and on Android shows its name
 // - on Android: the docked bar instead of the pill with the four names visible and home selected, and the mini player inside it once a track is loaded
 //
 // Run with: pnpm --filter @beatly/mobile test -- _layout
@@ -22,6 +23,7 @@ import { Platform } from "react-native";
 
 import { resources } from "../../../src/i18n/resources.ts";
 import { installCore } from "../../helpers/routeCore.ts";
+import { activeAi } from "../../screens/aiChat/aiChatHelpers.tsx";
 
 jest.mock("../../../src/createCore.ts", () => ({ createCore: () => mockCore.current }));
 const mockCore = installCore();
@@ -159,6 +161,47 @@ describe("the tabs layout", () => {
     expect(screen.getByText("Song")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: en.player.open }));
     expect(await screen.findByTestId("player")).toBeTruthy();
+  });
+});
+
+const signInWithAi = () => {
+  const { aiKeyStore, storage } = activeAi();
+  mockCore.set("signed_in", { aiKeyStore, storage });
+};
+
+describe("the AI tab", () => {
+  it("is not drawn without an active key", async () => {
+    mockCore.set("signed_in");
+    await renderRouter("app", { initialUrl: "/" });
+    await screen.findByTestId("home");
+    expect(screen.queryByRole("tab", { name: en.tabs.ai })).toBeNull();
+    expect(screen.getAllByRole("tab")).toHaveLength(4);
+  });
+
+  it("is a fifth tab with an active key that opens the chat without being selected or navigating", async () => {
+    signInWithAi();
+    await renderRouter("app", { initialUrl: "/" });
+    await screen.findByTestId("home");
+    const tab = await screen.findByRole("tab", { name: en.tabs.ai });
+    expect(screen.getAllByRole("tab")).toHaveLength(5);
+    await fireEvent.press(tab);
+    expect(await screen.findByTestId("ai-chat")).toBeTruthy();
+    expect(
+      isSelected(screen.getByRole("tab", { name: en.tabs.ai, includeHiddenElements: true })),
+    ).toBe(false);
+    expect(
+      isSelected(screen.getByRole("tab", { name: en.tabs.home, includeHiddenElements: true })),
+    ).toBe(true);
+    expect(screen.getByTestId("home", { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it("shows its name on Android", async () => {
+    Platform.OS = "android";
+    signInWithAi();
+    await renderRouter("app", { initialUrl: "/" });
+    await screen.findByTestId("home");
+    expect(await screen.findByText(en.tabs.ai)).toBeTruthy();
+    expect(screen.getAllByRole("tab")).toHaveLength(5);
   });
 });
 

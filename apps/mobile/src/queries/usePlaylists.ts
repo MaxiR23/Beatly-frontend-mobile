@@ -1,7 +1,8 @@
-// INFO: the query hook of GET /playlists, the caller's own playlists, paged through the shared infinite-query hook, the mutation of POST /playlists, which refetches the library and the playlists once the playlist exists, the query of GET /playlists/owned-with-track/{id}, and the mutations that add a track to a playlist, create a playlist with a track and remove a track, which refresh the library, the playlists, that playlist and the membership, and the mutations of PATCH and DELETE /playlists/{id}, which refresh the library, the playlists and the recents, and after an edit that playlist's header and the playback source's name, and the editor of an own playlist's tracks, which sends moves and removes through core's sequencer, reloads the tracks after a failure and, when it is left after sending something, refreshes the library, the playlists, that playlist and the membership of the removed tracks.
+// INFO: the query hook of GET /playlists, the caller's own playlists, paged through the shared infinite-query hook, the mutation of POST /playlists, which refetches the library and the playlists once the playlist exists, the mutation that saves an AI playlist in one POST /playlists with its cover and tracks (it refetches the library and the playlists and marks the new playlist's cover as seen, so its header does not replay what the chat already played), the query of GET /playlists/owned-with-track/{id}, and the mutations that add a track to a playlist, create a playlist with a track and remove a track, which refresh the library, the playlists, that playlist and the membership, and the mutations of PATCH and DELETE /playlists/{id}, which refresh the library, the playlists and the recents, and after an edit that playlist's header and the playback source's name, and the editor of an own playlist's tracks, which sends moves and removes through core's sequencer, reloads the tracks after a failure and, when it is left after sending something, refreshes the library, the playlists, that playlist and the membership of the removed tracks.
 import {
   createTrackEditor,
   type AddTrackInput,
+  type CreateAiPlaylistInput,
   type CreatePlaylistInput,
   type PlaylistListItem,
   type UpdatePlaylistInput,
@@ -42,6 +43,25 @@ export function useCreatePlaylist() {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: libraryQueryKey }),
         queryClient.invalidateQueries({ queryKey: playlistsQueryKey }),
+      ]),
+  });
+}
+
+export function useSaveAiPlaylist() {
+  const { playlists, aiCoverSeen } = useCore();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: CreateAiPlaylistInput) => {
+      const outcome = await playlists.createAiPlaylist(input);
+      if (outcome.kind !== "success") throw new OutcomeError(outcome);
+      return outcome.data;
+    },
+    // A storage failure of markSeen only means one extra animation later; aiCoverSeen already logged it.
+    onSuccess: (playlist) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: libraryQueryKey }),
+        queryClient.invalidateQueries({ queryKey: playlistsQueryKey }),
+        aiCoverSeen.markSeen(playlist.id),
       ]),
   });
 }

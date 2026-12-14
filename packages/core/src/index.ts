@@ -80,6 +80,7 @@ export {
   ownedPlaylistIdsSchema,
   playlistListItemSchema,
   playlistSchema,
+  playlistSourceSchema,
   playlistTrackSchema,
 } from "./domain/playlist.ts";
 export type {
@@ -102,6 +103,7 @@ export {
 export type {
   AddTrackInput,
   AddTrackResult,
+  CreateAiPlaylistInput,
   CreatePlaylistInput,
   PlaylistsService,
   TrackEdit,
@@ -212,21 +214,61 @@ export type {
   StreamResolution,
   StreamResolver,
 } from "./services/playback.ts";
-export {
-  CLAUDE_API_VERSION,
-  CLAUDE_KEYS_PAGE_URL,
-  CLAUDE_MODELS_URL,
-  createAiKeyService,
-} from "./services/aiKey.ts";
+export { AI_SELECTION_KEY, createAiKeyService } from "./services/aiKey.ts";
+export { CLAUDE_KEYS_PAGE_URL } from "./services/aiClaude.ts";
+export { OPENAI_KEYS_PAGE_URL } from "./services/aiOpenAi.ts";
+export { GEMINI_KEYS_PAGE_URL } from "./services/aiGemini.ts";
 export type {
+  AiKeyActive,
   AiKeyRemoveOutcome,
   AiKeySaveOutcome,
   AiKeyService,
   AiKeyStatus,
   AiKeyStatusOutcome,
-  AiProvider,
-  AiProviderId,
+  AiModelChoices,
+  AiModelsOutcome,
 } from "./services/aiKey.ts";
+export { AI_PROVIDERS } from "./services/aiProvider.ts";
+export type {
+  AiGenerateOutcome,
+  AiGenerateRequest,
+  AiModel,
+  AiProviderClient,
+  AiProviderId,
+  AiTurn,
+} from "./services/aiProvider.ts";
+export {
+  AI_HISTORY_LIMIT,
+  AI_MAX_MESSAGE_CHARS,
+  AI_MAX_OUTPUT_TOKENS,
+  AI_TIMEOUT_MS,
+  createAiChatService,
+} from "./services/aiChat.ts";
+export type {
+  AiAskInput,
+  AiAskOutcome,
+  AiChatMessage,
+  AiChatService,
+  AiTrackContext,
+} from "./services/aiChat.ts";
+export { AI_SYSTEM_INSTRUCTIONS } from "./services/aiInstructions.ts";
+export {
+  AI_COVER_FAMILIES,
+  AI_LIMITS,
+  aiCoverSchema,
+  aiReplyJsonSchema,
+  aiReplySchema,
+  aiTrackSchema,
+} from "./domain/aiReply.ts";
+export type { AiCover, AiCoverFamily, AiReply, AiTrack } from "./domain/aiReply.ts";
+export { hasControlCharacters, resolveTracksResultSchema } from "./domain/ai.ts";
+export type { ResolveTracksResult } from "./domain/ai.ts";
+export { createAiService } from "./services/ai.ts";
+export type { AiFeedbackInput, AiService } from "./services/ai.ts";
+export { AI_FEEDBACK_LIMITS, AI_FEEDBACK_MOODS, AI_FEEDBACK_REASONS } from "./domain/ai.ts";
+export type { AiFeedbackMood, AiFeedbackReason } from "./domain/ai.ts";
+export { AI_FEEDBACK_DAY_KEY, createAiFeedbackDayService } from "./services/aiFeedbackDay.ts";
+export type { AiFeedbackDayOutcome, AiFeedbackDayService } from "./services/aiFeedbackDay.ts";
 export { STREAM_CONTAINERS, chooseStreamFormat, createStreamResolver } from "./services/streams.ts";
 export type { ChosenStreamFormat, StreamFormat, StreamPlatform } from "./services/streams.ts";
 export {
@@ -251,6 +293,22 @@ export type {
 } from "./domain/track.ts";
 export { createTracksService, upNextSourceOf } from "./services/tracks.ts";
 export type { TracksService, UpNextSource } from "./services/tracks.ts";
+export {
+  AI_COVERS_SEEN_KEY,
+  AI_COVERS_SEEN_LIMIT,
+  createAiCoverSeenService,
+} from "./services/aiCoverSeen.ts";
+export type {
+  AiCoverSeenFailure,
+  AiCoverSeenOutcome,
+  AiCoverSeenService,
+} from "./services/aiCoverSeen.ts";
+export { AI_MENU_INTRO_KEY, createAiMenuIntroService } from "./services/aiMenuIntro.ts";
+export type {
+  AiMenuIntroFailure,
+  AiMenuIntroOutcome,
+  AiMenuIntroService,
+} from "./services/aiMenuIntro.ts";
 export { AUTOPLAY_KEY, createAutoplayService } from "./services/autoplay.ts";
 export type { AutoplayOutcome, AutoplayService } from "./services/autoplay.ts";
 export { ONBOARDING_MARK_KEY, createOnboardingMarkService } from "./services/onboardingMark.ts";

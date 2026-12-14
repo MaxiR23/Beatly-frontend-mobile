@@ -7,6 +7,7 @@
 //
 // What is covered:
 // - loading, the error with retry, the empty message under the new playlist row
+// - an AI playlist drawn with its family cover, a plain one with its mosaic
 // - the playlists that hold the track checked and ignoring a press on them
 // - adding to another playlist: the confirmation, then the sheet closes; track_already_in_playlist counted as added
 // - the generic error inline with the sheet open when the add fails
@@ -153,5 +154,20 @@ describe("the playlist picker", () => {
       expect.objectContaining({ track_id: "t1" }),
     );
     expect(await screen.findByText("Added to New one")).toBeTruthy();
+  });
+
+  it("draws an AI playlist with its family cover and a plain one with its mosaic", async () => {
+    await openPicker({
+      listPlaylists: () =>
+        Promise.resolve(
+          pageOf([
+            playlistFixture,
+            { ...second, source: "ai", cover: { family: "calma", hue: -5 } },
+          ]),
+        ),
+    });
+    expect(await screen.findByText("Gym")).toBeTruthy();
+    expect(screen.getAllByTestId("cover-ai")).toHaveLength(1);
+    expect(screen.getAllByTestId("cover-mosaic")).toHaveLength(1);
   });
 });

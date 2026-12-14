@@ -1,6 +1,6 @@
 // INFO: color tokens. Surface levels (and the inverse surface of the Android snackbar), text levels, the white accent, the
 // semantic error/success colors, and the black/white overlays used over
-// images and controls, the clear start of a fade, the sheet handle bar on Android, the press ripple on Android over a dark fill and over the accent, and the opacity stops of the iOS detail strip's wash and shade and of the mask of its blur, and the shape, intensity and stops of the dominant-color wash of the detail hero, the player and its sheet, and the share of white mixed into a cover color for the Android tab indicator. Values are the legacy inventory's, named by role.
+// images and controls, the clear start of a fade, the sheet handle bar on Android, the press ripple on Android over a dark fill and over the accent, and the opacity stops of the iOS detail strip's wash and shade and of the mask of its blur, and the shape, intensity and stops of the dominant-color wash of the detail hero, the player and its sheet, and the share of white mixed into a cover color for the Android tab indicator, and the AI's violets (a label, an accent and the gradient of its mark). Values are the legacy inventory's, named by role.
 // The detail hero's wash: the shape of its opacity curve, from the hero's top (offset 0) to
 // layout.heroWashExtension under its bottom edge (offset 1), scaled by its intensity. Tune the intensity only.
 // The player and its sheet read the same stops over their full height (offset 1 at the bottom edge).
@@ -40,6 +40,20 @@ export const color = {
   status: {
     error: "#ff6b6b",
     success: "#4ade80",
+  },
+  // The AI's own violet. label: the text of an AI label (the "Recomendado" badge); accent: the AI's accent (the tag of a chat suggestion, the chat's now playing bars); badge: the gradient of the AI's mark (the chat header). No other color in the app is violet.
+  ai: {
+    label: "#C4B5FD",
+    accent: "#A78BFA",
+    // The fill of a chosen tile of the session feedback sheet (ChoiceTile), under its color.ai.accent outline.
+    selected: "rgba(124, 92, 230, 0.18)",
+    badge: ["#5B86E5", "#7C5CE6", "#A855F7"],
+    // The track menu's AI row: its resting fill, the brighter fill it passes through on its first-time animation, the pulse ring around its badge, the shine band across the badge (transparent, bright, transparent) and the three twinkling stars (violet, blue, pink).
+    highlight: "rgba(124, 92, 230, 0.14)",
+    highlightPeak: "rgba(124, 92, 230, 0.32)",
+    glow: "rgba(168, 85, 247, 0.75)",
+    shine: ["rgba(255, 255, 255, 0)", "rgba(255, 255, 255, 0.7)", "rgba(255, 255, 255, 0)"],
+    stars: ["#C4B5FD", "#93C5FD", "#F0ABFC"],
   },
   overlay: {
     backdrop: "rgba(0, 0, 0, 0.6)",

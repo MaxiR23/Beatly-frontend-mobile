@@ -68,6 +68,16 @@ function PickerBody({ track, onClose }: Pick<PlaylistPickerSheetProps, "track" |
   const t = useT("trackMenu");
   const reduceMotion = useReduceMotion();
   const tc = useT("common");
+  // An AI playlist draws its family cover instead of the mosaic.
+  const aiCoverOf = (playlist: PlaylistListItem) =>
+    playlist.cover === null
+      ? undefined
+      : {
+          family: playlist.cover.family,
+          hue: playlist.cover.hue,
+          title: playlist.title,
+          mark: tc("brand"),
+        };
   const playlists = usePlaylists();
   const owned = usePlaylistsWithTrack(track.trackId);
   const add = useAddToPlaylist();
@@ -147,6 +157,7 @@ function PickerBody({ track, onClose }: Pick<PlaylistPickerSheetProps, "track" |
               size="medium"
               shape="square"
               images={item.mosaic}
+              aiCover={aiCoverOf(item)}
               title={item.title}
               trailing={
                 <View accessible accessibilityLabel={t("picker.inPlaylist")} style={styles.held}>
@@ -160,6 +171,7 @@ function PickerBody({ track, onClose }: Pick<PlaylistPickerSheetProps, "track" |
               size="medium"
               shape="square"
               images={item.mosaic}
+              aiCover={aiCoverOf(item)}
               title={item.title}
               onPress={() => {
                 addTo(item);

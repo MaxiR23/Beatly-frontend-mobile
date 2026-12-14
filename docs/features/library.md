@@ -26,6 +26,7 @@ playlist screen; a saved artist row opens the artist; a playlist with another so
 - Covers per `source`: `user` (own playlist) draws its `mosaic`; saved albums and
   playlists draw `image`, or the placeholder when it is null; rows at `small`
   (`DESIGN.md`, "Image tiers").
+- An own AI playlist keeps `source` `user` and carries a non-null `cover`: its row draws the `AiCover` (at rest) instead of the mosaic and `Playlist · Beatly` as its meta, never the profile's name.
 - Meta: `Playlist` alone for `liked`, never a name or "You"; `Playlist · <name>` for `user`, where the
   name is the profile's username or display name, and `Playlist` alone when
   there is none; otherwise `<Kind> · <subtitle>`

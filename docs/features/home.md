@@ -28,6 +28,7 @@ sheet with log out from the avatar.
 - Cover rule: own playlists draw their `mosaic` (4: a 2 x 2 mosaic, 1 to 3: the
   first, none: the placeholder) at `medium`; a recent draws its `metadata.image` at
   `medium`, or the placeholder. `GET /playlists` has no `image`.
+- An AI playlist on the playlists shelf (`source: "ai"`, `cover` set) draws its family `AiCover` at rest instead of the mosaic, with `common:brand` (Beatly) as its subtitle. The recently played tile of an AI playlist keeps the first song's art with Beatly as its subtitle: `GET /recents` does not carry the cover (a backend gap, drafted under `.claude/loop/` for the owner to open).
 - Section order: recently played, new releases, albums for you, seed section 1, recommended albums, seed section 2, your playlists, seed section 3, recommended artists.
 - New releases card: square cover (`image` at `medium`, or the placeholder), title, and `<Type> · <artists>` (`home:meta` with `home:kind.album`, `home:releaseType.single` or `home:releaseType.ep`, and the artists joined with `album:artistSeparator`). The shelf is self-contained (`NewReleasesSection`) and will move to Explore.
 - Album card (albums for you, recommended albums, and the albums of a seed section): square cover, title, and the album's artists joined with `album:artistSeparator` in `typography.meta` `color.text.secondary`. No reason on any card.

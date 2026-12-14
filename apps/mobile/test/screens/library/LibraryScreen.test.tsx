@@ -10,6 +10,7 @@
 // - loading, the liked entry first then the rest in the API's order, the next page, the empty message, the generic error with retry
 // - own playlists named after the profile (username, display name, or the kind alone when it fails)
 // - creating a playlist, the disabled and too-long name states, the inline failure, an omitted description, cancel, es
+// - an own AI playlist (cover not null on a user entry) drawn with Beatly and its cover, one with cover null unchanged
 // - a saved album opens the album, a playlist entry does not
 // - a saved artist drawn with a round photo and the Artist meta, opening the artist
 // - the all and artists filter chips: the artists list asked with kind artist from the first page, its empty state without a retry, its error with retry, es
@@ -447,5 +448,22 @@ describe("LibraryScreen", () => {
     expect(await screen.findByText(resources.es.library.filters.all)).toBeTruthy();
     expect(screen.getByText(resources.es.library.filters.artists)).toBeTruthy();
     expect(screen.getByText(resources.es.library.kind.artist)).toBeTruthy();
+  });
+
+  it("draws an own AI playlist (source user, cover not null) with Beatly as its owner and its cover", async () => {
+    const ai = {
+      ...ownPlaylistEntryFixture,
+      id: "pai",
+      title: "Night drive",
+      cover: { family: "noche", hue: 5 },
+    } as const;
+    await setup({ listLibrary: full([likedEntryFixture, ai, ownPlaylistEntryFixture]) });
+    const [, aiRow, plainRow] = await screen.findAllByTestId("library-entry");
+    if (aiRow === undefined || plainRow === undefined) throw new Error("rows missing");
+    expect(within(aiRow).getByText("Playlist · Beatly")).toBeTruthy();
+    expect(within(aiRow).getByTestId("cover-ai")).toBeTruthy();
+    expect(within(aiRow).queryByTestId("cover-mosaic")).toBeNull();
+    expect(within(plainRow).queryByTestId("cover-ai")).toBeNull();
+    expect(await within(plainRow).findByText("Playlist · maxi_23")).toBeTruthy();
   });
 });

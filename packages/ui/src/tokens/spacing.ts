@@ -1,7 +1,7 @@
 // INFO: spacing tokens, a multiples-of-four scale (and an explicit zero), plus the layout
 // constants (gutter, gap, hitSlop, control height, text area height, and the carousel card,
 // avatar, creator mark and its gap, profile avatar, tab item, chip (and the Android chip), the Android tab indicator, the status strip's height, the Android switch's track and thumb sizes, genre bar, row cover (and the Android track menu header cover), the Android action row height, detail hero cover, the detail hero wash's extension,
-// track-number column, now playing bar width, large and medium play button, the detail play pill's width, the side buttons' stacking value, seek bar and sheet handle sizes (iOS and Android) and the Android modal sheet handle zone and width, and the skeleton bar widths, row count and card count, the seed photo of a recommendation section, the logo's bar geometry and the side of a welcome photo, the narrow icon button's width and the player's side inset).
+// track-number column, the choice row of a picker sheet, the AI chat's typing dot, mark, the track menu's AI row badge and stars, suggestion tag column and bubble width, now playing bar width, large and medium play button, the detail play pill's width, the side buttons' stacking value, seek bar and sheet handle sizes (iOS and Android) and the Android modal sheet handle zone and width, and the skeleton bar widths, row count and card count, the seed photo of a recommendation section, the logo's bar geometry and the side of a welcome photo, the narrow icon button's width and the player's side inset).
 export const spacing = {
   // An explicit zero gap where a native container would otherwise apply a system default.
   none: 0,
@@ -19,6 +19,8 @@ export const layout = {
   gap: 12,
   hitSlop: 8,
   controlHeight: 48,
+  // Minimum height of a choice row in a picker sheet (the AI and the model).
+  choiceRowHeight: 60,
   // Width of a narrow icon button: the Android mini player's play and next; its height stays controlHeight.
   iconButtonNarrow: 40,
   // Side inset of the player's titles, seek bar, controls and its error and empty states.
@@ -54,6 +56,26 @@ export const layout = {
   switchThumbOnAndroid: 24,
   // Side of the Android switch thumb while pressed (Material 3 switch).
   switchThumbPressedAndroid: 28,
+  // Side of one typing dot of the AI chat.
+  typingDot: 7,
+  // Side of the AI's mark in the chat header.
+  aiMark: 26,
+  // Side of the badge of the track menu's AI row, and the three twinkling stars around it (side and offset from the badge's edges; negative reaches outside).
+  aiRowBadge: 32,
+  aiStars: [
+    { size: 10, top: -6, right: -6 },
+    { size: 8, bottom: -5, left: -6 },
+    { size: 7, top: -4, left: -8 },
+  ],
+  // Minimum width of the tag column of a chat suggestion, so the labels line up.
+  aiTag: 64,
+  // Widest a chat bubble gets, as a share of the list's width: the user's and the AI's.
+  bubbleShare: { user: 0.8, ai: 0.85 },
+  // Side of the cover on an AI playlist's result card in the chat, and the card's width as a share of the list's width.
+  aiResultCover: 132,
+  aiResultShare: 0.88,
+  // Height of a mood tile of the AI session feedback sheet (ChoiceTile).
+  moodTile: 84,
   genreBarWidth: 6,
   genreBarHeight: 28,
   rowCover: 40,

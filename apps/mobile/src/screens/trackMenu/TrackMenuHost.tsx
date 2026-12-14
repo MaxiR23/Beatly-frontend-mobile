@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { useT } from "../../adapters/i18n.ts";
+import { useAiChat } from "../aiChat/aiChatContext.ts";
 import { useLikesActions } from "../../queries/useLikes.ts";
 import { useRemoveFromPlaylist } from "../../queries/usePlaylists.ts";
 import { CreditsSheet } from "./CreditsSheet.tsx";
@@ -21,6 +22,8 @@ interface TrackMenuHostProps {
   ownPlaylistId?: string | null;
   onOpenArtist: (id: string) => void;
   onOpenAlbum: (id: string) => void;
+  // What the ask the AI item does with the track; the default opens the chat about it. A screen under a modal the chat cannot open over (the player) closes it first.
+  onAskAi?: (track: PlayableTrack) => void;
   // The space the floating notice leaves under itself.
   bottomInset: number;
   children: ReactNode;
@@ -30,12 +33,14 @@ export function TrackMenuHost({
   ownPlaylistId = null,
   onOpenArtist,
   onOpenAlbum,
+  onAskAi,
   bottomInset,
   children,
 }: TrackMenuHostProps) {
   const tc = useT("common");
   const likes = useLikesActions();
   const remove = useRemoveFromPlaylist();
+  const aiChat = useAiChat();
   const sheet = useSheetPresence<{
     sheet: "menu" | "picker" | "credits" | "report";
     track: PlayableTrack;
@@ -65,6 +70,11 @@ export function TrackMenuHost({
 
   const select = (item: TrackMenuItem, track: PlayableTrack) => {
     switch (item.key) {
+      case "askAi":
+        sheet.hide();
+        if (onAskAi !== undefined) onAskAi(track);
+        else aiChat.open({ track });
+        break;
       case "like":
       case "unlike":
         sheet.hide();
