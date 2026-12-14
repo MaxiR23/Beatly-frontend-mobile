@@ -283,6 +283,16 @@ export type {
 } from "./domain/track.ts";
 export { createTracksService, upNextSourceOf } from "./services/tracks.ts";
 export type { TracksService, UpNextSource } from "./services/tracks.ts";
+export {
+  AI_COVERS_SEEN_KEY,
+  AI_COVERS_SEEN_LIMIT,
+  createAiCoverSeenService,
+} from "./services/aiCoverSeen.ts";
+export type {
+  AiCoverSeenFailure,
+  AiCoverSeenOutcome,
+  AiCoverSeenService,
+} from "./services/aiCoverSeen.ts";
 export { AUTOPLAY_KEY, createAutoplayService } from "./services/autoplay.ts";
 export type { AutoplayOutcome, AutoplayService } from "./services/autoplay.ts";
 export { ONBOARDING_MARK_KEY, createOnboardingMarkService } from "./services/onboardingMark.ts";

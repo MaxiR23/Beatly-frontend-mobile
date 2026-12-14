@@ -136,7 +136,7 @@ that needs it opens a backend issue instead of computing it here.
   for the session and in `secureStore.ts` for the AI key, and in no other
   adapter, pinned in `eslint.config.js`, ADR 038). The one exception: libraries that
   draw UI have a single importer in `packages/ui` (`Icon.tsx`,
-  `GlassSurface.tsx`, `GradientFill.tsx`, `swiftUI.ts`, `BlurFill.tsx`, `AlphaMask.tsx`, `Picture.tsx`), enforced in `eslint.config.js`; see ADR 017, ADR 023, ADR 025, ADR 026 and ADR 029.
+  `GlassSurface.tsx`, `GradientFill.tsx` (gradients and one stroked path), `swiftUI.ts`, `BlurFill.tsx`, `AlphaMask.tsx`, `Picture.tsx`), enforced in `eslint.config.js`; see ADR 017, ADR 023, ADR 025, ADR 026 and ADR 029.
 - Never name the external provider, in code, comments, docs, tests or
   commits. It is "the external provider". The rule covers the catalog and stream
   provider; the AI providers, Claude by Anthropic, ChatGPT by OpenAI and

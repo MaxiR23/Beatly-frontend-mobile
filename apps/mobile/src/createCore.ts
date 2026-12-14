@@ -2,6 +2,7 @@
 import {
   createActivityService,
   createAiChatService,
+  createAiCoverSeenService,
   createAiKeyService,
   createAlbumService,
   createArtistsService,
@@ -32,6 +33,7 @@ import {
 import type {
   ActivityService,
   AiChatService,
+  AiCoverSeenService,
   AiKeyService,
   AlbumService,
   ArtistsService,
@@ -73,6 +75,7 @@ import { resolveOnlyOnline } from "./queries/onlineManager.ts";
 
 export interface Core {
   readonly aiChat: AiChatService;
+  readonly aiCoverSeen: AiCoverSeenService;
   readonly aiKey: AiKeyService;
   readonly activity: ActivityService;
   readonly album: AlbumService;
@@ -145,6 +148,7 @@ export function createCore(): Core {
   const aiKeyStore = createAiKeyStoreAdapter();
   return {
     aiChat: createAiChatService({ http, store: aiKeyStore, storage, log }),
+    aiCoverSeen: createAiCoverSeenService({ storage, log }),
     aiKey: createAiKeyService({ http, store: aiKeyStore, storage, log }),
     activity,
     album: createAlbumService(client),

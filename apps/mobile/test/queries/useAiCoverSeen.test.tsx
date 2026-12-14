@@ -1,0 +1,124 @@
+// apps/mobile/test/queries/useAiCoverSeen.test.tsx
+//
+// Tests for the AI cover animation hook.
+//
+// Tested:
+// - useAiCoverAnimation
+//
+// What is covered:
+// - while the read is pending: not ready and not animating; after it: animating only for an id not seen, and not for a seen one
+// - reading while the device is offline (it is device data, so it does not pause)
+// - entered: the cache turns to seen at once and the id is written to the storage, so another hook instance and a later launch read it as seen
+// - no id: nothing is read and nothing is written
+// - a storage failure: ready, not animating (the cover draws still)
+// - Not applicable: the cache time from Cache-Control, because the hook reads the device store and has no header
+//
+// Run with: pnpm --filter @beatly/mobile test -- useAiCoverSeen
+//
+// SEE: apps/mobile/src/queries/useAiCoverSeen.ts
+
+import { AI_COVERS_SEEN_KEY } from "@beatly/core";
+import type { StoragePort } from "@beatly/core";
+import { afterEach, describe, expect, it } from "@jest/globals";
+import { onlineManager } from "@tanstack/react-query";
+import { act, renderHook, waitFor } from "@testing-library/react-native";
+import type { ReactNode } from "react";
+
+import { useAiCoverAnimation } from "../../src/queries/useAiCoverSeen.ts";
+import { createTestQueryClient } from "../helpers/queryClient.ts";
+import { makeCore, memoryStorage, Wrapper } from "../helpers/core.tsx";
+
+function setup(storage: StoragePort) {
+  const { core } = makeCore({ storage });
+  const client = createTestQueryClient();
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <Wrapper core={core} client={client}>
+      {children}
+    </Wrapper>
+  );
+  return { wrapper };
+}
+
+afterEach(() => {
+  onlineManager.setOnline(true);
+});
+
+describe("useAiCoverAnimation", () => {
+  it("is not ready and not animating while the read is pending, then animates an unseen id", async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const base = memoryStorage();
+    const { wrapper } = setup({
+      ...base,
+      get: async (key) => {
+        await gate;
+        return base.get(key);
+      },
+    });
+    const { result } = await renderHook(() => useAiCoverAnimation("p1"), { wrapper });
+    expect(result.current).toMatchObject({ ready: false, animate: false });
+    await act(() => {
+      release();
+    });
+    await waitFor(() => {
+      expect(result.current.ready).toBe(true);
+    });
+    expect(result.current.animate).toBe(true);
+  });
+
+  it("does not animate a seen id, also while offline", async () => {
+    onlineManager.setOnline(false);
+    const { wrapper } = setup(memoryStorage({ [AI_COVERS_SEEN_KEY]: JSON.stringify(["p1"]) }));
+    const { result } = await renderHook(() => useAiCoverAnimation("p1"), { wrapper });
+    await waitFor(() => {
+      expect(result.current.ready).toBe(true);
+    });
+    expect(result.current.animate).toBe(false);
+  });
+
+  it("marks the id seen when it entered: the cache at once and the storage", async () => {
+    const storage = memoryStorage();
+    const { wrapper } = setup(storage);
+    const first = await renderHook(() => useAiCoverAnimation("p1"), { wrapper });
+    await waitFor(() => {
+      expect(first.result.current.animate).toBe(true);
+    });
+    await act(() => {
+      first.result.current.entered();
+    });
+    expect(first.result.current.animate).toBe(false);
+    await waitFor(async () => {
+      expect(await storage.get(AI_COVERS_SEEN_KEY)).toBe(JSON.stringify(["p1"]));
+    });
+    const other = await renderHook(() => useAiCoverAnimation("p2"), { wrapper });
+    await waitFor(() => {
+      expect(other.result.current.animate).toBe(true);
+    });
+  });
+
+  it("reads nothing and writes nothing without an id", async () => {
+    const storage = memoryStorage();
+    const { wrapper } = setup(storage);
+    const { result } = await renderHook(() => useAiCoverAnimation(null), { wrapper });
+    await act(() => {
+      result.current.entered();
+    });
+    expect(result.current).toMatchObject({ ready: false, animate: false });
+    expect(await storage.get(AI_COVERS_SEEN_KEY)).toBeNull();
+  });
+
+  it("is ready and does not animate when the store cannot be read", async () => {
+    const storage: StoragePort = {
+      ...memoryStorage(),
+      get: () => Promise.reject(new Error("unreadable")),
+    };
+    const { wrapper } = setup(storage);
+    const { result } = await renderHook(() => useAiCoverAnimation("p1"), { wrapper });
+    await waitFor(() => {
+      expect(result.current.ready).toBe(true);
+    });
+    expect(result.current.animate).toBe(false);
+  });
+});

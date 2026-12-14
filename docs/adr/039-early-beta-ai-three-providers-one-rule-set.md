@@ -36,6 +36,21 @@ Rejected alternatives for (b):
 - A schema with length keywords per provider: each AI strips or rejects different ones, so the limits would depend on the AI.
 - Gemini's `generateContent`: its request body could not be read verbatim in the docs; the Interactions API is the one the docs recommend.
 
+### (d) The playlist covers: drawn by the app
+
+- **A cover is a family, a hue and a title, and nothing else is stored.** The AI chooses one of eight families (energia, calma, fiesta, nostalgia, noche, melancolia, calle, verano) and a hue shift from -30 to 30 degrees; `AiCover` in `packages/ui` draws the gradient and the family's shapes from the values in `tokens/aiCover.ts`, copied from `docs/design/ai/covers/`. There is no image to generate, store or download, and the same three values draw the same cover at any size.
+- **The hue is rotated in code** (`hueShift.ts`, through HSL) on every background stop and shape color, and never on the title and "Beatly", whose color is the family's ink (white, the dark text in verano). The design's CSS `hue-rotate` filter would also tint the text and has no equivalent in React Native.
+- **`react-native-svg` stays behind its single importer.** `GradientFill.tsx` gains radial fills (calma, noche and melancolia use them instead of a blur), linear fills at a CSS angle and `StrokePath`, one stroked line drawn by its dash offset (energia's heartbeat). No second importer and no new dependency; the lint rule is unchanged.
+- **One clock per entrance.** Each family's entrance reads one `Animated.Value` run on the native driver and interpolated per shape with that shape's delay, duration and easing, so the shapes need no timeline of their own; only energia's line runs on the JS driver, because svg props cannot use the native one. Reanimated is not used.
+- **The entrance plays once per playlist and only at the large size.** The ids already seen are a list of the newest 500 in the app's storage (`aiCoverSeen`, read by `useAiCoverAnimation`); lists draw the cover at rest. Under reduce motion the whole cover fades in over 300 ms.
+
+Rejected alternatives for (d):
+
+- Generated or stored images: a generation call and storage per playlist for something three values describe.
+- A blur for the spheres: expensive and different on each platform; a radial gradient is the same on both.
+- A second svg importer for the stroked line: it would spread the library past the single file the lint rule pins.
+- Reanimated for the entrances: a dependency for what `Animated` with one clock does.
+
 ## Pending
 
 - Asking for Face ID or fingerprint before using, changing or deleting the key (moved from ADR 038's pending, still pending).
