@@ -227,7 +227,38 @@ export type {
   AiModelsOutcome,
 } from "./services/aiKey.ts";
 export { AI_PROVIDERS } from "./services/aiProvider.ts";
-export type { AiModel, AiProviderClient, AiProviderId } from "./services/aiProvider.ts";
+export type {
+  AiGenerateOutcome,
+  AiGenerateRequest,
+  AiModel,
+  AiProviderClient,
+  AiProviderId,
+  AiTurn,
+} from "./services/aiProvider.ts";
+export {
+  AI_HISTORY_LIMIT,
+  AI_MAX_MESSAGE_CHARS,
+  AI_MAX_OUTPUT_TOKENS,
+  AI_TIMEOUT_MS,
+  createAiChatService,
+} from "./services/aiChat.ts";
+export type {
+  AiAskInput,
+  AiAskOutcome,
+  AiChatMessage,
+  AiChatService,
+  AiTrackContext,
+} from "./services/aiChat.ts";
+export { AI_SYSTEM_INSTRUCTIONS } from "./services/aiInstructions.ts";
+export {
+  AI_COVER_FAMILIES,
+  AI_LIMITS,
+  aiCoverSchema,
+  aiReplyJsonSchema,
+  aiReplySchema,
+  aiTrackSchema,
+} from "./domain/aiReply.ts";
+export type { AiCover, AiCoverFamily, AiReply, AiTrack } from "./domain/aiReply.ts";
 export { STREAM_CONTAINERS, chooseStreamFormat, createStreamResolver } from "./services/streams.ts";
 export type { ChosenStreamFormat, StreamFormat, StreamPlatform } from "./services/streams.ts";
 export {

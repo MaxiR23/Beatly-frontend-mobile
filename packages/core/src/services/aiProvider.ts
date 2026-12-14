@@ -18,12 +18,37 @@ export type AiModelsVerdict =
   | { readonly kind: "invalid" }
   | { readonly kind: "could_not_verify" };
 
+export interface AiTurn {
+  readonly role: "user" | "assistant";
+  readonly text: string;
+}
+
+export interface AiGenerateRequest {
+  readonly key: string;
+  readonly model: string;
+  readonly system: string;
+  readonly turns: readonly AiTurn[];
+  readonly maxOutputTokens: number;
+}
+
+export type AiGenerateOutcome =
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "refusal" }
+  | { readonly kind: "key_rejected" }
+  | { readonly kind: "incomplete" }
+  | {
+      readonly kind: "failed";
+      readonly cause: "timeout" | "network" | "status" | "schema";
+    };
+
 export interface AiProviderClient {
   readonly id: AiProviderId;
   readonly keysPageUrl: string;
   readonly recommendedModel: string;
   // Asks the AI for its text models with the key: 200 is valid, 401 and 403 invalid, anything else could not verify.
   listModels(key: string): Promise<AiModelsVerdict>;
+  // One question to the AI with the one reply format; the outcome never carries the key, the prompt or the body.
+  generate(request: AiGenerateRequest): Promise<AiGenerateOutcome>;
 }
 
 export interface AiClientDeps {
@@ -125,4 +150,36 @@ export function parseLenient<S extends z.ZodType>(
     return null;
   }
   return parsed.data;
+}
+
+// The generation counterpart of verdictOf: 200 is read with the AI's schema, 401 and 403 are the key, anything else is a failure; logs carry event names, statuses and causes only.
+export function generationOf<S extends z.ZodType>(
+  sent: TimedSend,
+  id: AiProviderId,
+  log: LogPort,
+  schema: S,
+  read: (data: z.infer<S>) => AiGenerateOutcome,
+): AiGenerateOutcome {
+  if (sent.kind !== "response") return { kind: "failed", cause: sent.kind };
+  if (sent.status === 401 || sent.status === 403) {
+    log.info(`ai_${id}.generate_rejected`, { status: sent.status });
+    return { kind: "key_rejected" };
+  }
+  if (sent.status !== 200) {
+    log.warn(`ai_${id}.generate_status`, { status: sent.status });
+    return { kind: "failed", cause: "status" };
+  }
+  let json: unknown;
+  try {
+    json = JSON.parse(sent.body);
+  } catch {
+    log.warn(`ai_${id}.generate_schema`);
+    return { kind: "failed", cause: "schema" };
+  }
+  const parsed = schema.safeParse(json);
+  if (!parsed.success) {
+    log.warn(`ai_${id}.generate_schema`);
+    return { kind: "failed", cause: "schema" };
+  }
+  return read(parsed.data);
 }

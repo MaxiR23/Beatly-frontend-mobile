@@ -3,7 +3,7 @@
 // Tests for the ChatGPT client of the AI provider interface.
 //
 // Tested:
-// - createOpenAiClient.listModels and isTextModel over a fake http port and a fake log
+// - createOpenAiClient.listModels, generate and isTextModel over a fake http port and a fake log
 //
 // What is covered:
 // - with data: only the text model ids of a 200, each named by its id, the order kept
@@ -13,6 +13,7 @@
 // - the request: GET on the fixed URL with accept and a bearer authorization header
 // - isTextModel over a table of ids
 // - the key never appears in an outcome or a log entry
+// - generate: the output_text of a valid reply, a refusal item, an incomplete status or details, 401 and 403 as key rejected, 500, a network error, a timeout and another shape as failed; the request body (strict schema, store false, no temperature, the one instructions) and the no-leak assertion
 // - Not applicable: ok:false reasons, because the endpoint has no envelope and the body of an error is never read
 //
 // Run with: pnpm --filter @beatly/core test -- aiOpenAi
@@ -21,7 +22,9 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { AI_SYSTEM_INSTRUCTIONS } from "../../src/services/aiInstructions.ts";
 import {
+  OPENAI_RESPONSES_URL,
   OPENAI_KEYS_PAGE_URL,
   OPENAI_MODELS_URL,
   OPENAI_RECOMMENDED_MODEL,
@@ -171,5 +174,159 @@ describe("aiOpenAi.isTextModel", () => {
     ["whisper-2", false],
   ])("%s is a text model: %s", (id, expected) => {
     expect(isTextModel(id)).toBe(expected);
+  });
+});
+
+describe("aiOpenAi.generate", () => {
+  const REPLY = JSON.stringify({ type: "answer", text: "Secret song text", title: null });
+  const request = {
+    key: KEY,
+    model: "gpt-6.3-astra",
+    system: AI_SYSTEM_INSTRUCTIONS,
+    turns: [
+      { role: "user" as const, text: "Tell me about jazz" },
+      { role: "assistant" as const, text: '{"type":"answer","text":"ok"}' },
+      { role: "user" as const, text: "And blues?" },
+    ],
+    maxOutputTokens: 4096,
+  };
+  function generating(handler: Handler, timeoutMs?: number) {
+    const http = createFakeHttp({ "POST /v1/responses": handler }, "https://api.openai.com");
+    const log = createFakeLog();
+    const client = createOpenAiClient({
+      http: http.port,
+      log: log.port,
+      ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+    });
+    return { http, log, client };
+  }
+  const reply =
+    (body: unknown, status = 200): Handler =>
+    () => ({ status, body });
+  const message = (item: Record<string, unknown>) => ({
+    type: "message",
+    content: [item],
+  });
+  const VALID = { status: "completed", output: [message({ type: "output_text", text: REPLY })] };
+
+  it("returns the output_text of the message items of a valid reply", async () => {
+    const { client } = generating(
+      reply({
+        status: "completed",
+        output: [{ type: "reasoning" }, message({ type: "output_text", text: REPLY })],
+      }),
+    );
+    expect(await client.generate(request)).toEqual({ kind: "text", text: REPLY });
+  });
+
+  it("sends the strict format, store false, the one instructions, no temperature and the key in a bearer header", async () => {
+    const { client, http } = generating(reply(VALID));
+    await client.generate(request);
+    const sent = http.requests[0];
+    expect(sent?.method).toBe("POST");
+    expect(sent?.url).toBe(OPENAI_RESPONSES_URL);
+    expect(sent?.headers).toEqual({
+      authorization: `Bearer ${KEY}`,
+      "content-type": "application/json",
+    });
+    const body = JSON.parse(sent?.body ?? "{}") as Record<string, unknown>;
+    expect(body).toMatchObject({
+      model: "gpt-6.3-astra",
+      instructions: AI_SYSTEM_INSTRUCTIONS,
+      input: [
+        { role: "user", content: "Tell me about jazz" },
+        { role: "assistant", content: '{"type":"answer","text":"ok"}' },
+        { role: "user", content: "And blues?" },
+      ],
+      max_output_tokens: 4096,
+      store: false,
+      text: { format: { type: "json_schema", name: "beatly_reply", strict: true } },
+    });
+    expect(body).not.toHaveProperty("temperature");
+    expect(sent?.body).toContain('"anyOf"');
+    expect(sent?.url).not.toContain(KEY);
+  });
+
+  it("is a refusal on a refusal content item", async () => {
+    const { client } = generating(
+      reply({ status: "completed", output: [message({ type: "refusal", refusal: "no" })] }),
+    );
+    expect(await client.generate(request)).toEqual({ kind: "refusal" });
+  });
+
+  it.each([
+    ["an incomplete status", { status: "incomplete", output: VALID.output }],
+    [
+      "incomplete details",
+      {
+        status: "completed",
+        incomplete_details: { reason: "max_output_tokens" },
+        output: VALID.output,
+      },
+    ],
+    ["no text", { status: "completed", output: [] }],
+  ])("is incomplete on %s", async (_name, body) => {
+    const { client } = generating(reply(body));
+    expect(await client.generate(request)).toEqual({ kind: "incomplete" });
+  });
+
+  it.each([401, 403])("is key_rejected on %i", async (status) => {
+    const { client, log } = generating(reply({ error: "x" }, status));
+    expect(await client.generate(request)).toEqual({ kind: "key_rejected" });
+    expect(log.entries).toContainEqual({
+      level: "info",
+      message: "ai_openai.generate_rejected",
+      fields: { status },
+    });
+  });
+
+  it.each([500, 429, 503])("failed with the status cause on %i", async (status) => {
+    const { client } = generating(reply({}, status));
+    expect(await client.generate(request)).toEqual({ kind: "failed", cause: "status" });
+  });
+
+  it("failed with the network cause when the network is down", async () => {
+    const { client } = generating(() => {
+      throw new Error(`offline ${KEY}`);
+    });
+    expect(await client.generate(request)).toEqual({ kind: "failed", cause: "network" });
+  });
+
+  it("failed with the timeout cause, aborting the request", async () => {
+    vi.useFakeTimers();
+    const { client, http } = generating(() => never(), 1000);
+    const pending = client.generate(request);
+    await vi.advanceTimersByTimeAsync(1001);
+    expect(await pending).toEqual({ kind: "failed", cause: "timeout" });
+    expect(http.requests[0]?.signal.aborted).toBe(true);
+  });
+
+  it.each([
+    ["not JSON", "not json"],
+    ["another shape", { output: "nope" }],
+  ])("failed with the schema cause on a body that is %s", async (_name, body) => {
+    const { client, log } = generating(reply(body));
+    expect(await client.generate(request)).toEqual({ kind: "failed", cause: "schema" });
+    expect(log.entries.map((e) => e.message)).toContain("ai_openai.generate_schema");
+  });
+
+  it("never puts the key, the prompt or the reply in an outcome or a log entry", async () => {
+    for (const handler of [
+      reply(VALID),
+      reply({}, 401),
+      reply({}, 500),
+      reply("not json"),
+      () => {
+        throw new Error(`boom ${KEY} Tell me about jazz`);
+      },
+    ]) {
+      const { client, log } = generating(handler);
+      const outcome = await client.generate(request);
+      const seen =
+        JSON.stringify(log.entries) + (outcome.kind === "text" ? "" : JSON.stringify(outcome));
+      for (const secret of [KEY, "Tell me about jazz", "Secret song text"]) {
+        expect(seen).not.toContain(secret);
+      }
+    }
   });
 });

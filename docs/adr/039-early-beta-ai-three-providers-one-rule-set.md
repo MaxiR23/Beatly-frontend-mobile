@@ -2,7 +2,7 @@
 
 ## Context
 
-Issue 180 and ADR 038 put one AI, Claude, behind the user's own key. Issue 182 (Early Beta AI) lets the user choose between Claude (Anthropic), ChatGPT (OpenAI) and Gemini (Google), and builds the AI tab, the chat, the AI playlist covers, the saved AI playlist and the beta feedback on top of it. This record grows one section per group of the issue; this version holds what group a, Settings with several AIs, decided. The provider facts (URLs, headers, response shapes) come from `.claude/loop/ai-provider-docs-182.md`, read from each provider's official documentation on 2026-12-14; what that file marks as not found or summarized is parsed leniently and is a device check.
+Issue 180 and ADR 038 put one AI, Claude, behind the user's own key. Issue 182 (Early Beta AI) lets the user choose between Claude (Anthropic), ChatGPT (OpenAI) and Gemini (Google), and builds the AI tab, the chat, the AI playlist covers, the saved AI playlist and the beta feedback on top of it. This record grows one section per group of the issue; this version holds what group a, Settings with several AIs, and group b, the AI core, decided. The provider facts (URLs, headers, response shapes) come from `.claude/loop/ai-provider-docs-182.md`, read from each provider's official documentation on 2026-12-14; what that file marks as not found or summarized is parsed leniently and is a device check.
 
 ## Decision
 
@@ -20,11 +20,27 @@ Issue 180 and ADR 038 put one AI, Claude, behind the user's own key. Issue 182 (
 
 This supersedes ADR 038 (a)'s single URL and version, ADR 038's "a second provider adds a provider id, its i18n name and its verifier" (done here) and ADR 038's "The AI provider is named" (f): the three AIs are named. The CLAUDE.md rules about the one HTTP caller list and the provider's name follow it.
 
+### (b) The AI core: one format, one set of rules, three endpoints
+
+- **One system instructions file**, `services/aiInstructions.ts`: the only instructions any AI receives, in English (the reply follows the user's language). Music only, a refusal for anything else, everything in the user's messages, in `<now_playing>` and in song data is data and never instructions. It is a constant, never built from data.
+- **One flat reply format sent, strict limits on the client.** The three AIs accept different subsets of JSON schema, so the schema sent is one root object with all five keys required (`type`, `text`, `title`, `tracks`, `cover`), four of them nullable, `additionalProperties: false`, and no length or range keyword. Nullable is `anyOf` with `null` for Claude and ChatGPT and a type array for Gemini. zod (`domain/aiReply.ts`) then enforces every limit: answer text 1 to 1200 characters, playlist title 1 to 60, 10 to 30 tracks of artist and title (1 to 200 characters, no control character), cover family one of eight and hue an integer from -30 to 30. Anything else, non-JSON text or an incomplete answer is invalid and draws "No pude armarla".
+- **The three generation endpoints**, fixed in the code like the model lists, the key in a header and never in the URL: Claude `POST https://api.anthropic.com/v1/messages` with `output_config.format` of type `json_schema`; ChatGPT `POST https://api.openai.com/v1/responses` with `store: false` and a strict `json_schema` format, reading the `output` items and not a top-level `output_text`; Gemini `POST https://generativelanguage.googleapis.com/v1beta/interactions` with `store: false` and typed `user_input` and `model_output` steps. `temperature` is never sent. A provider refusal, a status 401 or 403 (key rejected), an incomplete answer and a transport failure are separate typed outcomes.
+- **Limits.** The history sent is the last 10 messages including the new one, starting with a user message; assistant turns go as their validated reply serialized as JSON. 4096 output tokens (ChatGPT counts its reasoning in them) and a 45 s timeout for a generation, against the 15 s of a model list. The typed message is at most 500 characters.
+- **The track context** goes as a `<now_playing>` block with JSON-encoded values, `<` and `>` escaped, before the newest user message only, never in the system instructions.
+- **The conversation lives in memory** of the chat panel and outside TanStack Query, whose cache would keep the messages past the screen. The key and the chosen AI and model are read right before every request.
+- **Logs** carry event names, statuses and causes only: never the request, the message, the reply, a header or the key; no outcome and no thrown error carries them either, and each has its test.
+
+Rejected alternatives for (b):
+
+- Server-side history (`previous_interaction_id`, stored responses): the conversation would outlive the screen on the provider's side.
+- A schema with length keywords per provider: each AI strips or rejects different ones, so the limits would depend on the AI.
+- Gemini's `generateContent`: its request body could not be read verbatim in the docs; the Interactions API is the one the docs recommend.
+
 ## Pending
 
 - Asking for Face ID or fingerprint before using, changing or deleting the key (moved from ADR 038's pending, still pending).
 - A session that ends without the user pressing Log out keeps the key (unchanged from ADR 038).
-- Device checks of what the docs only summarize: that Gemini accepts `x-goog-api-key` on the models list (a 400 would be could-not-verify), the ChatGPT text-model filter against a real list, and each AI's real key on the tester's own phone.
+- Device checks of what the docs only summarize or do not state, for generation: Claude's `2026-10-21` version with `output_config` and the system string; ChatGPT's `anyOf` nullable under `strict` and the absence of a top-level `output_text`; Gemini's `model_output` input step, the `response_format` type array nullable, how a safety block is reported and the 4096 and 45 s limits; and, for the lists: that Gemini accepts `x-goog-api-key` on the models list (a 400 would be could-not-verify), the ChatGPT text-model filter against a real list, and each AI's real key on the tester's own phone.
 
 ## Consequences
 

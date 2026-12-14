@@ -164,6 +164,17 @@ a device, not even a sandbox.
 - `config`, `log`, `storage`, `aiKey`: an object literal, an array, a `Map`, a single value (for `aiKey` now one JSON record: the AI and its key).
 - `db`: `node:sqlite`'s in-memory database, with the real migrations applied, so a test asserts rows with plain SQL.
 
+Coverage per AI provider (Claude, ChatGPT, Gemini; ADR 039): each one is
+tested over the `http` fake of its own host for a valid reply, an
+invalid one (a playlist over the limits, text that is not JSON, an
+incomplete answer), a refusal, a 401 (the key rejected) and the network
+down, in `aiChat.test.ts` and the provider's own test. The request is
+asserted too: URL, headers, `store: false` where the AI has it, no
+`temperature`, the one `AI_SYSTEM_INSTRUCTIONS`, the key in a header and
+never in the URL. A no-leak assertion runs over every case: the key, the
+user's message and the reply appear in no outcome and no log entry. Fake
+keys only, obviously fake (`sk-ant-FAKE-not-a-real-key-0000`).
+
 Query hooks are tested with a fresh `QueryClient` per test and the
 `http` fake underneath, asserting the states the hook exposes. Screens,
 when tested, render with the same providers and assert what is drawn

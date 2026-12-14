@@ -70,15 +70,15 @@ export interface AiKeyService {
   remove(): Promise<AiKeyRemoveOutcome>;
 }
 
-const providerSchema = z.enum(["claude", "openai", "gemini"]);
+export const providerSchema = z.enum(["claude", "openai", "gemini"]);
 const recordSchema = z.object({ v: z.literal(1), provider: providerSchema, key: z.string() });
 const selectionSchema = z.object({
   provider: providerSchema,
   model: z.object({ id: z.string(), name: z.string() }).nullable(),
   recommendedId: z.string().nullable(),
 });
-type Selection = z.infer<typeof selectionSchema>;
-interface KeyRecord {
+export type Selection = z.infer<typeof selectionSchema>;
+export interface KeyRecord {
   readonly provider: AiProviderId;
   readonly key: string;
 }
@@ -88,7 +88,7 @@ function encodeRecord(provider: AiProviderId, key: string): string {
 }
 
 // Issue 180 stored the raw key, and Claude was its only AI. Never logs `raw`.
-function decodeRecord(raw: string | null): KeyRecord | null {
+export function decodeRecord(raw: string | null): KeyRecord | null {
   if (raw === null || raw === "") return null;
   let json: unknown;
   try {
@@ -102,6 +102,28 @@ function decodeRecord(raw: string | null): KeyRecord | null {
   const parsed = recordSchema.safeParse(json);
   if (!parsed.success || parsed.data.key === "") return null;
   return { provider: parsed.data.provider, key: parsed.data.key };
+}
+
+// null when nothing is stored or what is stored is not a selection; a corrupt value is logged by event name only. Rejects when the storage does.
+export async function readAiSelection(
+  storage: StoragePort,
+  log: LogPort,
+): Promise<Selection | null> {
+  const raw = await storage.get(AI_SELECTION_KEY);
+  if (raw === null) return null;
+  let json: unknown;
+  try {
+    json = JSON.parse(raw);
+  } catch {
+    log.warn("ai_key.selection_schema");
+    return null;
+  }
+  const parsed = selectionSchema.safeParse(json);
+  if (!parsed.success) {
+    log.warn("ai_key.selection_schema");
+    return null;
+  }
+  return parsed.data;
 }
 
 export function createAiKeyService(deps: {
@@ -126,24 +148,7 @@ export function createAiKeyService(deps: {
     return { kind: "storage_failure", cause };
   };
 
-  // null when nothing is stored or what is stored is not a selection.
-  async function readSelection(): Promise<Selection | null> {
-    const raw = await storage.get(AI_SELECTION_KEY);
-    if (raw === null) return null;
-    let json: unknown;
-    try {
-      json = JSON.parse(raw);
-    } catch {
-      log.warn("ai_key.selection_schema");
-      return null;
-    }
-    const parsed = selectionSchema.safeParse(json);
-    if (!parsed.success) {
-      log.warn("ai_key.selection_schema");
-      return null;
-    }
-    return parsed.data;
-  }
+  const readSelection = (): Promise<Selection | null> => readAiSelection(storage, log);
 
   async function writeSelection(selection: Selection): Promise<void> {
     await storage.set(AI_SELECTION_KEY, JSON.stringify(selection));

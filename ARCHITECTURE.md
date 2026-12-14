@@ -135,7 +135,12 @@ enforced the same way in `eslint.config.js`; see ADR 017, ADR 023, ADR 025, ADR 
   or Google, one `AiProviderClient` each over the `http` port) and reads
   the status and the model list. The chosen AI and model are in the
   `storage` port (`beatly-ai-selection`); the key, with its AI, is one
-  record in the secure store.
+  record in the secure store. The AI chat service (`services/aiChat.ts`,
+  ADR 039) is a fourth caller: it sends one question to the chosen AI
+  through the same `AiProviderClient`s with the key read right before the
+  request, the one system instructions file and one reply format, and
+  validates the reply with zod (`domain/aiReply.ts`) before anything
+  reaches a screen.
 - A **service** (`packages/core/src/services/`) is a use case over the
   client and the other ports: `listPlaylists`, `likeTrack`,
   `playFromQueue`. It returns outcomes; it never throws for an
