@@ -1,4 +1,4 @@
-// INFO: the player: dragged down from its header, or from its column at the top, it closes (springs back if released early); the cover shrinks while paused; iOS has no close button, Android does; reduce motion keeps the player and the cover still; a handle at the bottom opens the up next, lyrics and related sheet, and the drag to close is off while it is open, and the system back and the accessibility escape close the sheet first, then the player; close (chevron down, Android only), the source and the track's menu button in a control-height header, then a scrolling column: the cover, the window width less the gutter on each side, then the title (scrolls when it does not fit) and artists with the heart beside them when the track can be liked, the seek bar and the controls row at the player's inset from the edges (shuffle, previous, play or pause, next, repeat one); loading spins the play button, a failure draws the error with retry in place of the controls, nothing loaded draws the empty state.
+// INFO: the player: dragged down from its header, or from its column at the top, it closes (springs back if released early); the cover shrinks while paused; iOS has no close button, Android does; reduce motion keeps the player and the cover still; a handle at the bottom opens the up next, lyrics and related sheet, and the drag to close is off while it is open, and the system back and the accessibility escape close the sheet first, then the player; close (chevron down, Android only), the source and the track's menu button in a control-height header, then a scrolling column: the cover, the window width less the gutter on each side, then the title (scrolls when it does not fit) and artists with the heart beside them when the track can be liked, the seek bar and the controls row at the player's inset from the edges (shuffle, previous, play or pause, next, repeat one); loading spins the play button, a failure draws the error with retry in place of the controls, nothing loaded draws the empty state. The "playing from" column is a button when its source has a destination (an own playlist, or an unsaved AI playlist while it is in core's in-memory store): the player closes first and the route is pushed; any other source stays plain text.
 import { likeInputOf, type PlayableTrack } from "@beatly/core";
 import { color, layout, spacing } from "@beatly/ui";
 import {
@@ -16,7 +16,14 @@ import {
 } from "@beatly/ui/native";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { BackHandler, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import {
+  BackHandler,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useT } from "../../adapters/i18n.ts";
@@ -27,6 +34,8 @@ import { formatDuration } from "../search/formatDuration.ts";
 import { TrackMenuButton } from "../trackMenu/TrackMenuButton.tsx";
 import { useTrackMenu } from "../trackMenu/trackMenuContext.ts";
 import { useAiChat } from "../aiChat/aiChatContext.ts";
+import { useUnsavedAiPlaylist } from "../aiChat/useUnsavedAiPlaylist.ts";
+import { sourceDestination } from "./sourceDestination.ts";
 import { TrackMenuHost } from "../trackMenu/TrackMenuHost.tsx";
 import { playerCoverSize } from "./playerCover.ts";
 import { PlayerSheet } from "./PlayerSheet.tsx";
@@ -71,6 +80,8 @@ export function PlayerScreen() {
   const state = usePlayback((s) => s);
   const { current, source, status } = state;
   const wash = current?.image?.color ?? null;
+  const unsaved = useUnsavedAiPlaylist(source?.kind === "ai" ? source.id : null);
+  const destination = sourceDestination(source, unsaved !== null);
   const reduceMotion = useReduceMotion();
   const [atTop, setAtTop] = useState(true);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -93,7 +104,10 @@ export function PlayerScreen() {
     };
   }, [sheetOpen]);
 
-  function openInTab(pathname: "/album/[id]" | "/artist/[id]", id: string) {
+  function openInTab(
+    pathname: "/album/[id]" | "/artist/[id]" | "/playlist/[id]" | "/playlist-ai/[id]",
+    id: string,
+  ) {
     // Closes the player first, so the detail route resolves in the current tab.
     close();
     router.push({ pathname, params: { id } });
@@ -137,6 +151,17 @@ export function PlayerScreen() {
         : source.kind === "track"
           ? t("trackSource", { title: source.name })
           : source.name;
+
+  const sourceText = (
+    <>
+      <Text variant="label" tone="secondary" align="center" numberOfLines={1}>
+        {t("playingFrom")}
+      </Text>
+      <Text variant="rowTitle" align="center" numberOfLines={1}>
+        {sourceName}
+      </Text>
+    </>
+  );
 
   return (
     <DragToClose
@@ -200,14 +225,21 @@ export function PlayerScreen() {
             <View style={top}>
               <View style={styles.header} testID="player-header">
                 {leading}
-                <View style={styles.source}>
-                  <Text variant="label" tone="secondary" align="center" numberOfLines={1}>
-                    {t("playingFrom")}
-                  </Text>
-                  <Text variant="rowTitle" align="center" numberOfLines={1}>
-                    {sourceName}
-                  </Text>
-                </View>
+                {destination !== null ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t("playingFrom")}, ${sourceName}`}
+                    onPress={() => {
+                      openInTab(destination.pathname, destination.params.id);
+                    }}
+                    style={styles.source}
+                    testID="player-source"
+                  >
+                    {sourceText}
+                  </Pressable>
+                ) : (
+                  <View style={styles.source}>{sourceText}</View>
+                )}
                 <TrackMenuButton track={current} />
               </View>
             </View>

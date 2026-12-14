@@ -1,6 +1,7 @@
-// INFO: the host of the AI chat, mounted once at the root around the navigators: it provides the launcher (open) and draws the chat as a full-screen panel rising over the whole app, which scales and darkens behind it (RisingPanel). The track menu opens it with a song, kept for the session as the chat's fixed context; the tab opens it without one. It opens only while the chosen AI has a key that works, and closes by itself if that stops being true. The chat's screen exists only from the start of the opening to the end of the closing, and each opening gets its own (a key per opening, so a reopen during the close animation remounts it too), so the conversation, which lives in its state, is erased when it closes.
+// INFO: the host of the AI chat, mounted once at the root around the navigators: it provides the launcher (open) and draws the chat as a full-screen panel rising over the whole app, which scales and darkens behind it (RisingPanel). The track menu opens it with a song, kept for the session as the chat's fixed context; the tab opens it without one. It opens only while the chosen AI has a key that works, and closes by itself if that stops being true. The chat's screen exists only from the start of the opening to the end of the closing, and each opening gets its own (a key per opening, so a reopen during the close animation remounts it too), so the conversation, which lives in its state, is erased when it closes. Opening a playlist from a card closes the panel the same way and pushes that playlist's route; the playlist itself lives in core's in-memory store, so it outlives the chat.
 import type { PlayableTrack } from "@beatly/core";
 import { RisingPanel } from "@beatly/ui/native";
+import { useRouter } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { useAiActive } from "../../queries/useAiKey.ts";
@@ -10,6 +11,7 @@ import { AiChatScreen } from "./AiChatScreen.tsx";
 
 export function AiChatHost({ children }: { readonly children: ReactNode }) {
   const active = useAiActive();
+  const router = useRouter();
   const reduceMotion = useReduceMotion();
   const [open, setOpen] = useState(false);
   const [track, setTrack] = useState<PlayableTrack | null>(null);
@@ -40,6 +42,11 @@ export function AiChatHost({ children }: { readonly children: ReactNode }) {
             track={track}
             onRequestClose={() => {
               setOpen(false);
+            }}
+            onOpenPlaylist={(href) => {
+              // Closes the panel with its exit animation and pushes the route at once, like the player's openInTab: it resolves in the tab the user was in.
+              setOpen(false);
+              router.push(href);
             }}
           />
         }

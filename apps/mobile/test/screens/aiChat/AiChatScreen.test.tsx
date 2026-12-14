@@ -13,7 +13,7 @@
 // - the track context and the history passed to the chat service
 // - AI text drawn as plain text: markup and a link in a reply are shown as written and nothing in the bubble is a link
 // - a refusal, an invalid reply with its retry, an unanswered one with its retry (the same message sent again), a rejected key
-// - a playlist request: the card with its cover, title, "Beatly · 10 songs", Play and Save; Play plays the found songs under the ai source; Save creates the playlist once and reads Saved, disabled; a failed save shows the generic error and Save again; none found draws its line and no card; rate limited draws its line and no retry; a failed resolve draws could not answer and its retry resolves again without asking the AI
+// - a playlist request: the card with its cover, title, "Beatly · 10 songs", Play and Save; Play plays the found songs as one source (the ai one) and does not restart it while it plays, resuming it when paused; the card opens the unsaved playlist from its intro or its summary (not from Play or Save, nor the disabled Saved), the saved one after saving and nothing while the save is pending, and none of that asks the feedback sheet; the card's cover animates on creation and marks the card seen in the store; Save creates the playlist once and reads Saved, disabled; a failed save shows the generic error and Save again; none found draws its line and no card; rate limited draws its line and no retry; a failed resolve draws could not answer and its retry resolves again without asking the AI
 // - the session feedback: closing after at least one AI answer asks the sheet first, once a local day (a second close the same day, with the same storage, closes at once), with no answer it closes at once; Send disabled until a mood is chosen; the comment stops at 500; Not now closes without sending; Send posts the mood, comment, AI, model, request and the last playlist's amounts, draws Thanks and then closes; a failed send still draws Thanks and no error
 // - the field's limit of 500 characters and the line under it
 //
@@ -37,6 +37,7 @@ import { AccessibilityInfo, BackHandler } from "react-native";
 
 import { i18n } from "../../../src/adapters/i18n.ts";
 import { resources } from "../../../src/i18n/resources.ts";
+import { usePlaylists } from "../../../src/queries/usePlaylists.ts";
 import { AiChatScreen } from "../../../src/screens/aiChat/AiChatScreen.tsx";
 import { flatStyle } from "../../helpers/flatStyle.ts";
 import { makeCore, memoryStorage, Wrapper } from "../../helpers/core.tsx";
@@ -60,6 +61,11 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
+function PlaylistsProbe() {
+  usePlaylists();
+  return null;
+}
+
 async function setup(
   options: {
     outcomes?: readonly AiAskOutcome[];
@@ -69,6 +75,8 @@ async function setup(
     storage?: StoragePort;
     withTrack?: boolean;
     hold?: boolean;
+    // Keeps the playlists list active, so a save's invalidations wait for its refetch.
+    listPlaylists?: PlaylistsService["listPlaylists"];
     // The song the chat was opened about from the track menu.
     fixed?: PlayableTrack;
   } = {},
@@ -84,6 +92,7 @@ async function setup(
     ...(options.createAiPlaylist !== undefined
       ? { createAiPlaylist: options.createAiPlaylist }
       : {}),
+    ...(options.listPlaylists !== undefined ? { listPlaylists: options.listPlaylists } : {}),
     ...(options.sendFeedback !== undefined ? { sendFeedback: options.sendFeedback } : {}),
     ...(options.storage !== undefined ? { storage: options.storage } : {}),
     aiAsk: () =>
@@ -99,14 +108,20 @@ async function setup(
     });
   }
   const onRequestClose = jest.fn();
+  const onOpenPlaylist = jest.fn();
   await render(
     <Wrapper core={ctx.core}>
+      {options.listPlaylists !== undefined ? <PlaylistsProbe /> : null}
       <Insets>
-        <AiChatScreen track={options.fixed ?? null} onRequestClose={onRequestClose} />
+        <AiChatScreen
+          track={options.fixed ?? null}
+          onRequestClose={onRequestClose}
+          onOpenPlaylist={onOpenPlaylist}
+        />
       </Insets>
     </Wrapper>,
   );
-  return { ...ctx, onRequestClose, release };
+  return { ...ctx, onRequestClose, onOpenPlaylist, release };
 }
 
 const field = () => screen.getByLabelText(en.fieldLabel);
@@ -326,7 +341,8 @@ describe("a conversation", () => {
     await ask("Make me a playlist");
     expect(await screen.findByTestId("ai-playlist-card")).toBeTruthy();
     expect(screen.getByText(en.playlist.intro)).toBeTruthy();
-    expect(screen.getByLabelText("Night drive")).toBeTruthy();
+    // The cover and the card's summary button are both labelled by the title.
+    expect(screen.getAllByLabelText("Night drive")).toHaveLength(2);
     expect(screen.getByText("Beatly · 10 songs")).toBeTruthy();
     expect(screen.getByRole("button", { name: en.playlist.play })).toBeTruthy();
     expect(screen.getByRole("button", { name: en.playlist.save })).toBeTruthy();
@@ -396,6 +412,162 @@ describe("a conversation", () => {
     await fireEvent.press(await screen.findByRole("button", { name: en.playlist.save }));
     expect(await screen.findByText(resources.en.common.error.generic)).toBeTruthy();
     expect(screen.getByRole("button", { name: en.playlist.save })).toBeEnabled();
+  });
+
+  const created = {
+    id: "p-new",
+    owner_id: "u1",
+    title: "Night drive",
+    description: null,
+    is_public: false,
+    created_at: "2026-12-14T00:00:00Z",
+    updated_at: "2026-12-14T00:00:00Z",
+    source: "ai",
+    cover: { family: "noche", hue: 0 },
+  } as const;
+
+  async function withCard(options: Parameters<typeof setup>[0] = {}) {
+    const ctx = await setup({
+      outcomes: [playlistOutcome("Night drive")],
+      resolves: [resolved(songs(3))],
+      ...options,
+    });
+    await ask("Make me a playlist");
+    await screen.findByTestId("ai-playlist-card");
+    return ctx;
+  }
+
+  it("pressing a found card outside its buttons opens the unsaved playlist by its playlistId", async () => {
+    const ctx = await withCard();
+    await fireEvent.press(screen.getByTestId("ai-playlist-card-open"));
+    expect(ctx.onOpenPlaylist).toHaveBeenCalledTimes(1);
+    const href = ctx.onOpenPlaylist.mock.calls[0]?.[0] as {
+      pathname: string;
+      params: { id: string };
+    };
+    expect(href.pathname).toBe("/playlist-ai/[id]");
+    expect(ctx.aiUnsavedPlaylists.get(href.params.id)?.title).toBe("Night drive");
+    await fireEvent.press(screen.getByText(en.playlist.intro));
+    expect(ctx.onOpenPlaylist).toHaveBeenCalledTimes(2);
+  });
+
+  it("opening a card does not ask the feedback sheet and does not close the chat itself", async () => {
+    const ctx = await withCard();
+    await fireEvent.press(screen.getByTestId("ai-playlist-card-open"));
+    expect(screen.queryByText(en.session.title)).toBeNull();
+    expect(ctx.onRequestClose).not.toHaveBeenCalled();
+  });
+
+  it("Play and Save do not open the card", async () => {
+    const ctx = await withCard({
+      createAiPlaylist: () => Promise.resolve({ kind: "success", data: created, maxAgeSeconds: 0 }),
+    });
+    await fireEvent.press(screen.getByRole("button", { name: en.playlist.play }));
+    await fireEvent.press(screen.getByRole("button", { name: en.playlist.save }));
+    await screen.findByRole("button", { name: en.playlist.saved });
+    expect(ctx.onOpenPlaylist).not.toHaveBeenCalled();
+  });
+
+  it("after saving, the card opens /playlist/[id] with the saved id", async () => {
+    const ctx = await withCard({
+      createAiPlaylist: () => Promise.resolve({ kind: "success", data: created, maxAgeSeconds: 0 }),
+    });
+    await fireEvent.press(screen.getByRole("button", { name: en.playlist.save }));
+    await screen.findByRole("button", { name: en.playlist.saved });
+    await fireEvent.press(screen.getByTestId("ai-playlist-card-open"));
+    expect(ctx.onOpenPlaylist).toHaveBeenCalledWith({
+      pathname: "/playlist/[id]",
+      params: { id: "p-new" },
+    });
+  });
+
+  it("the card does not open while its save is pending", async () => {
+    const release: { current: () => void } = { current: () => undefined };
+    const ctx = await withCard({
+      createAiPlaylist: () =>
+        new Promise((resolve) => {
+          release.current = () => {
+            resolve({ kind: "success", data: created, maxAgeSeconds: 0 });
+          };
+        }),
+    });
+    await fireEvent.press(screen.getByRole("button", { name: en.playlist.save }));
+    await fireEvent.press(screen.getByTestId("ai-playlist-card-open"));
+    expect(ctx.onOpenPlaylist).not.toHaveBeenCalled();
+    await act(() => {
+      release.current();
+    });
+    await screen.findByRole("button", { name: en.playlist.saved });
+  });
+
+  it("Play on the card does not restart a playing playlist and resumes it when paused", async () => {
+    const ctx = await withCard();
+    await fireEvent.press(screen.getByRole("button", { name: en.playlist.play }));
+    await waitFor(() => {
+      expect(ctx.playback.getState().source?.kind).toBe("ai");
+    });
+    const started = ctx.playback.getState();
+    const resolveCalls = ctx.resolve.mock.calls.length;
+    await fireEvent.press(screen.getByRole("button", { name: en.playlist.play }));
+    expect(ctx.playback.getState().sourceStart).toBe(started.sourceStart);
+    expect(ctx.resolve.mock.calls.length).toBe(resolveCalls);
+    await act(async () => {
+      await ctx.playback.toggle();
+    });
+    expect(ctx.playback.getState().status).toBe("paused");
+    await fireEvent.press(screen.getByRole("button", { name: en.playlist.play }));
+    await waitFor(() => {
+      expect(ctx.playback.getState().status).not.toBe("paused");
+    });
+    expect(ctx.playback.getState().sourceStart).toBe(started.sourceStart);
+    expect(ctx.playback.getState().queue).toBe(started.queue);
+  });
+
+  it("Play on the card does not restart the queue while the save's refetches are pending and the source already moved", async () => {
+    let listed = 0;
+    const ctx = await withCard({
+      createAiPlaylist: () => Promise.resolve({ kind: "success", data: created, maxAgeSeconds: 0 }),
+      listPlaylists: () => {
+        listed += 1;
+        return listed === 1
+          ? Promise.resolve({
+              kind: "success",
+              data: { items: [], page: { next_cursor: null, has_more: false } },
+              maxAgeSeconds: 0,
+            } as never)
+          : new Promise(() => undefined);
+      },
+    });
+    await fireEvent.press(screen.getByRole("button", { name: en.playlist.play }));
+    await waitFor(() => {
+      expect(ctx.playback.getState().source?.kind).toBe("ai");
+    });
+    await fireEvent.press(screen.getByRole("button", { name: en.playlist.save }));
+    await waitFor(() => {
+      expect(ctx.playback.getState().source).toEqual({
+        kind: "playlist",
+        id: "p-new",
+        name: "Night drive",
+      });
+    });
+    // The save has not settled (its refetch is pending): Saved is not drawn yet.
+    expect(screen.queryByRole("button", { name: en.playlist.saved })).toBeNull();
+    const started = ctx.playback.getState();
+    await fireEvent.press(screen.getByRole("button", { name: en.playlist.play }));
+    expect(ctx.playback.getState().sourceStart).toBe(started.sourceStart);
+    expect(ctx.playback.getState().queue).toBe(started.queue);
+  });
+
+  it("the card's cover animates on creation and marks the card seen in the store, not the header", async () => {
+    const ctx = await withCard();
+    await fireEvent.press(screen.getByTestId("ai-playlist-card-open"));
+    const href = ctx.onOpenPlaylist.mock.calls[0]?.[0] as { params: { id: string } };
+    await waitFor(() => {
+      expect(ctx.aiUnsavedPlaylists.get(href.params.id)?.seen).toEqual({
+        card: true,
+        header: false,
+      });
+    });
   });
 
   it("none found draws its line and no card", async () => {

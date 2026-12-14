@@ -10,6 +10,7 @@
 // - an invalid reply, a key the AI rejected (or none stored), a failed request and a storage failure drawn as their own AI entries, hadReply staying false
 // - the history sent holds only the exchanges that got a reply: a request that failed is not in it, the new message and the track context go with every ask
 // - a playlist reply resolved before it is drawn (typing meanwhile), its entry holding the found songs, the not found count and the origin (prompt, AI, model); found [] kept as a resolved entry; rate_limited and any other failure as their own resolutions; resolveAgain resolving the same tracks without asking the AI; a playlist reply counting as a reply and entering the history even when the resolve fails
+// - a resolved playlist with songs put in core's in-memory store of unsaved playlists under its entry's playlistId with its title, cover and songs only (also after a successful resolveAgain), nothing put for a none-found, rate limited or failed resolve, and the store kept when the hook unmounts, nothing of the unsaved playlist written to the storage
 // - lastOrigin following the last reply of any type (the user's request, the AI and the model), null until one comes
 // - retry resending the same message without drawing it twice and dropping the failed entry
 // - a blank message and a message sent while another is pending ignored
@@ -20,14 +21,20 @@
 //
 // SEE: apps/mobile/src/queries/useAiChat.ts
 
-import type { AiAskInput, AiAskOutcome, HttpOutcome, ResolveTracksResult } from "@beatly/core";
+import type {
+  AiAskInput,
+  AiAskOutcome,
+  HttpOutcome,
+  ResolveTracksResult,
+  StoragePort,
+} from "@beatly/core";
 import { describe, expect, it } from "@jest/globals";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
 import { useAiChatSession } from "../../src/queries/useAiChat.ts";
 import { createTestQueryClient } from "../helpers/queryClient.ts";
-import { makeCore, Wrapper } from "../helpers/core.tsx";
+import { makeCore, memoryStorage, Wrapper } from "../helpers/core.tsx";
 import {
   answerOf,
   FAKE_KEY,
@@ -341,5 +348,98 @@ describe("useAiChatSession", () => {
       { role: "user", text: "make it" },
       { role: "assistant", reply: playlistReply("Night") },
     ]);
+  });
+
+  it("puts a resolved playlist with songs in the store under its playlistId, with its title, cover and songs only", async () => {
+    const { view, aiUnsavedPlaylists } = await setup([playlistOutcome("Night drive")], true, [
+      resolved(songs(3), 1),
+    ]);
+    await sendAndWait(view, "A night drive");
+    const entry = view.result.current.entries[1];
+    const playlistId = entry?.role === "ai" && entry.kind === "playlist" ? entry.playlistId : "";
+    expect(playlistId).toMatch(/^ai-\d+-\d+$/);
+    expect(aiUnsavedPlaylists.get(playlistId)).toEqual({
+      id: playlistId,
+      title: "Night drive",
+      cover: { family: "noche", hue: 0 },
+      songs: songs(3),
+      seen: { card: false, header: false },
+    });
+  });
+
+  it("puts nothing for a none-found, rate limited or failed resolve", async () => {
+    const { view, aiUnsavedPlaylists } = await setup(
+      [playlistOutcome("A"), playlistOutcome("B"), playlistOutcome("C")],
+      true,
+      [
+        resolved([], 10),
+        { kind: "api_failure", reason: "rate_limited" },
+        { kind: "transport_failure", cause: "network" },
+      ],
+    );
+    await sendAndWait(view, "one");
+    await sendAndWait(view, "two");
+    await sendAndWait(view, "three");
+    for (const entry of view.result.current.entries) {
+      if (entry.role === "ai" && entry.kind === "playlist") {
+        expect(aiUnsavedPlaylists.get(entry.playlistId)).toBeNull();
+      }
+    }
+  });
+
+  it("puts it after a successful resolveAgain", async () => {
+    const { view, aiUnsavedPlaylists } = await setup([playlistOutcome("Night")], true, [
+      { kind: "transport_failure", cause: "timeout" },
+      resolved(songs(2)),
+    ]);
+    await sendAndWait(view, "make it");
+    const failed = view.result.current.entries[1];
+    const playlistId = failed?.role === "ai" && failed.kind === "playlist" ? failed.playlistId : "";
+    expect(aiUnsavedPlaylists.get(playlistId)).toBeNull();
+    await act(() => {
+      void view.result.current.resolveAgain(failed?.id ?? -1);
+    });
+    await waitFor(() => {
+      expect(aiUnsavedPlaylists.get(playlistId)?.songs).toEqual(songs(2));
+    });
+  });
+
+  it("keeps the store when the hook unmounts", async () => {
+    const { view, aiUnsavedPlaylists } = await setup([playlistOutcome("Night")], true, [
+      resolved(songs(2)),
+    ]);
+    await sendAndWait(view, "make it");
+    const entry = view.result.current.entries[1];
+    const playlistId = entry?.role === "ai" && entry.kind === "playlist" ? entry.playlistId : "";
+    await view.unmount();
+    expect(aiUnsavedPlaylists.get(playlistId)).not.toBeNull();
+  });
+
+  it("writes nothing of the unsaved playlist to the storage", async () => {
+    const written: string[] = [];
+    const base = memoryStorage();
+    const storage: StoragePort = {
+      ...base,
+      set: (key, value) => {
+        written.push(`${key}=${value}`);
+        return base.set(key, value);
+      },
+    };
+    const ctx = makeCore({
+      storage,
+      resolveTracks: () => Promise.resolve(resolved(songs(2))),
+      aiAsk: () => Promise.resolve(playlistOutcome("Night drive")),
+    });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <Wrapper core={ctx.core}>{children}</Wrapper>
+    );
+    const view = await renderHook(() => useAiChatSession(null), { wrapper });
+    await sendAndWait(view, "make it");
+    const entry = view.result.current.entries[1];
+    const playlistId = entry?.role === "ai" && entry.kind === "playlist" ? entry.playlistId : "";
+    expect(ctx.aiUnsavedPlaylists.get(playlistId)).not.toBeNull();
+    expect(written.join("\n")).not.toContain("Night drive");
+    expect(written.join("\n")).not.toContain(playlistId);
+    expect(written.join("\n")).not.toContain("found0");
   });
 });

@@ -6,7 +6,7 @@
 // - playlistSource, playbackKindOf
 //
 // What is covered:
-// - liked, genre, user, a missing param and an unknown string
+// - liked, genre, user, a missing param and an unknown string; each source's playback kind, an unsaved AI playlist under ai
 //
 // Run with: pnpm --filter @beatly/mobile test -- playlistSource
 //
@@ -37,5 +37,6 @@ describe("playbackKindOf", () => {
     expect(playbackKindOf("user")).toBe("playlist");
     expect(playbackKindOf("genre")).toBe("genre_playlist");
     expect(playbackKindOf("liked")).toBe("liked");
+    expect(playbackKindOf("ai")).toBe("ai");
   });
 });

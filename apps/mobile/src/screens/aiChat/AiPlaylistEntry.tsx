@@ -1,31 +1,48 @@
-// INFO: one AI playlist reply of the chat, by how its songs resolved: found at least one (the result card: the family cover entering on its first mount, the title, "Beatly · N songs" with N the songs found, Play, which plays the found songs under an unsaved "ai" source, and Save, which creates the playlist once and then reads Saved, a failed save drawing the generic error with Save again; the card's footer is the feedback line), found none (an expected empty, a plain AI message with no card and no retry), rate limited (a plain message and no retry, because a retry would spend the user's quota and fail for up to an hour), or failed (the could not answer message with its retry, which resolves the same tracks again). Each entry holds its own save mutation, so each card has its own pending, saved and error.
+// INFO: one AI playlist reply of the chat, by how its songs resolved: found at least one (the result card: the family cover entering the first time the card is drawn (a seen state kept per playlist and place), the title, "Beatly · N songs" with N the songs found, Play, which plays the found songs as one source (the unsaved "ai" one, or the saved playlist once saved) the way the playlist screen's button does: it starts when that source is not the playing one, resumes it when paused and does nothing while it plays, so the queue is never restarted, Save, which creates the playlist once and then reads Saved, a failed save drawing the generic error with Save again, and the card itself, which opens the unsaved playlist's screen, or the saved one, except while the save is on its way; the card's footer is the feedback line), found none (an expected empty, a plain AI message with no card and no retry), rate limited (a plain message and no retry, because a retry would spend the user's quota and fail for up to an hour), or failed (the could not answer message with its retry, which resolves the same tracks again). Each entry holds its own save mutation, so each card has its own pending, saved and error.
 import { AiCover, AiPlaylistCard, ChatBubble, ErrorText, Link, Text } from "@beatly/ui/native";
 import { layout, spacing } from "@beatly/ui";
 import { StyleSheet, View } from "react-native";
 
 import { useT } from "../../adapters/i18n.ts";
 import type { ChatEntry } from "../../queries/useAiChat.ts";
+import { useAiCoverAnimation } from "../../queries/useAiCoverSeen.ts";
 import { useSaveAiPlaylist } from "../../queries/usePlaylists.ts";
 import { PlaylistFeedback } from "./PlaylistFeedback.tsx";
+import { useAiSavedId } from "./useUnsavedAiPlaylist.ts";
 import { playableOf } from "../player/queue.ts";
+import { useListPlayback } from "../player/useNowPlaying.ts";
 import { usePlaybackActions } from "../player/usePlayback.ts";
 import { useReduceMotion } from "../player/useReduceMotion.ts";
 
 type PlaylistEntry = Extract<ChatEntry, { kind: "playlist" }>;
 
+// Where opening a card leads: the saved playlist by its id once saved, else the unsaved one by its id.
+export type AiPlaylistHref =
+  | { pathname: "/playlist/[id]"; params: { id: string } }
+  | { pathname: "/playlist-ai/[id]"; params: { id: string } };
+
 interface AiPlaylistEntryProps {
   entry: PlaylistEntry;
-  sessionStartedAt: number;
   onResolveAgain: () => void;
+  onOpen: (href: AiPlaylistHref) => void;
 }
 
-export function AiPlaylistEntry({ entry, sessionStartedAt, onResolveAgain }: AiPlaylistEntryProps) {
+export function AiPlaylistEntry({ entry, onResolveAgain, onOpen }: AiPlaylistEntryProps) {
   const t = useT("aiChat");
   const tc = useT("common");
   const reduceMotion = useReduceMotion();
   const playback = usePlaybackActions();
   const save = useSaveAiPlaylist();
   const { reply, resolution } = entry;
+  const entrance = useAiCoverAnimation({ kind: "unsaved", id: entry.playlistId }, "card");
+  // One source for the card and the screen: the unsaved playlist, or the saved one once saved.
+  const storeSavedId = useAiSavedId(entry.playlistId);
+  const savedId = save.data?.id ?? storeSavedId;
+  const source =
+    savedId !== null
+      ? ({ kind: "playlist", id: savedId, name: reply.title } as const)
+      : ({ kind: "ai", id: entry.playlistId, name: reply.title } as const);
+  const listState = useListPlayback(source.kind, source.id);
 
   if (resolution.state === "rate_limited") {
     return (
@@ -55,6 +72,9 @@ export function AiPlaylistEntry({ entry, sessionStartedAt, onResolveAgain }: AiP
     );
   }
 
+  // The cover waits for the seen read (a memory read), so it never mounts with the wrong start value.
+  if (!entrance.ready) return null;
+
   return (
     <AiPlaylistCard
       testID="ai-playlist-card"
@@ -66,7 +86,8 @@ export function AiPlaylistEntry({ entry, sessionStartedAt, onResolveAgain }: AiP
           title={reply.title}
           mark={tc("brand")}
           size={layout.aiResultCover}
-          animate
+          animate={entrance.animate}
+          onEntered={entrance.entered}
           reduceMotion={reduceMotion}
         />
       }
@@ -74,15 +95,23 @@ export function AiPlaylistEntry({ entry, sessionStartedAt, onResolveAgain }: AiP
       meta={t("playlist.meta", { count: found.length })}
       playLabel={t("playlist.play")}
       onPlay={() => {
-        void playback.playList(found.map(playableOf), 0, {
-          kind: "ai",
-          id: `ai-${String(sessionStartedAt)}-${String(entry.id)}`,
-          name: reply.title,
-        });
+        if (listState === "idle") void playback.playList(found.map(playableOf), 0, source);
+        else if (listState === "paused") void playback.toggle();
+      }}
+      onOpen={() => {
+        if (save.isPending) return;
+        onOpen(
+          savedId !== null
+            ? { pathname: "/playlist/[id]", params: { id: savedId } }
+            : { pathname: "/playlist-ai/[id]", params: { id: entry.playlistId } },
+        );
       }}
       saveLabel={t("playlist.save")}
       onSave={() => {
-        save.mutate({ title: reply.title, cover: reply.cover, songs: found });
+        save.mutate({
+          unsavedId: entry.playlistId,
+          input: { title: reply.title, cover: reply.cover, songs: found },
+        });
       }}
       saving={save.isPending}
       saved={save.isSuccess}

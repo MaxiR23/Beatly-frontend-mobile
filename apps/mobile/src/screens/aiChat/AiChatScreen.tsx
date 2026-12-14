@@ -32,7 +32,7 @@ import { useWindowInsets } from "../../providers/WindowInsetsProvider.tsx";
 import { usePlayback } from "../player/usePlayback.ts";
 import { useReduceMotion } from "../player/useReduceMotion.ts";
 import { useSessionFeedbackDue } from "../../queries/useAiFeedback.ts";
-import { AiPlaylistEntry } from "./AiPlaylistEntry.tsx";
+import { AiPlaylistEntry, type AiPlaylistHref } from "./AiPlaylistEntry.tsx";
 import { SessionFeedbackSheet } from "./SessionFeedbackSheet.tsx";
 import { generalSuggestions, songSuggestions } from "./suggestions.ts";
 
@@ -40,9 +40,15 @@ interface AiChatScreenProps {
   // The song the chat was opened about (from the track menu), fixed for the session; null follows what is playing.
   track?: PlayableTrack | null;
   onRequestClose: () => void;
+  // Opens a playlist card's screen; the host closes the chat and navigates. The session feedback sheet is not asked: the user asked to go somewhere.
+  onOpenPlaylist: (href: AiPlaylistHref) => void;
 }
 
-export function AiChatScreen({ track: fixed = null, onRequestClose: close }: AiChatScreenProps) {
+export function AiChatScreen({
+  track: fixed = null,
+  onRequestClose: close,
+  onOpenPlaylist,
+}: AiChatScreenProps) {
   const t = useT("aiChat");
   const tc = useT("common");
   const insets = useWindowInsets();
@@ -128,7 +134,7 @@ export function AiChatScreen({ track: fixed = null, onRequestClose: close }: AiC
         return (
           <AiPlaylistEntry
             entry={entry}
-            sessionStartedAt={session.sessionStartedAt}
+            onOpen={onOpenPlaylist}
             onResolveAgain={() => {
               void session.resolveAgain(entry.id);
             }}

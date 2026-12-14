@@ -1,4 +1,4 @@
-// INFO: a playlist, own, liked or genre by its source param: the detail base with its cover, title, creator, description, meta line and tracks paged by infinite scroll for own and liked (skeleton rows under the last track while the next page loads); a genre playlist's header and tracks come in one request; unavailable for playlist_not_found; every track has a menu button, with remove from this playlist inside an own playlist; a row under the header plays the whole list from its first track or shuffled from a random one (two pills on the liked playlist), shuffle disabled under two tracks by the backend's count (total_count for own and liked, track_count for genre), loading every remaining page of an own or liked playlist first (leaving the screen before they arrive cancels the start), and a genre playlist can be saved to the library; an own AI playlist (source ai) shows Beatly as its creator and its family cover as the hero, which plays its entrance only the first time on this device (the screen waits for that read before drawing) and registers its recent with Beatly as the subtitle; the play button pauses and resumes the playlist while it is the playback source and the current track's rows are marked; a list plays under the source kind of its playlist kind (own, genre or liked); starting a list registers it as a recent; an own playlist's action row ends with an options button that opens a sheet on both platforms to edit its title and description in a sheet, open the edit mode of its tracks, or delete it after a native confirmation, which goes back; a failed delete shows the error notice and playback is never touched.
+// INFO: a playlist, own, liked or genre by its source param: the detail base with its cover, title, creator, description, meta line and tracks paged by infinite scroll for own and liked (skeleton rows under the last track while the next page loads); a genre playlist's header and tracks come in one request; unavailable for playlist_not_found; every track has a menu button, with remove from this playlist inside an own playlist; a row under the header plays the whole list from its first track or shuffled from a random one (two pills on the liked playlist), shuffle disabled under two tracks by the backend's count (total_count for own and liked, track_count for genre), loading every remaining page of an own or liked playlist first (leaving the screen before they arrive cancels the start), and a genre playlist can be saved to the library; an unsaved AI playlist (route playlist-ai, read from core's in-memory store with no API call: the AI cover, Beatly, the song count with no duration, the same rows, play and shuffle under the ai source, Guardar in the side slot, which saves it and replaces the route with the saved playlist, a failed save drawing the error notice, once saved, from any screen of it, it draws the saved playlist; unavailable only when it was dropped from the store), an own AI playlist (source ai) shows Beatly as its creator and its family cover as the hero, which plays its entrance only the first time on this device (the screen waits for that read before drawing) and registers its recent with Beatly as the subtitle; the play button pauses and resumes the playlist while it is the playback source and the current track's rows are marked; a list plays under the source kind of its playlist kind (own, genre or liked); starting a list registers it as a recent; an own playlist's action row ends with an options button that opens a sheet on both platforms to edit its title and description in a sheet, open the edit mode of its tracks, or delete it after a native confirmation, which goes back; a failed delete shows the error notice and playback is never touched.
 import {
   genrePlaylistLibraryInputOf,
   profileName,
@@ -6,6 +6,8 @@ import {
   type ImageTiers,
   type PlayableTrack,
   type PlaylistTrack,
+  type SearchSong,
+  type UnsavedAiPlaylist,
 } from "@beatly/core";
 import { color, layout, motion, radius, spacing } from "@beatly/ui";
 import {
@@ -31,10 +33,14 @@ import brandIcon from "../../../assets/brand-icon.png";
 import { useT } from "../../adapters/i18n.ts";
 import { queryFailure } from "../../queries/failureCause.ts";
 import { OutcomeError } from "../../queries/outcomeError.ts";
-import { usePlaylistHeader, usePlaylistTracks } from "../../queries/usePlaylist.ts";
+import {
+  usePlaylistHeader,
+  usePlaylistTracks,
+  type PlaylistHeader,
+} from "../../queries/usePlaylist.ts";
 import { useLibrarySaved, useSetSaved } from "../../queries/useLibrary.ts";
 import { useAiCoverAnimation } from "../../queries/useAiCoverSeen.ts";
-import { useDeletePlaylist } from "../../queries/usePlaylists.ts";
+import { useDeletePlaylist, useSaveAiPlaylist } from "../../queries/usePlaylists.ts";
 import { useProfile } from "../../queries/useProfile.ts";
 import { useOnline } from "../../queries/useOnline.ts";
 import { useRegisterRecent } from "../../queries/useRecents.ts";
@@ -43,7 +49,8 @@ import { useSheetPresence } from "../trackMenu/useSheetPresence.ts";
 import { PlaylistOptionsSheet } from "./PlaylistOptionsSheet.tsx";
 import type { PlaylistOptionKey } from "./playlistOptions.ts";
 import { playlistMeta } from "./playlistMeta.ts";
-import { playbackKindOf, playlistSource } from "./playlistSource.ts";
+import { playbackKindOf, playlistSource, type ScreenSource } from "./playlistSource.ts";
+import { useAiSavedId, useUnsavedAiPlaylist } from "../aiChat/useUnsavedAiPlaylist.ts";
 import { clearPlayStart, failPlayStart } from "../connection/playStart.ts";
 import { useFailureCopy } from "../failure/useFailureCopy.ts";
 import { toQueue, wholeQueue } from "../player/queue.ts";
@@ -54,7 +61,7 @@ import { TrackMenuButton } from "../trackMenu/TrackMenuButton.tsx";
 import { TrackMenuHost } from "../trackMenu/TrackMenuHost.tsx";
 
 // The track as playback and the menu see it.
-const toPlayable = (track: PlaylistTrack): PlayableTrack => ({
+const toPlayable = (track: PlaylistTrack | SearchSong): PlayableTrack => ({
   trackId: track.track_id,
   title: track.title,
   artists: track.artists,
@@ -73,7 +80,10 @@ function isNotFound(error: unknown): boolean {
   );
 }
 
-export function PlaylistScreen() {
+type ScreenData = PlaylistHeader | { source: "ai"; playlist: UnsavedAiPlaylist };
+
+// The route's source param picks an API playlist; the unsaved AI playlist's route passes source="ai" itself.
+export function PlaylistScreen({ source: forced }: { source?: "ai" } = {}) {
   const t = useT("playlist");
   const tc = useT("common");
   const failureCopy = useFailureCopy();
@@ -88,11 +98,25 @@ export function PlaylistScreen() {
   useEffect(() => {
     onlineNow.current = online;
   }, [online]);
-  const { id = "", source } = useLocalSearchParams<{ id?: string; source?: string }>();
-  const kind = playlistSource(source);
+  const { id: routeId = "", source } = useLocalSearchParams<{ id?: string; source?: string }>();
+  // An ai route whose playlist was saved (here or on another screen) draws the saved playlist.
+  const savedAs = useAiSavedId(forced === "ai" ? routeId : null);
+  const id = savedAs ?? routeId;
+  const kind: ScreenSource = savedAs !== null ? "user" : (forced ?? playlistSource(source));
+  const api = kind !== "ai";
+  const apiKind = kind === "ai" ? "user" : kind;
   const playbackKind = playbackKindOf(kind);
-  const header = usePlaylistHeader(kind, id);
-  const tracks = usePlaylistTracks(kind, id);
+  const header = usePlaylistHeader(apiKind, id, api);
+  const tracks = usePlaylistTracks(apiKind, id, api);
+  const saveAi = useSaveAiPlaylist();
+  const stored = useUnsavedAiPlaylist(kind === "ai" ? id : null);
+  const unsaved: UnsavedAiPlaylist | null = stored;
+  const data: ScreenData | undefined =
+    kind === "ai"
+      ? unsaved === null
+        ? undefined
+        : { source: "ai", playlist: unsaved }
+      : header.data;
   const saved = useLibrarySaved("playlist", id, kind === "genre");
   const setSaved = useSetSaved("playlist", id);
   const nowPlaying = useNowPlaying();
@@ -121,10 +145,13 @@ export function PlaylistScreen() {
   }, [failed]);
   // An own playlist the AI made: Beatly as its creator and its family cover, entering once per device.
   const aiCover: AiCover | null =
-    header.data?.source === "user" ? header.data.playlist.cover : null;
-  const aiPlaylistId = header.data?.source === "user" && aiCover !== null ? id : null;
-  const coverEntrance = useAiCoverAnimation(aiPlaylistId);
-  const profile = useProfile();
+    data?.source === "user" || data?.source === "ai" ? data.playlist.cover : null;
+  const coverTarget =
+    aiCover === null
+      ? null
+      : { kind: kind === "ai" ? ("unsaved" as const) : ("saved" as const), id };
+  const coverEntrance = useAiCoverAnimation(coverTarget, "header");
+  const profile = useProfile(api);
   const owner = profile.data ? profileName(profile.data) : null;
 
   // The cover of each kind.
@@ -133,24 +160,36 @@ export function PlaylistScreen() {
   };
   // The legacy url the write routes take; never drawn.
   let coverUrl: string | null = null;
-  if (header.data?.source === "genre") {
-    const { thumbnails, thumbnail_url, mosaic, image } = header.data.playlist;
+  if (data?.source === "genre") {
+    const { thumbnails, thumbnail_url, mosaic, image } = data.playlist;
     cover = { images: mosaic.length > 0 ? mosaic : image !== null ? [image] : [] };
     coverUrl = thumbnails[0] ?? thumbnail_url;
-  } else if (header.data?.source === "user") {
-    cover = { images: header.data.playlist.mosaic };
+  } else if (data?.source === "ai") {
+    cover = {
+      images: [],
+      aiCover: {
+        family: data.playlist.cover.family,
+        hue: data.playlist.cover.hue,
+        title: data.playlist.title,
+        mark: tc("brand"),
+        animate: coverEntrance.animate,
+        onEntered: coverEntrance.entered,
+      },
+    };
+  } else if (data?.source === "user") {
+    cover = { images: data.playlist.mosaic };
     if (aiCover !== null) {
       cover.aiCover = {
         family: aiCover.family,
         hue: aiCover.hue,
-        title: header.data.playlist.title,
+        title: data.playlist.title,
         mark: tc("brand"),
         animate: coverEntrance.animate,
         onEntered: coverEntrance.entered,
       };
     }
-    coverUrl = header.data.playlist.thumbnail_urls[0] ?? null;
-  } else if (header.data?.source === "liked") {
+    coverUrl = data.playlist.thumbnail_urls[0] ?? null;
+  } else if (data?.source === "liked") {
     cover = { images: [], icon: "heart" };
   }
   const wash = cover.images[0]?.color ?? null;
@@ -162,7 +201,7 @@ export function PlaylistScreen() {
   }
 
   // Only an own playlist has options; before its header arrives both are no-ops.
-  const own = header.data?.source === "user" ? header.data.playlist : null;
+  const own = data?.source === "user" ? data.playlist : null;
 
   const confirmDelete = () => {
     if (own === null) return;
@@ -196,7 +235,8 @@ export function PlaylistScreen() {
     }
   };
 
-  const notFound = isNotFound(header.error) || isNotFound(tracks.error);
+  const notFound =
+    kind === "ai" ? unsaved === null : isNotFound(header.error) || isNotFound(tracks.error);
 
   const failure = queryFailure(header, tracks);
 
@@ -214,14 +254,18 @@ export function PlaylistScreen() {
       },
     };
   } else if (
-    !header.isSuccess ||
-    (kind !== "genre" && !tracks.isSuccess) ||
-    (aiPlaylistId !== null && !coverEntrance.ready)
+    data === undefined ||
+    ((kind === "user" || kind === "liked") && !tracks.isSuccess) ||
+    (coverTarget !== null && !coverEntrance.ready)
   ) {
     body = { kind: "loading", label: tc("loading") };
   } else {
-    const data = header.data;
-    const list = data.source === "genre" ? data.playlist.tracks : (tracks.data ?? []);
+    const list: readonly (PlaylistTrack | SearchSong)[] =
+      data.source === "genre"
+        ? data.playlist.tracks
+        : data.source === "ai"
+          ? data.playlist.songs
+          : (tracks.data ?? []);
     let title: string;
     let creator: { mark: "avatar" | "brand"; name: string } | null = null;
     let description: string | null = null;
@@ -240,6 +284,10 @@ export function PlaylistScreen() {
         count: data.playlist.total_count,
         durationSeconds: data.playlist.total_duration_seconds,
       };
+    } else if (data.source === "ai") {
+      title = data.playlist.title;
+      creator = { mark: "brand", name: tc("brand") };
+      meta = { visibility: null, count: data.playlist.songs.length, durationSeconds: null };
     } else if (data.source === "liked") {
       // The liked title is an identifier, not a display string.
       title = t("liked");
@@ -267,6 +315,8 @@ export function PlaylistScreen() {
       if (queue === null) return;
       if (mode !== undefined) playback.setShuffle(mode === "shuffle");
       void playback.playList(queue.tracks, queue.index, { kind: playbackKind, id, name: title });
+      // An unsaved playlist is not known to the API: no recent points at its id.
+      if (data.source === "ai") return;
       let subtitle: string | null = null;
       if (data.source === "user") subtitle = data.playlist.source === "ai" ? tc("brand") : owner;
       else if (data.source === "genre") subtitle = tc("brand");
@@ -286,7 +336,12 @@ export function PlaylistScreen() {
     // error, which draws the error body; a screen that went away starts nothing.
     const startWhole = async (mode: "play" | "shuffle") => {
       // Offline, play all fails at once instead of waiting on a paused page (owner change 2).
-      if (data.source !== "genre" && !onlineNow.current && tracks.hasNextPage) {
+      if (
+        data.source !== "genre" &&
+        data.source !== "ai" &&
+        !onlineNow.current &&
+        tracks.hasNextPage
+      ) {
         failPlayStart({
           owner: id,
           sourceStart: playback.getState().sourceStart,
@@ -296,7 +351,7 @@ export function PlaylistScreen() {
       }
       setStarting(mode);
       const whole =
-        data.source === "genre"
+        data.source === "genre" || data.source === "ai"
           ? ({ kind: "loaded", items: list } as const)
           : await tracks.loadAll(() => !mounted.current);
       if (mounted.current) setStarting(null);
@@ -305,7 +360,7 @@ export function PlaylistScreen() {
     };
 
     const rows: DetailRow[] = list.map((track, position) => ({
-      key: `${track.track_id}:${String(track.position)}`,
+      key: `${track.track_id}:${String("position" in track ? track.position : position)}`,
       element: (
         <MediaRow
           testID="playlist-track"
@@ -404,6 +459,38 @@ export function PlaylistScreen() {
                     }}
                   />
                 ),
+              }
+            : {})}
+          {...(data.source === "ai"
+            ? {
+                save: {
+                  label: t("save"),
+                  saved: saveAi.isSuccess,
+                  disabled: saveAi.isPending || saveAi.isSuccess,
+                  onPress: () => {
+                    saveAi.mutate(
+                      {
+                        unsavedId: id,
+                        input: {
+                          title: data.playlist.title,
+                          cover: data.playlist.cover,
+                          songs: data.playlist.songs,
+                        },
+                      },
+                      {
+                        onSuccess: (savedPlaylist) => {
+                          router.replace({
+                            pathname: "/playlist/[id]",
+                            params: { id: savedPlaylist.id },
+                          });
+                        },
+                        onError: () => {
+                          setFailed({ at: Date.now() });
+                        },
+                      },
+                    );
+                  },
+                },
               }
             : {})}
           {...(data.source === "genre"

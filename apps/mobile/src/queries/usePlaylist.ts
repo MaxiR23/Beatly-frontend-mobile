@@ -1,4 +1,4 @@
-// INFO: the query hooks of one playlist: its header by source and the tracks of own and liked through the shared infinite-query hook (a genre playlist's tracks come with its header); cache time comes from the outcome's max-age via the QueryClient.
+// INFO: the query hooks of one playlist (a caller can disable both, as the unsaved AI playlist's screen does, which reads no API): its header by source and the tracks of own and liked through the shared infinite-query hook (a genre playlist's tracks come with its header); cache time comes from the outcome's max-age via the QueryClient.
 import type { LikedPlaylist, PlaylistDetail, PublicGenrePlaylist } from "@beatly/core";
 import { useQuery } from "@tanstack/react-query";
 
@@ -22,10 +22,11 @@ export const playlistTracksQueryKey = (source: PlaylistSource, id: string) =>
 // The prefix of the liked playlist's header and tracks, invalidated when a like is confirmed.
 export const likedPlaylistQueriesKey = ["playlist", "liked"] as const;
 
-export function usePlaylistHeader(source: PlaylistSource, id: string) {
+export function usePlaylistHeader(source: PlaylistSource, id: string, enabled = true) {
   const { playlists, publicShare } = useCore();
   return useQuery({
     queryKey: playlistQueryKey(source, id),
+    enabled,
     queryFn: async () => {
       if (source === "genre") {
         const outcome = await publicShare.getGenrePlaylist(id);
@@ -45,7 +46,7 @@ export function usePlaylistHeader(source: PlaylistSource, id: string) {
   });
 }
 
-export function usePlaylistTracks(source: PlaylistSource, id: string) {
+export function usePlaylistTracks(source: PlaylistSource, id: string, enabled = true) {
   const { playlists } = useCore();
   return useInfiniteList({
     queryKey: playlistTracksQueryKey(source, id),
@@ -54,6 +55,6 @@ export function usePlaylistTracks(source: PlaylistSource, id: string) {
         ? playlists.listLikedTracks(cursor)
         : playlists.listPlaylistTracks(id, cursor),
     // A genre playlist's tracks arrive with its header, so the paged list never runs for it.
-    enabled: source !== "genre",
+    enabled: enabled && source !== "genre",
   });
 }

@@ -7,6 +7,7 @@ import {
   createAiKeyService,
   createAiMenuIntroService,
   createAiService,
+  createAiUnsavedPlaylists,
   createAlbumService,
   createArtistsService,
   createAutoplayService,
@@ -41,6 +42,7 @@ import type {
   AiKeyService,
   AiMenuIntroService,
   AiService,
+  AiUnsavedPlaylists,
   AlbumService,
   ArtistsService,
   AuthPort,
@@ -86,6 +88,7 @@ export interface Core {
   readonly aiKey: AiKeyService;
   readonly aiMenuIntro: AiMenuIntroService;
   readonly ai: AiService;
+  readonly aiUnsavedPlaylists: AiUnsavedPlaylists;
   readonly activity: ActivityService;
   readonly album: AlbumService;
   readonly artists: ArtistsService;
@@ -162,6 +165,7 @@ export function createCore(): Core {
     aiFeedbackDay: createAiFeedbackDayService({ storage, log }),
     aiKey: createAiKeyService({ http, store: aiKeyStore, storage, log }),
     aiMenuIntro: createAiMenuIntroService({ storage, log }),
+    aiUnsavedPlaylists: createAiUnsavedPlaylists(),
     activity,
     album: createAlbumService(client),
     artists: createArtistsService(client),
