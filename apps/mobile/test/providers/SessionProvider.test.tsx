@@ -6,7 +6,7 @@
 // - SessionProvider, useSession
 //
 // What is covered:
-// - the status is unknown, then the stored one; events win; sign out clears the query cache, stops playback and clears the likes mirror
+// - the status is unknown, then the stored one; events win; sign out clears the query cache, stops playback and clears the likes mirror and the AI history (conversations and unsaved AI playlists); no signed out event, no clear
 // - the likes mirror syncs on a stored signed in session, on a sign in and on the return to the foreground (not while signed out); a confirmed like invalidates the library and the liked playlist
 //
 // Run with: pnpm --filter @beatly/mobile test -- SessionProvider
@@ -35,7 +35,8 @@ function setup(getStatus: () => Promise<AuthStatus>) {
       return () => undefined;
     }),
   });
-  const { core, emitLikeConfirmed, likes, log, playback, player } = makeCore({ auth });
+  const { core, emitLikeConfirmed, likes, log, playback, player, aiHistory, aiUnsavedPlaylists } =
+    makeCore({ auth });
   const client = createTestQueryClient();
   return {
     core,
@@ -43,6 +44,8 @@ function setup(getStatus: () => Promise<AuthStatus>) {
     playback,
     player,
     likes,
+    aiHistory,
+    aiUnsavedPlaylists,
     emitLikeConfirmed,
     emit: (change: AuthChange) => {
       emit(change);
@@ -106,6 +109,41 @@ describe("SessionProvider", () => {
       s.emit({ status: "signed_out" });
     });
     expect(s.client.getQueryData(["seed"])).toBeUndefined();
+  });
+
+  it("signing out clears the AI history and the unsaved AI playlists, once", async () => {
+    const s = setup(() => Promise.resolve("signed_in"));
+    s.aiUnsavedPlaylists.put({
+      id: "ai-1-2",
+      title: "Night",
+      cover: { family: "noche", hue: 1 },
+      songs: [],
+    });
+    await mount(s);
+    await screen.findByText("signed_in");
+    expect(s.aiHistory.clear).not.toHaveBeenCalled();
+    await act(() => {
+      s.emit({ status: "signed_out" });
+    });
+    expect(s.aiHistory.clear).toHaveBeenCalledTimes(1);
+    expect(s.aiUnsavedPlaylists.get("ai-1-2")).toBeNull();
+  });
+
+  it("keeps the AI history when there is no signed out event", async () => {
+    const s = setup(() => Promise.resolve("signed_in"));
+    s.aiUnsavedPlaylists.put({
+      id: "ai-1-2",
+      title: "Night",
+      cover: { family: "noche", hue: 1 },
+      songs: [],
+    });
+    await mount(s);
+    await screen.findByText("signed_in");
+    await act(() => {
+      s.emit({ status: "signed_in" });
+    });
+    expect(s.aiHistory.clear).not.toHaveBeenCalled();
+    expect(s.aiUnsavedPlaylists.get("ai-1-2")).not.toBeNull();
   });
 
   it("stops playback on a signed_in to signed_out change", async () => {

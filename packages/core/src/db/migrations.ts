@@ -14,6 +14,13 @@ export interface Migration {
 // backend's, null for a row only ever changed locally; confirmed_liked is the last state the
 // backend accepted (0/1), null when the backend never had the row as far as the mirror knows.
 // sync_state: the watermark of a completed sweep, by name.
+// AI history (migration 2): ai_messages.role is user or ai; kind is text (user) or answer, playlist, refusal,
+// invalid, unanswered, key_rejected; text is the user's message; reply the AI's validated reply as JSON
+// (answer, playlist, refusal); for_seq the user message an AI row answers; provider and model those of a
+// reply; playlist_id the unsaved id of a playlist reply; resolution JSON {"state":"resolved","found":[...],
+// "not_found":n}, {"state":"failed"} or {"state":"rate_limited"}. ai_conversations.provider and model are
+// those of its last reply. ai_playlists: the unsaved playlists, cover and songs as JSON, seen_card and
+// seen_header 0/1, saved_id the saved playlist's id once saved. Nothing of the key or the account is stored.
 export const MIGRATIONS: readonly Migration[] = [
   {
     version: 1,
@@ -32,6 +39,41 @@ export const MIGRATIONS: readonly Migration[] = [
           confirmed_liked INTEGER
         )`,
       `CREATE TABLE sync_state (name TEXT PRIMARY KEY NOT NULL, since TEXT NOT NULL)`,
+    ],
+  },
+  {
+    version: 2,
+    statements: [
+      `CREATE TABLE ai_conversations (
+          id INTEGER PRIMARY KEY NOT NULL,
+          created_at INTEGER NOT NULL,
+          provider TEXT,
+          model TEXT
+        )`,
+      `CREATE TABLE ai_messages (
+          conversation_id INTEGER NOT NULL,
+          seq INTEGER NOT NULL,
+          role TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          text TEXT,
+          reply TEXT,
+          for_seq INTEGER,
+          provider TEXT,
+          model TEXT,
+          playlist_id TEXT,
+          resolution TEXT,
+          PRIMARY KEY (conversation_id, seq)
+        )`,
+      `CREATE TABLE ai_playlists (
+          id TEXT PRIMARY KEY NOT NULL,
+          created_at INTEGER NOT NULL,
+          title TEXT NOT NULL,
+          cover TEXT NOT NULL,
+          songs TEXT NOT NULL,
+          seen_card INTEGER NOT NULL,
+          seen_header INTEGER NOT NULL,
+          saved_id TEXT
+        )`,
     ],
   },
 ];

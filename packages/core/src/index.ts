@@ -1,4 +1,4 @@
-// INFO: public entry of @beatly/core: ports, the envelope, the HTTP client, the paginated helper, the services, the playback controller, the listening counter, the errors service, the playback error reporter, the stream resolver, the local database and its migrations, the likes mirror, and the AI key service.
+// INFO: public entry of @beatly/core: ports, the envelope, the HTTP client, the paginated helper, the services, the playback controller, the listening counter, the errors service, the playback error reporter, the stream resolver, the local database and its migrations, the likes mirror, the AI history, and the AI key service.
 export type {
   AuthChange,
   AuthFailure,
@@ -314,10 +314,16 @@ export { AUTOPLAY_KEY, createAutoplayService } from "./services/autoplay.ts";
 export type { AutoplayOutcome, AutoplayService } from "./services/autoplay.ts";
 export { ONBOARDING_MARK_KEY, createOnboardingMarkService } from "./services/onboardingMark.ts";
 export type { OnboardingMarkOutcome, OnboardingMarkService } from "./services/onboardingMark.ts";
-export {
-  AI_UNSAVED_PLAYLISTS_LIMIT,
-  createAiUnsavedPlaylists,
-} from "./services/aiUnsavedPlaylists.ts";
+export { createAiUnsavedPlaylists } from "./services/aiUnsavedPlaylists.ts";
+export { createAiHistoryService } from "./services/aiHistory.ts";
+export type {
+  AiConversation,
+  AiConversationRef,
+  AiHistoryOutcome,
+  AiHistoryService,
+  AiHistoryUsage,
+} from "./services/aiHistory.ts";
+export type { AiHistoryEntry, AiPlaylistOrigin, AiResolution } from "./domain/aiHistory.ts";
 export type { AiUnsavedPlaylists, UnsavedAiPlaylist } from "./services/aiUnsavedPlaylists.ts";
 export { createSheetNudgeService } from "./services/sheetNudge.ts";
 export type { SheetNudgeService } from "./services/sheetNudge.ts";

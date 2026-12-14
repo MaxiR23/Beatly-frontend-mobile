@@ -76,5 +76,7 @@
     "send": "Send",
     "done": "Thanks!",
     "close": "Close"
-  }
+  },
+  "newConversation": "New conversation",
+  "historyUnavailable": "I couldn't load your previous conversation."
 }

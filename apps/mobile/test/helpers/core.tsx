@@ -7,7 +7,7 @@
 //
 // What is covered:
 // apps/mobile/test/screens, apps/mobile/test/queries, apps/mobile/test/providers, apps/mobile/test/app
-// (the AI key service over an in-memory store and an inline http port, the AI chat as a recorded fake, the stateful likes mirror, credits, membership, add, create-with-track, remove and move fakes, the activity writes, a play and a recent, the playback controller over an inline player, the up next, lyrics and related fixtures and fakes, the profile and its update, recents, playlists, playlist detail, liked, genre header with its tracks, playlist track, library, library artist entry, library item, the saved read, add and remove, created playlist, genres, new releases, search album and artist fixtures and fakes, the in-memory storage, the AI covers seen over it, the unsaved AI playlists store (real, in memory), the list of faked service calls (apiCalls), the autoplay setting, the onboarding mark over the in-memory storage, the onboarding artists, similar artists (empty by default), completion and finish fakes with the recommendations generate and the full recommendations fixture,  the bug reports fixtures and fakes (including the triage fixtures with a reporter, the list and the status update), and the page builder)
+// (the AI history as an in-memory fake, the AI key service over an in-memory store and an inline http port, the AI chat as a recorded fake, the stateful likes mirror, credits, membership, add, create-with-track, remove and move fakes, the activity writes, a play and a recent, the playback controller over an inline player, the up next, lyrics and related fixtures and fakes, the profile and its update, recents, playlists, playlist detail, liked, genre header with its tracks, playlist track, library, library artist entry, library item, the saved read, add and remove, created playlist, genres, new releases, search album and artist fixtures and fakes, the in-memory storage, the AI covers seen over it, the unsaved AI playlists store (real, over a null db), the list of faked service calls (apiCalls), the autoplay setting, the onboarding mark over the in-memory storage, the onboarding artists, similar artists (empty by default), completion and finish fakes with the recommendations generate and the full recommendations fixture,  the bug reports fixtures and fakes (including the triage fixtures with a reporter, the list and the status update), and the page builder)
 //
 import type {
   ActivityService,
@@ -64,6 +64,14 @@ import type {
 import type {
   AiAskInput,
   AiAskOutcome,
+  AiChatMessage,
+  AiConversation,
+  AiHistoryEntry,
+  AiHistoryOutcome,
+  AiHistoryService,
+  AiProviderId,
+  AiReply,
+  DbPort,
   AiKeyStorePort,
   AiService,
   AiUnsavedPlaylists,
@@ -757,6 +765,145 @@ export function makePlayer() {
   };
 }
 
+// A database with no SQL engine (the mobile tests have none): writes resolve, reads return no rows, so the real unsaved store runs in memory.
+const nullDb: DbPort = {
+  run: () => Promise.resolve(),
+  all: () => Promise.resolve([]),
+  transaction: async (work) => {
+    await work(nullDb);
+  },
+};
+
+export function makeUnsavedStore(): AiUnsavedPlaylists {
+  return createAiUnsavedPlaylists({
+    db: nullDb,
+    log: {
+      debug: () => undefined,
+      info: () => undefined,
+      warn: () => undefined,
+      error: () => undefined,
+    },
+    migrated: Promise.resolve({ kind: "success" }),
+  });
+}
+
+interface StoredEntry {
+  readonly entry: AiHistoryEntry;
+  readonly forSeq: number | null;
+}
+interface StoredConversation {
+  readonly id: number;
+  readonly createdAt: number;
+  provider: AiProviderId | null;
+  model: string | null;
+  rows: StoredEntry[];
+}
+
+const success = <T,>(data: T): AiHistoryOutcome<T> => ({ kind: "success", data });
+
+// The AI history service over memory: the same rules as core's, with no SQL. Every method is a jest.fn; an override replaces its method.
+export function makeAiHistory(
+  unsaved: AiUnsavedPlaylists,
+  overrides: Partial<AiHistoryService> = {},
+) {
+  const conversations: StoredConversation[] = [];
+  let nextId = 1;
+  const historyOf = (rows: readonly StoredEntry[]): AiChatMessage[] => {
+    const history: AiChatMessage[] = [];
+    for (const { entry, forSeq } of rows) {
+      if (entry.role !== "ai") continue;
+      let reply: AiReply | null = null;
+      if (entry.kind === "answer" || entry.kind === "playlist") reply = entry.reply;
+      else if (entry.kind === "refusal") reply = { type: "refusal" };
+      const asked = rows.find((row) => row.entry.role === "user" && row.entry.id === forSeq);
+      if (reply === null || asked?.entry.role !== "user") continue;
+      history.push({ role: "user", text: asked.entry.text }, { role: "assistant", reply });
+    }
+    return history;
+  };
+  const last = jest.fn<AiHistoryService["last"]>(() => {
+    const newest = [...conversations].sort((a, b) => b.createdAt - a.createdAt || b.id - a.id)[0];
+    if (newest === undefined) return Promise.resolve(success(null));
+    const data: AiConversation = {
+      id: newest.id,
+      createdAt: newest.createdAt,
+      provider: newest.provider,
+      model: newest.model,
+      entries: newest.rows.map((row) => row.entry),
+      history: historyOf(newest.rows),
+    };
+    return Promise.resolve(success(data));
+  });
+  const start = jest.fn<AiHistoryService["start"]>(() => {
+    const conversation: StoredConversation = {
+      id: nextId++,
+      createdAt: Date.now(),
+      provider: null,
+      model: null,
+      rows: [],
+    };
+    conversations.push(conversation);
+    return Promise.resolve(success({ id: conversation.id, createdAt: conversation.createdAt }));
+  });
+  const append = jest.fn<AiHistoryService["append"]>((conversationId, entry, forSeq, by) => {
+    const conversation = conversations.find((c) => c.id === conversationId);
+    conversation?.rows.push({ entry, forSeq });
+    if (conversation !== undefined && by !== null) {
+      conversation.provider = by.provider;
+      conversation.model = by.model;
+    }
+    return Promise.resolve(success(null));
+  });
+  const removeAnswers = jest.fn<AiHistoryService["removeAnswers"]>((conversationId, forSeq) => {
+    const conversation = conversations.find((c) => c.id === conversationId);
+    if (conversation !== undefined) {
+      conversation.rows = conversation.rows.filter(
+        ({ entry, forSeq: at }) =>
+          !(
+            entry.role === "ai" &&
+            entry.kind !== "answer" &&
+            entry.kind !== "playlist" &&
+            at === forSeq
+          ),
+      );
+    }
+    return Promise.resolve(success(null));
+  });
+  const setResolution = jest.fn<AiHistoryService["setResolution"]>(
+    (conversationId, seq, resolution) => {
+      const conversation = conversations.find((c) => c.id === conversationId);
+      if (conversation !== undefined) {
+        conversation.rows = conversation.rows.map((row) =>
+          row.entry.id === seq && row.entry.role === "ai" && row.entry.kind === "playlist"
+            ? { ...row, entry: { ...row.entry, resolution } }
+            : row,
+        );
+      }
+      return Promise.resolve(success(null));
+    },
+  );
+  const usage = jest.fn<AiHistoryService["usage"]>(() =>
+    Promise.resolve(
+      success({ conversations: conversations.filter((c) => c.rows.length > 0).length, bytes: 0 }),
+    ),
+  );
+  const clear = jest.fn<AiHistoryService["clear"]>(() => {
+    unsaved.forget();
+    conversations.length = 0;
+    return Promise.resolve(success(null));
+  });
+  const service: { [K in keyof AiHistoryService]: jest.Mock<AiHistoryService[K]> } = {
+    last: overrides.last ? jest.fn(overrides.last) : last,
+    start: overrides.start ? jest.fn(overrides.start) : start,
+    append: overrides.append ? jest.fn(overrides.append) : append,
+    removeAnswers: overrides.removeAnswers ? jest.fn(overrides.removeAnswers) : removeAnswers,
+    setResolution: overrides.setResolution ? jest.fn(overrides.setResolution) : setResolution,
+    usage: overrides.usage ? jest.fn(overrides.usage) : usage,
+    clear: overrides.clear ? jest.fn(overrides.clear) : clear,
+  };
+  return { service, conversations };
+}
+
 export function makeCore(
   options: {
     auth?: MockAuth;
@@ -821,6 +968,8 @@ export function makeCore(
     aiAsk?: (input: AiAskInput) => Promise<AiAskOutcome>;
     sheetNudge?: SheetNudgeService;
     aiUnsavedPlaylists?: AiUnsavedPlaylists;
+    // Overrides of the in-memory AI history, e.g. a read that fails.
+    aiHistory?: Partial<AiHistoryService>;
     resolve?: StreamResolver["resolve"];
   } = {},
 ) {
@@ -1068,7 +1217,8 @@ export function makeCore(
     streams: { resolve },
     log,
   });
-  const aiUnsavedPlaylists = options.aiUnsavedPlaylists ?? createAiUnsavedPlaylists();
+  const aiUnsavedPlaylists = options.aiUnsavedPlaylists ?? makeUnsavedStore();
+  const aiHistory = makeAiHistory(aiUnsavedPlaylists, options.aiHistory);
   const core: Core = {
     ai: { resolveTracks, sendFeedback },
     aiChat: { ask: aiAsk },
@@ -1117,6 +1267,7 @@ export function makeCore(
     aiCoverSeen: createAiCoverSeenService({ storage, log }),
     aiFeedbackDay: createAiFeedbackDayService({ storage, log }),
     aiMenuIntro: createAiMenuIntroService({ storage, log }),
+    aiHistory: aiHistory.service,
     aiUnsavedPlaylists,
     autoplay: createAutoplayService({ storage, log }),
     recentSearches: createRecentSearchesService({ storage, log }),
@@ -1179,6 +1330,7 @@ export function makeCore(
     deletePlaylist,
     storage,
     aiAsk,
+    aiHistory: aiHistory.service,
     aiUnsavedPlaylists,
     playback,
     player,
@@ -1192,6 +1344,8 @@ export function apiCalls(core: Core): string[] {
   for (const [service, members] of Object.entries(core as unknown as Record<string, unknown>)) {
     if (typeof members !== "object" || members === null) continue;
     for (const [name, member] of Object.entries(members)) {
+      // The AI history is local: it calls no API.
+      if (service === "aiHistory") continue;
       // The likes mirror is local: its reads and its subscription call no API.
       if (service === "likes" && (name === "isLiked" || name === "subscribe")) continue;
       if (jest.isMockFunction(member) && member.mock.calls.length > 0) {

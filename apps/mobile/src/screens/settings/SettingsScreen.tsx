@@ -1,4 +1,4 @@
-// INFO: the settings screen: the Artificial intelligence section with its explaining line, the chosen AI (a row that opens the sheet to choose it) and, when a key is active, its model (a row that opens the sheet to choose it), and the user's own API key (none, verifying, active with the last four characters, not valid, could not verify), its lock notice and how to get a key; the key's status read from the device, with loading and an error with retry.
+// INFO: the settings screen: the Artificial intelligence section with its explaining line, the chosen AI (a row that opens the sheet to choose it) and, when a key is active, its model (a row that opens the sheet to choose it), and the user's own API key (none, verifying, active with the last four characters, not valid, could not verify), its lock notice and how to get a key; the key's status read from the device, with loading and an error with retry; and, below, the AI history on the phone: its conversation count and space used (loading, empty, with data, or a read error with retry) and Delete history, which asks for confirmation (a failed delete draws the generic error).
 import type { AiProviderId } from "@beatly/core";
 import { border, color, layout, spacing } from "@beatly/ui";
 import {
@@ -20,11 +20,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useT } from "../../adapters/i18n.ts";
 import { useCore } from "../../providers/CoreProvider.tsx";
 import { queryFailure } from "../../queries/failureCause.ts";
+import { useAiHistoryUsage, useClearAiHistory } from "../../queries/useAiHistory.ts";
 import { useAiKeyStatus, useRemoveAiKey, useSaveAiKey } from "../../queries/useAiKey.ts";
 import { FailureState } from "../failure/FailureState.tsx";
 import { useReduceMotion } from "../player/useReduceMotion.ts";
 import { useTabBarClearance } from "../player/useTabBarClearance.ts";
 import { useSheetPresence } from "../trackMenu/useSheetPresence.ts";
+import { historySummary } from "./historySize.ts";
 import { ModelSheet } from "./ModelSheet.tsx";
 import { ProviderSheet } from "./ProviderSheet.tsx";
 
@@ -41,6 +43,9 @@ export function SettingsScreen() {
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState(false);
   const [deleteFailedAt, setDeleteFailedAt] = useState<number | undefined>(undefined);
+  const usage = useAiHistoryUsage();
+  const clearHistory = useClearAiHistory();
+  const [historyDeleteFailedAt, setHistoryDeleteFailedAt] = useState<number | undefined>(undefined);
   const providerSheet = useSheetPresence<true>();
   const modelSheet = useSheetPresence<true>();
 
@@ -73,6 +78,27 @@ export function SettingsScreen() {
     ]);
   };
 
+  const confirmDeleteHistory = () => {
+    Alert.alert(t("ai.history.confirmDelete.title"), t("ai.history.confirmDelete.message"), [
+      { text: t("ai.history.confirmDelete.cancel"), style: "cancel" },
+      {
+        text: t("ai.history.confirmDelete.confirm"),
+        style: "destructive",
+        onPress: () => {
+          if (clearHistory.isPending) return;
+          clearHistory.mutate(undefined, {
+            onSuccess: () => {
+              setHistoryDeleteFailedAt(undefined);
+            },
+            onError: () => {
+              setHistoryDeleteFailedAt(Date.now());
+            },
+          });
+        },
+      },
+    ]);
+  };
+
   const openKeysPage = (provider: AiProviderId) => {
     Linking.openURL(aiKey.keysPageUrl(provider)).catch(() => {
       log.warn("settings.keys_page_unopened");
@@ -96,6 +122,8 @@ export function SettingsScreen() {
     const current = status.data;
     const active = current.kind === "active" && !editing ? current : null;
     const outcome = saving.outcome;
+    const summary = usage.data === undefined ? null : historySummary(usage.data, t);
+    const hasHistory = usage.data !== undefined && usage.data.conversations > 0;
     body = (
       <ScrollView
         keyboardShouldPersistTaps="handled"
@@ -299,6 +327,53 @@ export function SettingsScreen() {
             </View>
           </>
         )}
+        <View style={styles.history} testID="settings-ai-history">
+          <Card>
+            <View
+              accessible
+              accessibilityLabel={
+                summary === null
+                  ? t("ai.history.title")
+                  : t("ai.history.rowLabel", {
+                      summary: hasHistory ? summary : t("ai.history.empty"),
+                    })
+              }
+              style={styles.provider}
+            >
+              <Text variant="body">{t("ai.history.title")}</Text>
+              {summary === null ? null : (
+                <Text variant="body" tone="secondary">
+                  {hasHistory ? summary : t("ai.history.empty")}
+                </Text>
+              )}
+            </View>
+            {usage.isError ? (
+              <>
+                <ErrorText message={tc("error.generic")} icon />
+                <Text variant="body">
+                  <Link
+                    label={tc("retry")}
+                    onPress={() => {
+                      void usage.refetch();
+                    }}
+                  />
+                </Text>
+              </>
+            ) : null}
+          </Card>
+          {hasHistory ? (
+            <Button
+              variant="destructive"
+              shape="field"
+              label={t("ai.history.delete")}
+              loading={clearHistory.isPending}
+              onPress={confirmDeleteHistory}
+            />
+          ) : null}
+          {historyDeleteFailedAt !== undefined ? (
+            <ErrorText message={tc("error.generic")} attempt={historyDeleteFailedAt} icon />
+          ) : null}
+        </View>
       </ScrollView>
     );
   }
@@ -361,6 +436,7 @@ const styles = StyleSheet.create({
   mark: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
   notice: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
   noticeText: { flex: 1 },
+  history: { gap: spacing.md },
   actions: { flexDirection: "row", gap: spacing.md },
   capabilities: { gap: spacing.lg },
   capability: { flexDirection: "row", alignItems: "flex-start", gap: layout.gap },

@@ -11,7 +11,7 @@
 // - a failed sign-out keeps them
 // - a failed clear does not fail the sign-out
 // - a successful sign-out removes the AI key from the secure store and drops its cached status; a failed sign-out keeps it; a failed removal does not fail the sign-out and is logged without the key
-// - a successful sign-out clears the in-memory unsaved AI playlists; a failed sign-out keeps them
+// - Not applicable: the AI history, which SessionProvider clears on the signed out change (see SessionProvider.test.tsx)
 // - the stored session's email, read again on every mount since local data carries no max-age
 // - Not applicable: the cache time from Cache-Control, because a mutation has none
 //
@@ -151,38 +151,6 @@ describe("useSignOut and the AI key", () => {
     expect(outcome).toEqual({ kind: "success" });
     expect(ctx.log.warn).toHaveBeenCalledWith("ai_key.write");
     expect(JSON.stringify(ctx.log.warn.mock.calls)).not.toContain(KEY);
-  });
-});
-
-describe("useSignOut and the unsaved AI playlists", () => {
-  const playlist = {
-    id: "ai-1-2",
-    title: "Night",
-    cover: { family: "noche", hue: 1 },
-    songs: [],
-  } as const;
-
-  it("clears the unsaved AI playlists after a successful sign out", async () => {
-    const { ctx, wrapper } = setup();
-    ctx.aiUnsavedPlaylists.put(playlist);
-    const { result } = await renderHook(() => useSignOut(), { wrapper });
-    await act(async () => {
-      await result.current.mutateAsync();
-    });
-    expect(ctx.aiUnsavedPlaylists.get("ai-1-2")).toBeNull();
-  });
-
-  it("keeps them when the sign out fails", async () => {
-    const { ctx, wrapper } = setup();
-    ctx.aiUnsavedPlaylists.put(playlist);
-    ctx.auth.signOut.mockImplementation(() =>
-      Promise.resolve({ kind: "failure", reason: "network" } as never),
-    );
-    const { result } = await renderHook(() => useSignOut(), { wrapper });
-    await act(async () => {
-      await result.current.mutateAsync();
-    });
-    expect(ctx.aiUnsavedPlaylists.get("ai-1-2")).not.toBeNull();
   });
 });
 

@@ -1,4 +1,4 @@
-// INFO: the AI chat, full screen: a header (close arrow, the AI's mark and "Early Beta"), the song as context (the one now playing when one is loaded, or the one the track menu opened it about, with its bars only while it is the loaded one), a list that sits at the bottom with its empty state (a heading, a subheading and four labelled suggestions, the set of a song or the general one, entering like the detail cascade) or the conversation (each new message entering the same way; the AI's text drawn as plain text, never as links, markup or a selectable run), the typing indicator while an answer is on its way, and the message field with its line under it. A failed answer is an AI message, with its retry when the message can be sent again. The conversation lives in this component's state only: it is gone when the screen unmounts. A playlist reply is resolved first and then draws, by its resolution, the result card with its cover, Play and Save, an AI message when none of its songs was found, one when the request was rate limited, or the could not answer message with a retry that resolves again without asking the AI. Closing (the arrow or the Android back) after at least one AI answer asks the session feedback sheet first, at most once a local day, and closes when it is done; with no answer, or already asked today, it closes at once.
+// INFO: the AI chat, full screen: a header (close arrow, the AI's mark and "Early Beta"), the song as context (the one now playing when one is loaded, or the one the track menu opened it about, with its bars only while it is the loaded one), a list that sits at the bottom with its empty state (a heading, a subheading and four labelled suggestions, the set of a song or the general one, entering like the detail cascade) or the conversation (each new message entering the same way; the AI's text drawn as plain text, never as links, markup or a selectable run), the typing indicator while an answer is on its way, and the message field with its line under it. A failed answer is an AI message, with its retry when the message can be sent again. The conversation is stored on the phone and continued on the next opening (core.aiHistory): while it is read the list draws the loading state and the field is disabled, a failed read is an AI message with its retry (the field stays usable: a send then starts a new conversation), and the header button starts a new conversation (disabled with no messages and while an answer is on its way; the previous one stays stored). A playlist reply is resolved first and then draws, by its resolution, the result card with its cover, Play and Save, an AI message when none of its songs was found, one when the request was rate limited, or the could not answer message with a retry that resolves again without asking the AI. Closing (the arrow or the Android back) after at least one AI answer asks the session feedback sheet first, at most once a local day, and closes when it is done; with no answer, or already asked today, it closes at once.
 import { AI_MAX_MESSAGE_CHARS, type AiTrackContext, type PlayableTrack } from "@beatly/core";
 import { border, color, layout, radius, spacing } from "@beatly/ui";
 import {
@@ -9,6 +9,7 @@ import {
   Icon,
   IconButton,
   Link,
+  LoadingState,
   MessageField,
   NowPlayingBars,
   SuggestionRow,
@@ -69,12 +70,15 @@ export function AiChatScreen({
   const [sheetOpen, setSheetOpen] = useState(false);
   const withSong = track !== null;
   const suggestions = withSong ? songSuggestions : generalSuggestions;
-  const empty = session.entries.length === 0 && !session.pending;
+  const empty = session.load === "ready" && session.entries.length === 0 && !session.pending;
 
-  // The session's last playlist that resolved to songs: its amounts go with the session feedback.
+  // This opening's last playlist that resolved to songs: its amounts go with the session feedback (a stored one of a past opening does not).
   const lastResolved = session.entries.findLast(
     (entry) =>
-      entry.role === "ai" && entry.kind === "playlist" && entry.resolution.state === "resolved",
+      entry.id >= session.openedAt &&
+      entry.role === "ai" &&
+      entry.kind === "playlist" &&
+      entry.resolution.state === "resolved",
   );
   const amounts =
     lastResolved?.role === "ai" &&
@@ -187,7 +191,14 @@ export function AiChatScreen({
           </View>
           <Text variant="subtitle">{t("title")}</Text>
         </View>
-        <View style={styles.balance} />
+        <IconButton
+          icon="plus"
+          accessibilityLabel={t("newConversation")}
+          disabled={!session.canStartNew}
+          onPress={() => {
+            void session.startNew();
+          }}
+        />
       </View>
 
       {track !== null ? (
@@ -225,7 +236,9 @@ export function AiChatScreen({
         }}
         testID="ai-chat-list"
       >
-        {empty ? (
+        {session.load === "loading" ? (
+          <LoadingState label={tc("loading")} />
+        ) : empty ? (
           <Cascade reduceMotion={reduceMotion}>
             <View style={styles.intro}>
               <Text variant="display" align="center">
@@ -255,11 +268,23 @@ export function AiChatScreen({
             </View>
           </Cascade>
         ) : (
-          session.entries.map((entry) => (
-            <Cascade key={entry.id} reduceMotion={reduceMotion}>
-              {draw(entry)}
-            </Cascade>
-          ))
+          <>
+            {session.load === "failed" ? (
+              <ChatBubble role="ai">
+                <View style={styles.retry}>
+                  <Text>{t("historyUnavailable")}</Text>
+                  <Text>
+                    <Link label={tc("retry")} onPress={session.reload} />
+                  </Text>
+                </View>
+              </ChatBubble>
+            ) : null}
+            {session.entries.map((entry) => (
+              <Cascade key={entry.id} reduceMotion={reduceMotion}>
+                {draw(entry)}
+              </Cascade>
+            ))}
+          </>
         )}
         {session.pending ? <TypingDots label={t("typing")} reduceMotion={reduceMotion} /> : null}
       </ScrollView>
@@ -275,7 +300,7 @@ export function AiChatScreen({
             send(text);
           }}
           maxLength={AI_MAX_MESSAGE_CHARS}
-          disabled={session.pending}
+          disabled={session.pending || session.load === "loading"}
         />
         <Text variant="meta" tone="secondary" align="center">
           {t("musicOnly")}
@@ -321,7 +346,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  balance: { width: layout.controlHeight },
   context: {
     marginHorizontal: layout.gutter,
     marginTop: spacing.sm,
