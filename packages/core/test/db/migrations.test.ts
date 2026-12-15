@@ -10,6 +10,7 @@
 // - returns a read failure when the database cannot be read
 // - numbers the migrations 1..n with no gap
 // - creates the AI history tables (migration 2)
+// - adds the vote columns to ai_messages (migration 3) and keeps the rows of migration 2
 // - never edits a shipped migration (pinned hash per version)
 //
 // What is covered:
@@ -33,6 +34,7 @@ import { createFakeLog } from "../fakes/log.ts";
 const SHIPPED_HASHES: Record<number, string> = {
   1: "4b3522137d6b47ab24e36d258ce09a636e79a43891305915147f4d46f7a72feb",
   2: "ca0c3eecf221310fd5a5612ebc8ab758751d4b57b7879bc80268e559eb9f4958",
+  3: "a9a055497e497de2dc2565290f43191c7aa01925c7a9820024f85a80a961b654",
 };
 
 const tables = (db: ReturnType<typeof createFakeDb>) =>
@@ -115,6 +117,26 @@ describe("migrate", () => {
 
   it("numbers the migrations 1..n with no gap", () => {
     expect(MIGRATIONS.map((m) => m.version)).toEqual(MIGRATIONS.map((_, index) => index + 1));
+  });
+
+  it("adds the vote columns to ai_messages (migration 3) and keeps the rows of migration 2", async () => {
+    const db = createFakeDb();
+    const log = createFakeLog();
+    await migrate(db.port, log.port, MIGRATIONS.slice(0, 2));
+    db.raw.exec("INSERT INTO ai_conversations (id, created_at) VALUES (1, 1)");
+    db.raw.exec(
+      "INSERT INTO ai_messages (conversation_id, seq, role, kind, text) VALUES (1, 0, 'user', 'text', 'hi')",
+    );
+    expect(await migrate(db.port, log.port)).toEqual({ kind: "success" });
+    const columns = z
+      .array(z.object({ name: z.string() }))
+      .parse(db.raw.prepare("PRAGMA table_info(ai_messages)").all())
+      .map((column) => column.name);
+    expect(columns).toEqual(expect.arrayContaining(["vote", "vote_reason"]));
+    expect(versions(db)).toEqual([1, 2, 3]);
+    expect(db.raw.prepare("SELECT text, vote, vote_reason FROM ai_messages").all()).toEqual([
+      { text: "hi", vote: null, vote_reason: null },
+    ]);
   });
 
   it("never edits a shipped migration", () => {

@@ -323,7 +323,12 @@ export type {
   AiHistoryService,
   AiHistoryUsage,
 } from "./services/aiHistory.ts";
-export type { AiHistoryEntry, AiPlaylistOrigin, AiResolution } from "./domain/aiHistory.ts";
+export type {
+  AiHistoryEntry,
+  AiPlaylistOrigin,
+  AiPlaylistVote,
+  AiResolution,
+} from "./domain/aiHistory.ts";
 export type { AiUnsavedPlaylists, UnsavedAiPlaylist } from "./services/aiUnsavedPlaylists.ts";
 export { createSheetNudgeService } from "./services/sheetNudge.ts";
 export type { SheetNudgeService } from "./services/sheetNudge.ts";

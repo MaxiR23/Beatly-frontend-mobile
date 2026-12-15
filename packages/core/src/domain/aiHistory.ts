@@ -1,7 +1,8 @@
-// INFO: the AI chat history as the chat draws it (AiHistoryEntry, whose id is the message's seq) and the zod schemas of the rows and JSON columns of the three AI tables (ai_conversations, ai_messages, ai_playlists) that validate what is read back from the local database (ADR 039 (i)).
+// INFO: the AI chat history as the chat draws it (AiHistoryEntry, whose id is the message's seq) and the zod schemas of the rows and JSON columns of the three AI tables (ai_conversations, ai_messages, ai_playlists, with the vote of a playlist message) that validate what is read back from the local database (ADR 039 (i)).
 import { z } from "zod";
 
 import type { AiProviderId } from "../services/aiProvider.ts";
+import { AI_FEEDBACK_REASONS, type AiFeedbackReason } from "./ai.ts";
 import { aiCoverSchema, aiReplySchema, type AiReply } from "./aiReply.ts";
 import { searchSongSchema, type SearchSong } from "./search.ts";
 
@@ -18,6 +19,10 @@ export type AiResolution =
   | { readonly state: "resolved"; readonly found: readonly SearchSong[]; readonly notFound: number }
   | { readonly state: "failed" }
   | { readonly state: "rate_limited" };
+
+// The user's vote on a playlist message; a down vote carries its reason.
+export type AiPlaylistVote =
+  { readonly vote: "up" } | { readonly vote: "down"; readonly reason: AiFeedbackReason };
 
 export type AiHistoryEntry =
   | { readonly id: number; readonly role: "user"; readonly text: string }
@@ -36,6 +41,8 @@ export type AiHistoryEntry =
       readonly playlistId: string;
       readonly origin: AiPlaylistOrigin;
       readonly resolution: AiResolution;
+      // The user's vote on this playlist, once given; null until then.
+      readonly vote: AiPlaylistVote | null;
     }
   | {
       readonly id: number;
@@ -67,6 +74,8 @@ export const aiMessageRowSchema = z.object({
   model: z.string().nullable(),
   playlist_id: z.string().nullable(),
   resolution: z.string().nullable(),
+  vote: z.enum(["up", "down"]).nullable(),
+  vote_reason: z.enum(AI_FEEDBACK_REASONS).nullable(),
 });
 export type AiMessageRow = z.infer<typeof aiMessageRowSchema>;
 

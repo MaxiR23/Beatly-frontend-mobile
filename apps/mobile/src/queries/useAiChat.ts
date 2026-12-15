@@ -1,10 +1,11 @@
-// INFO: one chat session over the AI chat service. The conversation is stored in the local database through core.aiHistory (ADR 039 (i)): on mount the hook reads the newest one and continues it, each message and each answer is written as it is drawn, and "New conversation" starts an empty one while the previous stays stored; this hook's state holds what is drawn: the messages, whether an answer is on its way, whether the conversation is being read or failed to read, and whether the AI has answered at all in this opening and where the last answer came from (the user's request, the AI and the model, for the session feedback). Nothing goes through TanStack Query (a query or a mutation keeps its data and variables in its cache past the screen) and nothing is logged here; a failed write is logged by the service and never blocks the chat. A found playlist's title, cover and songs also go to core's store of unsaved AI playlists (ADR 039 (h)). The history sent to the AI holds only the exchanges that got a reply (a playlist reply included, whatever its resolve answered), read back from the database on a reopening; a request that failed is not part of it. A playlist reply is resolved against the Beatly API before it is drawn, and a failed resolve is retried without asking the AI again; the resolve is not a query because its answer is no-store. An outcome of the service is drawn as an AI entry, never its message.
+// INFO: one chat session over the AI chat service. The conversation is stored in the local database through core.aiHistory (ADR 039 (i)): on mount the hook reads the newest one and continues it, the question and the place of its answer are stored when the question is sent (the answer's place reads as unanswered until the answer fills it), and the answer is stored in that place whenever it lands, and "New conversation" starts an empty one while the previous stays stored; this hook's state holds what is drawn: the messages, whether an answer is on its way, whether the conversation is being read or failed to read, and whether the AI has answered at all in this opening and where the last answer came from (the user's request, the AI and the model, for the session feedback). Nothing goes through TanStack Query (a query or a mutation keeps its data and variables in its cache past the screen) and nothing is logged here; a failed write is logged by the service and never blocks the chat. An answer that lands after the chat was closed is still resolved (a playlist) and stored in its place, never drawn, and a late playlist goes to the unsaved store only when its place was still there (a retry, Delete history or sign out remove it). The playlist vote is stored with its message and marked on the drawn entry. A found playlist's title, cover and songs also go to core's store of unsaved AI playlists (ADR 039 (h)). The history sent to the AI holds only the exchanges that got a reply (a playlist reply included, whatever its resolve answered), read back from the database on a reopening; a request that failed is not part of it. A playlist reply is resolved against the Beatly API before it is drawn, and a failed resolve is retried without asking the AI again; the resolve is not a query because its answer is no-store. An outcome of the service is drawn as an AI entry, never its message.
 import type {
   AiAskOutcome,
   AiChatMessage,
   AiConversationRef,
   AiHistoryEntry as ChatEntry,
   AiPlaylistOrigin,
+  AiPlaylistVote,
   AiReply,
   AiResolution,
   AiTrack,
@@ -16,9 +17,12 @@ import { useEffect, useRef, useState } from "react";
 
 import { useCore } from "../providers/CoreProvider.tsx";
 
+// An entry of the AI: what fills a reserved place.
+type AiEntry = Exclude<ChatEntry, { role: "user" }>;
+
 export type PlaylistReply = Extract<AiReply, { type: "playlist" }>;
 
-export type { ChatEntry, AiResolution, AiPlaylistOrigin };
+export type { ChatEntry, AiResolution, AiPlaylistOrigin, AiPlaylistVote };
 
 function resolutionOf(outcome: HttpOutcome<ResolveTracksResult>): AiResolution {
   if (outcome.kind === "success") {
@@ -34,7 +38,7 @@ function entryFor(
   outcome: Exclude<AiAskOutcome, { kind: "reply" }>,
   id: number,
   forId: number,
-): ChatEntry {
+): AiEntry {
   switch (outcome.kind) {
     case "invalid":
       return { id, role: "ai", kind: "invalid", forId };
@@ -62,7 +66,7 @@ export function useAiChatSession(context: AiTrackContext | null) {
   // Set synchronously, so a second send in the same render is ignored; state alone would still read false.
   const inFlight = useRef(false);
   const nextId = useRef(0);
-  // True once the chat is closed: an answer that lands after it is dropped, never stored or drawn, so it cannot take a seq the next opening also takes (ADR 039 (i)).
+  // True once the chat is closed: an answer that lands after it is stored in its reserved place and never drawn, and no state is set (ADR 039 (j)).
   const unmounted = useRef(false);
   // A call, not a read of the ref, so the type does not narrow it across the awaits.
   const isClosed = () => unmounted.current;
@@ -95,7 +99,7 @@ export function useAiChatSession(context: AiTrackContext | null) {
         conversation.current = { id: stored.id, createdAt: stored.createdAt };
         let next = stored.entries.reduce((max, entry) => Math.max(max, entry.id + 1), 0);
         const lastEntry = stored.entries.at(-1);
-        // A question left without an answer (its answer was dropped on closing, or the app was killed) draws as an unanswered message with its retry; this entry is drawn only, never stored.
+        // A question with no AI row (a conversation stored before migration 3, or a retry whose reservation failed) draws as an unanswered message with its retry; this entry is drawn only, never stored.
         const drawn: readonly ChatEntry[] =
           lastEntry?.role === "user"
             ? [
@@ -144,60 +148,79 @@ export function useAiChatSession(context: AiTrackContext | null) {
   async function ask(userId: number, text: string, userEntry: ChatEntry | null) {
     inFlight.current = true;
     setPending(true);
+    // The answer's id is taken before any await, so the next message never takes it.
+    const answerId = nextId.current++;
     const stored = await ensureConversation();
-    if (isClosed()) return;
-    if (stored !== null && userEntry !== null) {
-      await aiHistory.append(stored.id, userEntry, null, null);
-      if (isClosed()) return;
-    }
+    const reserved =
+      stored !== null &&
+      (
+        await aiHistory.reserve(stored.id, userEntry?.role === "user" ? userEntry : null, {
+          seq: answerId,
+          forSeq: userId,
+        })
+      ).kind === "success";
     const outcome = await aiChat.ask({ history, message: text, context });
-    if (isClosed()) return;
+    // The state below is set only while the chat is open; the writes happen either way.
+    let late = isClosed();
     if (outcome.kind !== "reply") {
-      const entry = entryFor(outcome, nextId.current++, userId);
-      setEntries((current) => [...current, entry]);
-      inFlight.current = false;
-      setPending(false);
-      if (stored !== null) await aiHistory.append(stored.id, entry, userId, null);
+      const entry = entryFor(outcome, answerId, userId);
+      if (!late) {
+        setEntries((current) => [...current, entry]);
+        inFlight.current = false;
+        setPending(false);
+      }
+      if (reserved) await aiHistory.fill(stored.id, entry, userId, null);
       return;
     }
-    // The AI answered: it counts and enters the history whatever the resolve says.
-    setHadReply(true);
-    setLastOrigin({ prompt: text, provider: outcome.provider, model: outcome.model });
-    setHistory((current) => [
-      ...current,
-      { role: "user", text },
-      { role: "assistant", reply: outcome.reply },
-    ]);
     const { reply } = outcome;
-    let entry: ChatEntry;
+    if (!late) {
+      // The AI answered: it counts and enters the history whatever the resolve says.
+      setHadReply(true);
+      setLastOrigin({ prompt: text, provider: outcome.provider, model: outcome.model });
+      setHistory((current) => [...current, { role: "user", text }, { role: "assistant", reply }]);
+    }
+    let entry: AiEntry;
+    let resolution: AiResolution | null = null;
+    const playlistId = `ai-${String(stored?.createdAt ?? openedTime)}-${String(answerId)}`;
     if (reply.type === "playlist") {
-      const resolution = resolutionOf(await ai.resolveTracks(reply.tracks));
-      if (isClosed()) return;
-      const id = nextId.current++;
-      const playlistId = `ai-${String(stored?.createdAt ?? openedTime)}-${String(id)}`;
-      keep(playlistId, reply, resolution);
+      resolution = resolutionOf(await ai.resolveTracks(reply.tracks));
+      late = isClosed();
+      if (!late) keep(playlistId, reply, resolution);
       entry = {
-        id,
+        id: answerId,
         role: "ai",
         kind: "playlist",
         reply,
         playlistId,
         origin: { prompt: text, provider: outcome.provider, model: outcome.model },
         resolution,
+        vote: null,
       };
     } else if (reply.type === "answer") {
-      entry = { id: nextId.current++, role: "ai", kind: "answer", reply };
+      entry = { id: answerId, role: "ai", kind: "answer", reply };
     } else {
-      entry = { id: nextId.current++, role: "ai", kind: "refusal", forId: userId };
+      entry = { id: answerId, role: "ai", kind: "refusal", forId: userId };
     }
-    inFlight.current = false;
-    setEntries((current) => [...current, entry]);
-    setPending(false);
-    if (stored !== null) {
-      await aiHistory.append(stored.id, entry, userId, {
-        provider: outcome.provider,
-        model: outcome.model,
-      });
+    if (!late) {
+      inFlight.current = false;
+      setEntries((current) => [...current, entry]);
+      setPending(false);
+    }
+    const filled = reserved
+      ? await aiHistory.fill(stored.id, entry, userId, {
+          provider: outcome.provider,
+          model: outcome.model,
+        })
+      : null;
+    // A late playlist is kept only when its place was still there.
+    if (
+      late &&
+      resolution !== null &&
+      reply.type === "playlist" &&
+      filled?.kind === "success" &&
+      filled.data
+    ) {
+      keep(playlistId, reply, resolution);
     }
   }
 
@@ -255,6 +278,21 @@ export function useAiChatSession(context: AiTrackContext | null) {
     if (stored !== null) await aiHistory.setResolution(stored.id, entryId, resolution);
   }
 
+  // The user's vote on a playlist: marks the drawn entry and stores it with its message; the first vote stays, a second is ignored.
+  function vote(entryId: number, value: AiPlaylistVote) {
+    const target = entries.find((entry) => entry.id === entryId);
+    if (target?.role !== "ai" || target.kind !== "playlist" || target.vote !== null) return;
+    setEntries((current) =>
+      current.map((entry) =>
+        entry.id === entryId && entry.role === "ai" && entry.kind === "playlist"
+          ? { ...entry, vote: value }
+          : entry,
+      ),
+    );
+    const stored = conversation.current;
+    if (stored !== null) void aiHistory.setVote(stored.id, entryId, value);
+  }
+
   // An empty conversation, the previous one stays stored; the chat is drawn empty at once.
   async function startNew() {
     if (inFlight.current || load !== "ready" || entries.length === 0) return;
@@ -283,5 +321,6 @@ export function useAiChatSession(context: AiTrackContext | null) {
     send,
     retry,
     resolveAgain,
+    vote,
   };
 }

@@ -854,6 +854,47 @@ export function makeAiHistory(
     }
     return Promise.resolve(success(null));
   });
+  const reserve = jest.fn<AiHistoryService["reserve"]>((conversationId, question, answer) => {
+    const conversation = conversations.find((c) => c.id === conversationId);
+    if (conversation === undefined) return Promise.resolve(success(null));
+    if (question !== null) conversation.rows.push({ entry: question, forSeq: null });
+    conversation.rows.push({
+      entry: { id: answer.seq, role: "ai", kind: "unanswered", forId: answer.forSeq },
+      forSeq: answer.forSeq,
+    });
+    return Promise.resolve(success(null));
+  });
+  const fill = jest.fn<AiHistoryService["fill"]>((conversationId, entry, forSeq, by) => {
+    const conversation = conversations.find((c) => c.id === conversationId);
+    const place = conversation?.rows.find(
+      (row) =>
+        row.entry.id === entry.id &&
+        row.forSeq === forSeq &&
+        row.entry.role === "ai" &&
+        row.entry.kind === "unanswered",
+    );
+    if (conversation === undefined || place === undefined) return Promise.resolve(success(false));
+    conversation.rows = conversation.rows.map((row) => (row === place ? { ...row, entry } : row));
+    if (by !== null) {
+      conversation.provider = by.provider;
+      conversation.model = by.model;
+    }
+    return Promise.resolve(success(true));
+  });
+  const setVote = jest.fn<AiHistoryService["setVote"]>((conversationId, seq, vote) => {
+    const conversation = conversations.find((c) => c.id === conversationId);
+    if (conversation !== undefined) {
+      conversation.rows = conversation.rows.map((row) =>
+        row.entry.id === seq &&
+        row.entry.role === "ai" &&
+        row.entry.kind === "playlist" &&
+        row.entry.vote === null
+          ? { ...row, entry: { ...row.entry, vote } }
+          : row,
+      );
+    }
+    return Promise.resolve(success(null));
+  });
   const removeAnswers = jest.fn<AiHistoryService["removeAnswers"]>((conversationId, forSeq) => {
     const conversation = conversations.find((c) => c.id === conversationId);
     if (conversation !== undefined) {
@@ -896,6 +937,9 @@ export function makeAiHistory(
     last: overrides.last ? jest.fn(overrides.last) : last,
     start: overrides.start ? jest.fn(overrides.start) : start,
     append: overrides.append ? jest.fn(overrides.append) : append,
+    reserve: overrides.reserve ? jest.fn(overrides.reserve) : reserve,
+    fill: overrides.fill ? jest.fn(overrides.fill) : fill,
+    setVote: overrides.setVote ? jest.fn(overrides.setVote) : setVote,
     removeAnswers: overrides.removeAnswers ? jest.fn(overrides.removeAnswers) : removeAnswers,
     setResolution: overrides.setResolution ? jest.fn(overrides.setResolution) : setResolution,
     usage: overrides.usage ? jest.fn(overrides.usage) : usage,
