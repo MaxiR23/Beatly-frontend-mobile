@@ -34,6 +34,8 @@ const timing = jest.spyOn(Animated, "timing");
 afterEach(() => {
   Platform.OS = "ios";
   timing.mockClear();
+  jest.clearAllTimers();
+  jest.useRealTimers();
 });
 
 const element = (
@@ -160,10 +162,10 @@ describe("MessageField", () => {
       await jest.advanceTimersByTimeAsync(motion.duration.fast + 50);
     });
     expect(borderOf()).toBe(processColor(color.surface.border));
-    jest.useRealTimers();
   });
 
   it("with tone ai, focus and blur do not re-render the field", async () => {
+    jest.useFakeTimers();
     const onRender = jest.fn();
     await render(
       <Profiler id="field" onRender={onRender}>
@@ -178,6 +180,7 @@ describe("MessageField", () => {
   });
 
   it("with tone ai, a blur during the focus run stops it before the next starts", async () => {
+    jest.useFakeTimers();
     await render(element({ tone: "ai" }));
     const entry = screen.getByLabelText("Your question");
     await fireEvent(entry, "focus");
