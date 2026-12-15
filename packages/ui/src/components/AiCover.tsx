@@ -1,12 +1,11 @@
-// INFO: the cover of an AI playlist, drawn without images from its family, its hue shift and its title: the family's gradient and shapes (aiCover tokens), the Beatly bars logo top left (layout.logoBars, static, in the ink at aiCover.logo.opacity, labelled with mark) and the title at the bottom in the family's ink. The hue shifts the colors of the background and the shapes only, never the ink of the title or the logo. `size` is the cover's side; the text and every shape are shares of it. animate && !reduceMotion plays the family's entrance (one timeline on the native driver, the energia line on the JS driver) and then calls onEntered; animate && reduceMotion fades the whole cover in over aiCover.reducedFade; !animate is at rest from the first frame, which lists use.
+// INFO: the cover of an AI playlist, drawn without images from its family, its hue shift and its title: the family's gradient and shapes (aiCover tokens), the Beatly bars logo top left (layout.logoBars drawn as one LogoBars svg scaled to its box, static, in the ink at aiCover.logo.opacity, labelled with mark) and the title at the bottom in the family's ink. The hue shifts the colors of the background and the shapes only, never the ink of the title or the logo. `size` is the cover's side; the text and every shape are shares of it. animate && !reduceMotion plays the family's entrance (one timeline on the native driver, the energia line on the JS driver) and then calls onEntered; animate && reduceMotion fades the whole cover in over aiCover.reducedFade; !animate is at rest from the first frame, which lists use.
 import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 
 import { aiCover, type AiCoverFamily } from "../tokens/aiCover.ts";
 import { color } from "../tokens/color.ts";
 import { radius } from "../tokens/radius.ts";
-import { layout } from "../tokens/spacing.ts";
-import { GradientFill, StrokePath } from "./GradientFill.tsx";
+import { GradientFill, LogoBars, StrokePath } from "./GradientFill.tsx";
 import { clearAlpha, rotateHue } from "./hueShift.ts";
 
 interface AiCoverProps {
@@ -546,8 +545,6 @@ export function AiCover({
   const titleEnter = aiCover.titleEnter;
   const markEnter = aiCover.markEnter;
   const { logo } = aiCover;
-  const bars = layout.logoBars;
-  const unit = (size * logo.widthShare) / ((bars.lengths.length - 1) * bars.pitch + bars.width);
 
   return (
     <Animated.View
@@ -604,26 +601,10 @@ export function AiCover({
             top: size * logo.topShare,
             width: size * logo.widthShare,
             height: size * logo.heightShare,
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: (bars.pitch - bars.width) * unit,
             opacity: span(scene, markEnter.delay, markEnter.duration, [0, logo.opacity]),
           }}
         >
-          {bars.lengths.map((length, index) => (
-            <View
-              key={`bar-${String(index)}`}
-              testID="ai-cover-logo-bar"
-              style={{
-                width: bars.width * unit,
-                // A round cap adds half the bar's width at each end, as in BeatlyLogo.
-                height: (length + bars.width) * unit,
-                borderRadius: radius.full,
-                backgroundColor: spec.ink,
-              }}
-            />
-          ))}
+          <LogoBars color={spec.ink} />
         </Animated.View>
         <Animated.View
           onLayout={(event: LayoutChangeEvent) => {
