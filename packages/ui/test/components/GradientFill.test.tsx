@@ -11,6 +11,7 @@
 //   one color at explicit offsets and opacities, the opacity scaled by the color's own alpha
 // - a linear gradient at a CSS angle (the line through the center, the colors at their offsets)
 // - a radial gradient: centered and reaching the corner by default, with its own center and radii, a transparent end keeping alpha 0
+// - LogoBars: five rounded rects of layout.logoBars' geometry in one viewBox in logo units, the color as the fill
 // - StrokePath: the path, round caps and joins, and the dash offset following the progress
 //
 // Run with: pnpm --filter @beatly/ui test -- GradientFill
@@ -23,7 +24,7 @@ import { processColor } from "react-native";
 
 import { Animated } from "react-native";
 
-import { GradientFill, StrokePath } from "../../src/components/GradientFill.tsx";
+import { GradientFill, LogoBars, StrokePath } from "../../src/components/GradientFill.tsx";
 import { color } from "../../src/tokens/color.ts";
 
 interface JsonNode {
@@ -258,5 +259,24 @@ describe("StrokePath", () => {
     });
     const [moved] = nodesWithProp(screen.toJSON(), "d");
     expect(moved?.props.strokeDashoffset).toBe(150);
+  });
+});
+
+describe("LogoBars", () => {
+  it("draws the five bars as rounded rects in one viewBox of logo units, in the color", async () => {
+    await render(<LogoBars color="#123456" />);
+    const [svg] = nodesWithProp(screen.toJSON(), "vbWidth");
+    expect(svg?.props).toMatchObject({ vbWidth: 66, vbHeight: 100 });
+    const rects = nodesWithProp(screen.toJSON(), "rx");
+    expect(rects).toHaveLength(5);
+    [4, 36, 60, 28, 4].forEach((length, index) => {
+      expect(rects[index]?.props).toMatchObject({
+        matrix: [1, 0, 0, 1, index * 15, (100 - (length + 6)) / 2],
+        width: 6,
+        height: length + 6,
+        rx: 3,
+        fill: { type: 0, payload: argb("#123456") >>> 0 },
+      });
+    });
   });
 });

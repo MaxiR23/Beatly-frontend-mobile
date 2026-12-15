@@ -1,5 +1,5 @@
-// INFO: a linear or radial gradient that fills its parent, StrokePath, one stroked line drawn by a progress, and FillPath, one filled shape. The parent supplies the
-// size and overflow: "hidden". The only importer of react-native-svg: linear and radial gradient fills, one stroked path and one filled path.
+// INFO: a linear or radial gradient that fills its parent, StrokePath, one stroked line drawn by a progress, FillPath, one filled shape, and LogoBars, the five bars of the Beatly logo as one drawing. The parent supplies the
+// size and overflow: "hidden". The only importer of react-native-svg: linear and radial gradient fills, one stroked path, one filled path and the logo bars.
 // The svg library drops the alpha of a stop color, so each stop also gets a
 // stopOpacity read from the color's own alpha (a transparent stop fades).
 // With color and stops it draws one color at the given offsets and opacities (the stop opacity times the color's own alpha).
@@ -14,6 +14,8 @@ import Svg, {
   Stop,
   type StopProps,
 } from "react-native-svg";
+
+import { layout } from "../tokens/spacing.ts";
 
 interface GradientStop {
   offset: number;
@@ -187,6 +189,33 @@ export function FillPath({ d, color }: FillPathProps) {
   return (
     <Svg style={StyleSheet.absoluteFill} viewBox="0 0 24 24" preserveAspectRatio="none">
       <Path d={d} fill={color} />
+    </Svg>
+  );
+}
+
+interface LogoBarsProps {
+  color: string;
+}
+
+// The five bars of layout.logoBars in one drawing, scaled as a whole to the parent: the viewBox is in logo units and keeps its aspect, so no bar is rounded to a whole pixel. A bar is its length plus a round cap of half its width at each end, as BeatlyLogo draws it.
+export function LogoBars({ color }: LogoBarsProps) {
+  const { units, width, pitch, lengths } = layout.logoBars;
+  const span = (lengths.length - 1) * pitch + width;
+  return (
+    <Svg style={StyleSheet.absoluteFill} viewBox={`0 0 ${String(span)} ${String(units)}`}>
+      {lengths.map((length, index) => (
+        <Rect
+          key={index}
+          transform={[
+            { translateX: index * pitch },
+            { translateY: (units - (length + width)) / 2 },
+          ]}
+          width={width}
+          height={length + width}
+          rx={width / 2}
+          fill={color}
+        />
+      ))}
     </Svg>
   );
 }
