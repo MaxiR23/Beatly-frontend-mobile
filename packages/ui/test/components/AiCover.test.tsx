@@ -6,8 +6,9 @@
 // - AiCover
 //
 // What is covered:
-// - the title at 12% and "Beatly" at 7% of the size, in the family's ink, bold, the title up to three lines, the cover labelled with its title
-// - the hue shifting the background and shape colors and never the text (the dark ink of verano included)
+// - the title at 8% of the size, line height 1.15, weight 700, letter spacing -0.01 em, up to two lines, in the family's ink, inset 7% from the left, right and bottom; the cover labelled with its title
+// - the Beatly bars logo top left: five bars of layout.logoBars' geometry in a 7% by 10.6% box at 7% from the left and 6% from the top, in the ink at 0.9, labelled "Beatly", no "Beatly" text drawn
+// - the hue shifting the background and shape colors and never the ink of the title or the logo (the dark ink of verano included)
 // - all eight families drawing their background gradient at their own angle and stops
 // - at rest from the first frame (opacity 1, no animation) when it does not animate
 // - the entrance: one clock of the family's total on the native driver, onEntered once when it ends and not when it is stopped; the energia line on the JS driver and only in energia
@@ -121,19 +122,48 @@ const style = (node: { props: { style?: unknown } }) =>
   StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) as Record<string, unknown>;
 
 describe("AiCover text", () => {
-  it("draws the title at 12% and the mark at 7% of the size in bold and the family's ink", async () => {
+  it("draws the title at 8% of the size, weight 700, line height 1.15, letter spacing -0.01 em and up to two lines in the family's ink", async () => {
     await render(element("calma"));
     const title = style(screen.getByText("Rap americano", hidden));
-    const mark = style(screen.getByText("Beatly", hidden));
     expect(title).toMatchObject({
-      fontSize: SIZE * 0.12,
-      lineHeight: SIZE * 0.12 * 1.05,
-      fontWeight: "800",
+      fontSize: SIZE * 0.08,
+      lineHeight: SIZE * 0.08 * 1.15,
+      fontWeight: "700",
+      letterSpacing: SIZE * 0.08 * -0.01,
       color: "#ffffff",
     });
-    expect(mark).toMatchObject({ fontSize: SIZE * 0.07, fontWeight: "800", color: "#ffffff" });
-    expect(screen.getByText("Rap americano", hidden).props.numberOfLines).toBe(3);
-    expect(screen.getByText("Beatly", hidden).props.numberOfLines).toBe(1);
+    expect(screen.getByText("Rap americano", hidden).props.numberOfLines).toBe(2);
+    expect(style(titleBox())).toMatchObject({
+      left: SIZE * 0.07,
+      right: SIZE * 0.07,
+      bottom: SIZE * 0.07,
+    });
+  });
+
+  it("signs the cover with the five bars of the logo in the ink, top left", async () => {
+    await render(element("calma"));
+    const unit = (SIZE * 0.07) / 66;
+    const bars = screen.getAllByTestId("ai-cover-logo-bar", hidden);
+    expect(bars).toHaveLength(5);
+    [4, 36, 60, 28, 4].forEach((length, index) => {
+      const node = bars[index];
+      if (!node) throw new Error("missing bar");
+      const bar = style(node);
+      expect(bar.width).toBeCloseTo(6 * unit);
+      expect(bar.height).toBeCloseTo((length + 6) * unit);
+      expect(bar).toMatchObject({ backgroundColor: "#ffffff", borderRadius: 9999 });
+      expect(bar.transform).toBeUndefined();
+    });
+    const box = screen.getByTestId("ai-cover-logo", hidden);
+    expect(style(box)).toMatchObject({
+      left: SIZE * 0.07,
+      top: SIZE * 0.06,
+      width: SIZE * 0.07,
+      height: SIZE * 0.106,
+      opacity: 0.9,
+    });
+    expect(box.props.accessibilityLabel).toBe("Beatly");
+    expect(screen.queryByText("Beatly", hidden)).toBeNull();
   });
 
   it("is one element labelled with its title, with the drawing hidden from assistive technology", async () => {
@@ -145,7 +175,9 @@ describe("AiCover text", () => {
   it("keeps the ink when the hue shifts, the dark ink of verano included", async () => {
     await render(element("verano", { hue: 25 }));
     expect(style(screen.getByText("Rap americano", hidden)).color).toBe("#1a1a1a");
-    expect(style(screen.getByText("Beatly", hidden)).color).toBe("#1a1a1a");
+    for (const bar of screen.getAllByTestId("ai-cover-logo-bar", hidden)) {
+      expect(style(bar).backgroundColor).toBe("#1a1a1a");
+    }
     await render(element("energia", { hue: -30 }));
     expect(style(lastTitle()).color).toBe("#ffffff");
   });
@@ -210,7 +242,7 @@ describe("AiCover at rest", () => {
     await render(element(family));
     expect(timing).not.toHaveBeenCalled();
     expect(style(titleBox()).opacity).toBe(1);
-    expect(style(screen.getByText("Beatly", hidden)).opacity).toBe(1);
+    expect(style(screen.getByTestId("ai-cover-logo", hidden)).opacity).toBe(0.9);
   });
 });
 
@@ -228,6 +260,7 @@ describe("AiCover entrance", () => {
       });
       // The text starts hidden.
       expect(style(titleBox()).opacity).toBe(0);
+      expect(style(screen.getByTestId("ai-cover-logo", hidden)).opacity).toBe(0);
       expect(onEntered).not.toHaveBeenCalled();
       await act(() => {
         clock?.done?.({ finished: true });

@@ -1,4 +1,4 @@
-// INFO: the AI playlist cover's tokens, copied from docs/design/ai/covers/Covers.dc.html: the text shares of the cover side, each of the eight families' ink, background and shapes (positions and sizes are shares of the cover side, 0..1; colors are the design's), and every entrance (delays and durations in ms; easings as cubic-bezier control points). `total` is the end of each family's latest window (ms). The hue shift is applied in code to the background and shape colors only, never to the ink.
+// INFO: the AI playlist cover's tokens, copied from docs/design/ai/covers/Covers.dc.html: the title's and the bars logo's shares of the cover side, each of the eight families' ink, background and shapes (positions and sizes are shares of the cover side, 0..1; colors are the design's), and every entrance (delays and durations in ms; easings as cubic-bezier control points). `total` is the end of each family's latest window (ms). The hue shift is applied in code to the background and shape colors only, never to the ink (the title and the logo).
 import { border } from "./border.ts";
 import { motion } from "./motion.ts";
 import { radius } from "./radius.ts";
@@ -35,16 +35,18 @@ const bar = (left: number, top: number, height: number) => ({ left, top, height 
 
 export const aiCover = {
   text: {
-    // Share of the cover side: the title and the mark's font size, and the inset of both from the edges.
-    titleShare: 0.12,
-    markShare: 0.07,
+    // Share of the cover side: the title's font size and the inset of the title and the logo from the left, right and bottom.
+    titleShare: 0.08,
     insetShare: 0.07,
-    lineHeight: 1.05,
-    markLetterSpacing: 0.02,
-    weight: "800",
-    titleLines: 3,
+    lineHeight: 1.15,
+    // Em: a share of the title's font size.
+    letterSpacing: -0.01,
+    weight: "700",
+    titleLines: 2,
   },
-  // The text enters after the shapes begin: the title rises (share of its height) and fades, the mark fades.
+  // The Beatly bars logo top left (layout.logoBars' geometry): its box as shares of the cover side, its top inset, and its opacity over the ink.
+  logo: { widthShare: 0.07, heightShare: 0.106, topShare: 0.06, opacity: 0.9 },
+  // The text enters after the shapes begin: the title rises (share of its height) and fades, the logo fades.
   titleEnter: { delay: 550, duration: 600, from: 0.3, easing: enter },
   markEnter: { delay: 700, duration: 600 },
   // The CSS background pan, drawn as the gradient fading in.
