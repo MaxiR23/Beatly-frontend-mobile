@@ -1,4 +1,4 @@
-// INFO: a pill search field on the card surface, control height, with a leading search icon and a clear button while it has text.
+// INFO: a pill search field on the card surface, the text field's height (layout.fieldHeight on iOS, layout.fieldHeightAndroid on Android) and text (typography.field), with a leading search icon and a clear button while it has text.
 import { StyleSheet, TextInput, View } from "react-native";
 
 import { border } from "../tokens/border.ts";
@@ -8,6 +8,7 @@ import { layout, spacing } from "../tokens/spacing.ts";
 import { maxFontScale, typography } from "../tokens/typography.ts";
 import { Icon } from "./Icon.tsx";
 import { IconButton } from "./IconButton.tsx";
+import { isAndroidVariant } from "./platform.ts";
 
 interface SearchBarProps {
   value: string;
@@ -27,7 +28,12 @@ export function SearchBar({
   onSubmit,
 }: SearchBarProps) {
   return (
-    <View style={styles.field}>
+    <View
+      style={[
+        styles.field,
+        { height: isAndroidVariant() ? layout.fieldHeightAndroid : layout.fieldHeight },
+      ]}
+    >
       <Icon name="search" size="md" tone="tertiary" />
       <TextInput
         accessibilityLabel={accessibilityLabel}
@@ -47,6 +53,7 @@ export function SearchBar({
         <IconButton
           icon="x"
           accessibilityLabel={clearLabel}
+          field
           onPress={() => {
             onChangeText("");
           }}
@@ -60,7 +67,6 @@ const styles = StyleSheet.create({
   field: {
     flexDirection: "row",
     alignItems: "center",
-    minHeight: layout.controlHeight,
     backgroundColor: color.surface.card,
     borderWidth: border.width,
     borderColor: color.surface.border,
@@ -69,7 +75,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   input: {
-    ...typography.body,
+    ...typography.field,
     flex: 1,
     color: color.text.primary,
   },

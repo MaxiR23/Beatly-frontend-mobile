@@ -2,11 +2,10 @@
 import { AI_MAX_MESSAGE_CHARS, type AiTrackContext, type PlayableTrack } from "@beatly/core";
 import { border, color, layout, radius, spacing } from "@beatly/ui";
 import {
+  AiMark,
   Cascade,
   ChatBubble,
   Cover,
-  GradientFill,
-  Icon,
   IconButton,
   Link,
   LoadingState,
@@ -188,10 +187,7 @@ export function AiChatScreen({
       <View style={styles.header}>
         <IconButton icon="chevronDown" accessibilityLabel={t("close")} onPress={onRequestClose} />
         <View style={styles.title}>
-          <View style={styles.mark}>
-            <GradientFill direction="diagonal" colors={color.ai.badge} />
-            <Icon name="sparkles" size="sm" />
-          </View>
+          <AiMark />
           <Text variant="subtitle">{t("title")}</Text>
         </View>
         <IconButton
@@ -340,14 +336,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: spacing.sm,
-  },
-  mark: {
-    width: layout.aiMark,
-    height: layout.aiMark,
-    borderRadius: radius.sm,
-    overflow: "hidden",
-    alignItems: "center",
-    justifyContent: "center",
   },
   context: {
     marginHorizontal: layout.gutter,

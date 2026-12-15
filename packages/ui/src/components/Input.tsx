@@ -1,4 +1,4 @@
-// INFO: labeled text input on the card surface, 48 high, with an optional
+// INFO: labeled text input on the card surface, the text field's height (layout.fieldHeight on iOS, layout.fieldHeightAndroid on Android) and text (typography.field), with an optional
 // error, an optional multiline mode at text area height, and an optional eye
 // button that shows and hides a secure entry, an optional fixed prefix
 // drawn before the entry, outside its value, and optional autoCorrect and
@@ -126,7 +126,7 @@ export function Input({
       >
         {prefix !== undefined ? (
           <View accessible={false} style={styles.prefix}>
-            <Text variant="body" tone="secondary">
+            <Text variant="field" tone="secondary">
               {prefix}
             </Text>
           </View>
@@ -151,6 +151,7 @@ export function Input({
           editable={disabled === true ? false : undefined}
           style={[
             styles.input,
+            styles.inputIos,
             multiline ? styles.inputMultiline : undefined,
             prefix !== undefined ? styles.inputAfterPrefix : undefined,
           ]}
@@ -174,7 +175,8 @@ export function Input({
   );
 }
 
-const raisedScale = typography.meta.fontSize / typography.body.fontSize;
+const entryPadding = (layout.fieldHeight - 2 * border.width - typography.field.lineHeight) / 2;
+const raisedScale = typography.meta.fontSize / typography.field.fontSize;
 
 function AndroidInput({
   label,
@@ -221,8 +223,10 @@ function AndroidInput({
     };
   }, [progress, raised, reduceMotion]);
 
-  const restTop = multiline ? spacing.md : (layout.controlHeight - typography.body.lineHeight) / 2;
-  const raisedShift = -(restTop + typography.body.lineHeight / 2);
+  const restTop = multiline
+    ? spacing.md
+    : (layout.fieldHeightAndroid - typography.field.lineHeight) / 2;
+  const raisedShift = -(restTop + typography.field.lineHeight / 2);
   const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [0, raisedShift] });
   const scale = progress.interpolate({ inputRange: [0, 1], outputRange: [1, raisedScale] });
   const showPrefix = prefix !== undefined && raised;
@@ -247,7 +251,7 @@ function AndroidInput({
         />
         {showPrefix ? (
           <View accessible={false} style={styles.prefix}>
-            <Text variant="body" tone="secondary">
+            <Text variant="field" tone="secondary">
               {prefix}
             </Text>
           </View>
@@ -277,6 +281,7 @@ function AndroidInput({
           }}
           style={[
             styles.input,
+            styles.inputAndroid,
             multiline ? styles.inputMultiline : undefined,
             showPrefix ? styles.inputAfterPrefix : undefined,
           ]}
@@ -300,7 +305,7 @@ function AndroidInput({
           style={[styles.androidLabel, { top: restTop, transform: [{ translateY }, { scale }] }]}
         >
           <Text
-            variant="body"
+            variant="field"
             tone={error ? "error" : focused ? "primary" : "secondary"}
             numberOfLines={1}
           >
@@ -327,22 +332,24 @@ const styles = StyleSheet.create({
   field: {
     flexDirection: "row",
     alignItems: "center",
-    minHeight: layout.controlHeight,
+    minHeight: layout.fieldHeight,
     backgroundColor: color.surface.card,
     borderWidth: border.width,
     borderRadius: radius.md,
   },
   fieldMultiline: { alignItems: "stretch", minHeight: layout.textAreaHeight },
   input: {
-    ...typography.body,
+    ...typography.field,
     flex: 1,
     color: color.text.primary,
-    paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,
   },
+  // The single-line box is exactly layout.fieldHeight: its border and the text's line height, the rest split above and below.
+  inputIos: { paddingVertical: entryPadding },
+  inputAndroid: { paddingVertical: spacing.md },
   prefix: { paddingLeft: spacing.lg },
   inputAfterPrefix: { paddingLeft: spacing.xs },
-  inputMultiline: { textAlignVertical: "top" },
+  inputMultiline: { textAlignVertical: "top", paddingVertical: spacing.md },
   reveal: {
     alignSelf: "stretch",
     width: layout.controlHeight,
@@ -350,7 +357,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   androidColumn: { gap: spacing.xs },
-  androidField: { flexDirection: "row", alignItems: "center", minHeight: layout.controlHeight },
+  androidField: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: layout.fieldHeightAndroid,
+  },
   androidOutline: { ...StyleSheet.absoluteFill, borderRadius: radius.xs },
   androidLabel: {
     position: "absolute",

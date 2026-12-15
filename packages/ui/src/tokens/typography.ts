@@ -11,6 +11,8 @@ export const typography = {
   subtitle: { fontSize: 15, fontWeight: "700", lineHeight: 20 },
   rowTitle: { fontSize: 14, fontWeight: "600", lineHeight: 19 },
   body: { fontSize: 14, fontWeight: "400", lineHeight: 20 },
+  // The text of a text field: the entry, the Android label at rest and the prefix.
+  field: { fontSize: 16, fontWeight: "400", lineHeight: 22 },
   link: { fontSize: 14, fontWeight: "600", lineHeight: 20 },
   meta: { fontSize: 12, fontWeight: "400", lineHeight: 16 },
   // The selected tab of the Android tab bar: meta's size and line height, heavier (the unselected tabs draw in meta).
