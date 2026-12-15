@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Resultado: playlist con tapa sorpresa · Glaciar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:-apple-system,"SF Pro Text",system-ui,sans-serif;background:#0e0e0e;color:#ffffff}
+@keyframes bgPan{from{background-position:0% 0%}to{background-position:100% 100%}}@keyframes grow{from{transform:scale(0);opacity:0}}@keyframes rise{from{transform:translateY(70%);opacity:0}}@keyframes sx{from{transform:scaleX(0)}}@keyframes fade{from{opacity:0}}@keyframes up{from{transform:translateY(30%);opacity:0}}@keyframes draw{from{stroke-dashoffset:200}to{stroke-dashoffset:0}}@keyframes beatDot{0%,30%{opacity:0;transform:scale(0)}55%{opacity:1;transform:scale(1.6)}100%{opacity:1;transform:none}}@keyframes flick{0%{opacity:0}8%{opacity:1}12%{opacity:.15}20%{opacity:1}26%{opacity:.3}34%,100%{opacity:1}}@keyframes cloudL{from{transform:translateX(-45%);opacity:0}}@keyframes cloudR{from{transform:translateX(45%);opacity:0}}@keyframes eqIn{0%{transform:scaleY(0)}45%{transform:scaleY(1.25)}70%{transform:scaleY(.85)}100%{transform:none}}@keyframes s1{from{transform:none}to{transform:translate(8%,6%) scale(1.06)}}@keyframes s2{from{transform:none}to{transform:translate(-7%,5%) scale(.95)}}@keyframes s3{from{transform:none}to{transform:translate(6%,-7%) scale(1.05)}}
+.bg{background-position:100% 100%}.pl{stroke-dasharray:200;stroke-dashoffset:0}.anim .bg{animation:bgPan 1.6s cubic-bezier(.05,.7,.1,1) both}.anim .pl{animation:draw 1.2s .1s ease-out both}.anim .pd{animation:beatDot .9s .7s ease-out both}.anim .ob1{animation:grow 1s .05s cubic-bezier(.05,.7,.1,1) both,s1 2.6s 1.2s ease-in-out forwards}.anim .ob2{animation:grow 1s .2s cubic-bezier(.05,.7,.1,1) both,s2 2.6s 1.3s ease-in-out forwards}.anim .ob3{animation:grow 1s .35s cubic-bezier(.05,.7,.1,1) both,s3 2.6s 1.4s ease-in-out forwards}.anim .rg{animation:grow 1s cubic-bezier(.05,.7,.1,1) both}.anim .sn{animation:rise 1.1s cubic-bezier(.05,.7,.1,1) both}.anim .ln{animation:sx .8s cubic-bezier(.05,.7,.1,1) both}.anim .hz{animation:fade 1.6s .2s ease-out both}.anim .nr{animation:flick 1.3s .35s linear both}.anim .nr2{animation:flick 1.1s .75s linear both}.anim .gl{animation:fade 1.8s .3s ease-out both}.anim .cl1{animation:cloudL 1.8s cubic-bezier(.05,.7,.1,1) both}.anim .cl2{animation:cloudR 1.9s .15s cubic-bezier(.05,.7,.1,1) both}.anim .cl3{animation:cloudL 2s .3s cubic-bezier(.05,.7,.1,1) both}.br{transform-origin:50% 50%}.anim .br{animation:eqIn .9s cubic-bezier(.3,1.4,.5,1) both}.anim .ry{animation:fade .9s ease-out both}.anim .tt{animation:up .6s .55s cubic-bezier(.05,.7,.1,1) both}.anim .mk{animation:fade .6s .7s both}
+@media (prefers-reduced-motion:reduce){.anim *{animation:fade .3s linear both !important}.anim .pl{stroke-dashoffset:0}}
+@keyframes msgIn{from{opacity:0;transform:translateY(12px)}}.msg{animation:msgIn .3s cubic-bezier(.05,.7,.1,1) both}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #0e0e0e; display: flex; flex-direction: column">
+<div style="padding: 54px 8px 8px; display: flex; align-items: center">
+<span style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></span>
+<span style="flex-grow: 1; margin-right: 44px; text-align: center; font-size: 16px; font-weight: 700">Early Beta</span>
+</div>
+<div style="padding: 4px 16px 0; display: flex; gap: 8px">
+<button type="button" onClick="{{another}}" style="flex: 1; height: 40px; border-radius: 9999px; border: 1px dashed rgba(196,220,242,0.5); background: transparent; color: #C4DCF2; font-size: 13px; font-weight: 600; font-family: inherit; cursor: pointer">Otra sorpresa (nueva)</button>
+<button type="button" onClick="{{reopen}}" style="flex: 1; height: 40px; border-radius: 9999px; border: 1px dashed rgba(255,255,255,0.3); background: transparent; color: #aaaaaa; font-size: 13px; font-weight: 600; font-family: inherit; cursor: pointer">Volver a abrirla (ya vista)</button>
+</div>
+<div style="flex-grow: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 12px; padding: 16px">
+<div style="align-self: flex-end; max-width: 80%; padding: 10px 14px; border-radius: 18px 18px 4px 18px; background: #ffffff; color: #000000; font-size: 15px; line-height: 21px">Para entrenar, rap americano</div>
+<sc-if value="{{show}}" hint-placeholder-val="{{ true }}">
+<div class="{{cardClass}}" style="align-self: flex-start; width: 88%; padding: 12px; border-radius: 18px 18px 18px 4px; background: #1e1e1e; display: flex; flex-direction: column; gap: 12px">
+<span style="font-size: 15px; line-height: 21px">Te armé esta playlist:</span>
+<sc-for list="{{one}}" as="c" hint-placeholder-count="1">
+<div style="display: flex; gap: 12px; align-items: center">
+<div class="cv" style="width: 132px; height: 132px; position: relative; overflow: hidden; border-radius: 8px; container-type: inline-size; flex-shrink: 0">
+<div class="bg" style="position: absolute; inset: 0; background: {{c.bg}}; background-size: 200% 200%; filter: {{c.hue}}">
+<sc-if value="{{c.isPulse}}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%"><path class="pl" d="M0 46 L28 46 L34 34 L41 62 L49 18 L56 52 L61 46 L100 46" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" pathLength="200"></path><path class="pl" d="M0 46 L28 46 L34 34 L41 62 L49 18 L56 52 L61 46 L100 46" fill="none" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" pathLength="200"></path></svg><div class="pd" style="position: absolute; left: 46%; top: 15%; width: 6%; height: 6%; border-radius: 9999px; background: #ffffff"></div></sc-if>
+<sc-if value="{{c.isOrbs}}" hint-placeholder-val="{{ false }}"><div class="ob ob1" style="position: absolute; left: -25%; top: -20%; width: 100%; height: 100%; border-radius: 9999px; background: radial-gradient(circle, rgba(94,234,212,.6) 0%, rgba(0,0,0,0) 68%)"></div><div class="ob ob2" style="position: absolute; left: 30%; top: 5%; width: 95%; height: 95%; border-radius: 9999px; background: radial-gradient(circle, rgba(147,197,253,.55) 0%, rgba(0,0,0,0) 68%)"></div><div class="ob ob3" style="position: absolute; left: -5%; top: 40%; width: 90%; height: 90%; border-radius: 9999px; background: radial-gradient(circle, rgba(196,181,253,.5) 0%, rgba(0,0,0,0) 68%)"></div></sc-if>
+<sc-if value="{{c.isRings}}" hint-placeholder-val="{{ false }}"><div class="rg" style="position: absolute; left: 60.0%; top: 13.0%; width: 30%; height: 30%; border-radius: 9999px; border: 2px solid rgba(255,255,255,0.6); animation-delay: 0.05s"></div><div class="rg" style="position: absolute; left: 45.0%; top: -2.0%; width: 60%; height: 60%; border-radius: 9999px; border: 2px solid rgba(255,255,255,0.4); animation-delay: 0.15s"></div><div class="rg" style="position: absolute; left: 27.5%; top: -19.5%; width: 95%; height: 95%; border-radius: 9999px; border: 2px solid rgba(255,255,255,0.28); animation-delay: 0.25s"></div><div class="rg" style="position: absolute; left: 7.5%; top: -39.5%; width: 135%; height: 135%; border-radius: 9999px; border: 2px solid rgba(255,255,255,0.18); animation-delay: 0.35s"></div></sc-if>
+<sc-if value="{{c.isSun}}" hint-placeholder-val="{{ false }}"><div class="sn" style="position: absolute; left: 20%; top: 22%; width: 60%; height: 60%; border-radius: 9999px; background: linear-gradient(180deg, #FDE68A, #FB923C)"></div><div class="ln" style="position: absolute; left: 0; right: 0; top: 56%; height: 5%; background: rgba(124,45,18,.55); animation-delay: 0.35s"></div><div class="ln" style="position: absolute; left: 0; right: 0; top: 66%; height: 6%; background: rgba(124,45,18,.6); animation-delay: 0.45s"></div><div class="ln" style="position: absolute; left: 0; right: 0; top: 77%; height: 23%; background: rgba(124,45,18,.7); animation-delay: 0.55s"></div></sc-if>
+<sc-if value="{{c.isNeon}}" hint-placeholder-val="{{ false }}"><div class="hz" style="position: absolute; left: -20%; right: -20%; bottom: -30%; height: 80%; background: radial-gradient(ellipse at 50% 100%, rgba(139,92,246,0.45) 0%, rgba(0,0,0,0) 65%)"></div><div class="nr" style="position: absolute; left: 38%; top: 12%; width: 48%; height: 48%; border-radius: 9999px; border: 3px solid #FB7185; box-shadow: 0 0 10px #F43F5E, 0 0 28px rgba(244,63,94,0.6), inset 0 0 14px rgba(244,63,94,0.5)"></div><div class="nr2" style="position: absolute; left: 12%; top: 40%; width: 34%; height: 2px; background: #FB7185; box-shadow: 0 0 8px #F43F5E, 0 0 18px rgba(244,63,94,0.6)"></div></sc-if>
+<sc-if value="{{c.isClouds}}" hint-placeholder-val="{{ false }}"><div class="gl" style="position: absolute; left: 35%; top: -10%; width: 80%; height: 80%; border-radius: 9999px; background: radial-gradient(circle, rgba(253,230,138,0.45) 0%, rgba(0,0,0,0) 65%)"></div><div class="cl cl1" style="position: absolute; left: -15%; top: 8%; width: 85%; height: 38%; border-radius: 9999px; background: radial-gradient(ellipse, rgba(255,255,255,0.7) 0%, rgba(255,255,255,0) 70%)"></div><div class="cl cl2" style="position: absolute; left: 35%; top: 22%; width: 80%; height: 34%; border-radius: 9999px; background: radial-gradient(ellipse, rgba(255,255,255,0.6) 0%, rgba(255,255,255,0) 70%)"></div><div class="cl cl3" style="position: absolute; left: -5%; top: 36%; width: 70%; height: 28%; border-radius: 9999px; background: radial-gradient(ellipse, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0) 70%)"></div></sc-if>
+<sc-if value="{{c.isBeat}}" hint-placeholder-val="{{ false }}"><div class="br" style="position: absolute; left: 27%; top: 34.0%; width: 7%; height: 16%; border-radius: 3px; background: linear-gradient(180deg, #FDE047, #F59E0B); animation-delay: 0.05s"></div><div class="br" style="position: absolute; left: 37%; top: 26.0%; width: 7%; height: 32%; border-radius: 3px; background: linear-gradient(180deg, #FDE047, #F59E0B); animation-delay: 0.12s"></div><div class="br" style="position: absolute; left: 47%; top: 18.0%; width: 7%; height: 48%; border-radius: 3px; background: linear-gradient(180deg, #FDE047, #F59E0B); animation-delay: 0.19s"></div><div class="br" style="position: absolute; left: 57%; top: 29.0%; width: 7%; height: 26%; border-radius: 3px; background: linear-gradient(180deg, #FDE047, #F59E0B); animation-delay: 0.26s"></div><div class="br" style="position: absolute; left: 67%; top: 21.0%; width: 7%; height: 42%; border-radius: 3px; background: linear-gradient(180deg, #FDE047, #F59E0B); animation-delay: 0.33s"></div><div class="br" style="position: absolute; left: 77%; top: 32.0%; width: 7%; height: 20%; border-radius: 3px; background: linear-gradient(180deg, #FDE047, #F59E0B); animation-delay: 0.4s"></div><div class="br" style="position: absolute; left: 87%; top: 25.0%; width: 7%; height: 34%; border-radius: 3px; background: linear-gradient(180deg, #FDE047, #F59E0B); animation-delay: 0.47s"></div></sc-if>
+<sc-if value="{{c.isRays}}" hint-placeholder-val="{{ false }}"><div class="ry" style="position: absolute; left: 82%; top: -10%; width: 140%; height: 7%; background: rgba(255,255,255,0.35); transform-origin: 0 50%; transform: rotate(110deg); animation-delay: 0.05s"></div><div class="ry" style="position: absolute; left: 82%; top: -10%; width: 140%; height: 7%; background: rgba(255,255,255,0.35); transform-origin: 0 50%; transform: rotate(128deg); animation-delay: 0.12s"></div><div class="ry" style="position: absolute; left: 82%; top: -10%; width: 140%; height: 7%; background: rgba(255,255,255,0.35); transform-origin: 0 50%; transform: rotate(146deg); animation-delay: 0.19s"></div><div class="ry" style="position: absolute; left: 82%; top: -10%; width: 140%; height: 7%; background: rgba(255,255,255,0.35); transform-origin: 0 50%; transform: rotate(164deg); animation-delay: 0.26s"></div><div class="ry" style="position: absolute; left: 82%; top: -10%; width: 140%; height: 7%; background: rgba(255,255,255,0.35); transform-origin: 0 50%; transform: rotate(182deg); animation-delay: 0.33s"></div></sc-if>
+</div>
+<svg class="mk" viewBox="0 0 66 100" aria-label="Beatly" style="position: absolute; left: 7%; top: 6%; width: 7cqw; height: 10.6cqw; fill: currentColor; color: {{c.ink}}; opacity: 0.9"><rect x="0" y="48.0" width="6" height="4" rx="3"></rect><rect x="15" y="32.0" width="6" height="36" rx="3"></rect><rect x="30" y="20.0" width="6" height="60" rx="3"></rect><rect x="45" y="36.0" width="6" height="28" rx="3"></rect><rect x="60" y="48.0" width="6" height="4" rx="3"></rect></svg>
+<span class="tt" style="position: absolute; left: 7%; right: 7%; bottom: 7%; font-size: 8cqw; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; color: {{c.ink}}">{{c.title}}</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 17px; font-weight: 700">{{c.title}}</span><span style="font-size: 13px; color: #aaaaaa">Beatly · [N] canciones · {{c.name}}</span></div>
+</div>
+</sc-for>
+<div style="display: flex; gap: 8px">
+<button type="button" style="flex: 1; height: 40px; border-radius: 9999px; border: 0; background: #ffffff; color: #000000; font-size: 14px; font-weight: 700; font-family: inherit">Reproducir</button>
+<button type="button" style="flex: 1; height: 40px; border-radius: 9999px; border: 1px solid rgba(255,255,255,0.2); background: transparent; color: #ffffff; font-size: 14px; font-weight: 700; font-family: inherit">Guardar</button>
+</div>
+<div style="height: 1px; background: rgba(255,255,255,0.08)"></div>
+<sc-if value="{{fbAsk}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; align-items: center; gap: 8px">
+<span style="flex-grow: 1; font-size: 14px; color: #aaaaaa">¿Te sirvió esta playlist?</span>
+<button type="button" aria-label="Me sirvió" onClick="{{up}}" style="width: 44px; height: 44px; border-radius: 9999px; border: 1px solid rgba(255,255,255,0.2); background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v12"></path><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"></path></svg></button>
+<button type="button" aria-label="No me sirvió" onClick="{{down}}" style="width: 44px; height: 44px; border-radius: 9999px; border: 1px solid rgba(255,255,255,0.2); background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 14V2"></path><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"></path></svg></button>
+</div>
+</sc-if>
+<sc-if value="{{fbWhy}}" hint-placeholder-val="{{ false }}">
+<div class="msg" style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 14px; color: #aaaaaa">¿Qué falló?</span>
+<div style="display: flex; flex-wrap: wrap; gap: 6px">
+<sc-for list="{{reasons}}" as="r" hint-placeholder-count="4"><button type="button" onClick="{{r.pick}}" style="height: 36px; padding: 0 12px; border-radius: 9999px; border: 1px solid #2a2a2a; background: #161616; color: #ffffff; font-size: 13px; font-family: inherit; cursor: pointer">{{r.label}}</button></sc-for>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{fbDone}}" hint-placeholder-val="{{ false }}">
+<div class="msg" style="display: flex; align-items: center; gap: 8px; font-size: 14px; color: #aaaaaa"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>Gracias, nos ayuda a mejorar.</div>
+</sc-if>
+</div>
+</sc-if>
+</div>
+<div style="padding: 10px 16px 30px; border-top: 1px solid rgba(255,255,255,0.08); display: flex; flex-direction: column; gap: 8px">
+<div style="height: 48px; border-radius: 9999px; border: 1px solid #2a2a2a; background: #1e1e1e; display: flex; align-items: center; padding: 0 16px; font-size: 15px; color: #aaaaaa">Ej: canciones para entrenar, trap</div>
+<span style="font-size: 12px; color: #aaaaaa; text-align: center">Solo responde sobre música.</span>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { show: true, fam: 0, hue: 0, anim: true, fb: 'ask' }; this.timers = []; }
+  componentWillUnmount() { this.timers.forEach(clearTimeout); }
+  remount(next) {
+    this.setState({ show: false });
+    this.timers.push(setTimeout(() => this.setState(Object.assign({ show: true }, next)), 40));
+  }
+  renderVals() {
+    const fams = [
+ { id: 'energia', name: 'Energía', kind: 'Pulse', bg: 'linear-gradient(135deg, #F97316, #DC2626 55%, #7F1D1D)', ink: '#ffffff', title: 'Para entrenar' },
+ { id: 'calma', name: 'Calma', kind: 'Orbs', bg: 'linear-gradient(160deg, #1E3A8A, #0F766E)', ink: '#ffffff', title: 'Tranqui para estudiar' },
+ { id: 'fiesta', name: 'Fiesta', kind: 'Rings', bg: 'linear-gradient(135deg, #C026D3, #7C3AED 55%, #4338CA)', ink: '#ffffff', title: 'Cumbia para la previa' },
+ { id: 'nostalgia', name: 'Nostalgia', kind: 'Sun', bg: 'linear-gradient(180deg, #9A3412, #BE185D)', ink: '#ffffff', title: 'Rock nacional de los 80' },
+ { id: 'noche', name: 'Noche', kind: 'Neon', bg: 'linear-gradient(170deg, #1A0A10, #050505 60%, #0B0612)', ink: '#ffffff', title: 'Noche de trap' },
+ { id: 'melancolia', name: 'Melancolía', kind: 'Clouds', bg: 'linear-gradient(180deg, #7C8BA1, #475569 55%, #1F2937)', ink: '#ffffff', title: 'Días grises' },
+ { id: 'calle', name: 'Calle', kind: 'Beat', bg: 'linear-gradient(160deg, #1C1917, #0A0A0A)', ink: '#ffffff', title: 'Rap americano' },
+ { id: 'verano', name: 'Verano', kind: 'Rays', bg: 'linear-gradient(135deg, #FDE047, #FB923C 60%, #F472B6)', ink: '#1a1a1a', title: 'Verano en la ruta' }
+];
+    const s = this.state;
+    const f = fams[s.fam];
+    return {
+      show: s.show,
+      cardClass: 'msg' + (s.anim ? ' anim' : ''),
+      one: [{ name: f.name, title: 'Rap para entrenar', bg: f.bg, ink: f.ink, hue: 'hue-rotate(' + s.hue + 'deg)', isPulse: f.kind === 'Pulse', isOrbs: f.kind === 'Orbs', isRings: f.kind === 'Rings', isSun: f.kind === 'Sun', isNeon: f.kind === 'Neon', isClouds: f.kind === 'Clouds', isBeat: f.kind === 'Beat', isRays: f.kind === 'Rays' }],
+      another: () => {
+        let n = Math.floor(Math.random() * fams.length);
+        if (n === s.fam) n = (n + 1) % fams.length;
+        this.remount({ fam: n, hue: Math.round(Math.random() * 60 - 30), anim: true, fb: 'ask' });
+      },
+      reopen: () => this.remount({ anim: false }),
+      fbAsk: s.fb === 'ask',
+      fbWhy: s.fb === 'why',
+      fbDone: s.fb === 'done',
+      up: () => this.setState({ fb: 'done' }),
+      down: () => this.setState({ fb: 'why' }),
+      reasons: ['No es lo que pedí', 'Faltan canciones', 'Canciones que no van', 'Otro'].map((label) => ({ label: label, pick: () => this.setState({ fb: 'done' }) }))
+    };
+  }
+}
+</script>
+</body>
+</html>
