@@ -3,12 +3,12 @@
 // Tests for the AI history service, over the node:sqlite fake with the real migrations.
 //
 // Tested:
-// - last: the most recently updated conversation (an older one written after a newer one, a late fill) with every kind of message read back identical, with the history sent to the AI; null when nothing was stored; a read, a schema and a migration failure
+// - last: the most recently updated conversation (an older one written after a newer one; a late fill leaves it on the newer one, also while that one is empty) with every kind of message read back identical, with the history sent to the AI; null when nothing was stored; a read, a schema and a migration failure
 // - start: a new empty conversation while the previous stays stored; the first one of an empty database; updated_at equal to created_at; a write failure
 // - append: the AI and the model of the last reply on the conversation; a null AI with no reply; updated_at set; nothing written on a removed conversation; a write failure
 // - removeAnswers and setResolution: only the failed answers of that message; the new resolution; nothing changed when there is no failed answer; a write failure
 // - reserve: the question and its answer's place stored together, read back as unanswered with Retry; a retry reserves only the place; a write failure that stores neither row; a place already taken; updated_at set; nothing written on a removed conversation
-// - fill: the reserved place replaced by each kind of late answer and read back identical; a later message left untouched; the place left unanswered after a restart; false and nothing written when a retry, clear or an earlier fill took the place; updated_at set, and untouched when the place is gone; false after remove; a write failure
+// - fill: the reserved place replaced by each kind of late answer and read back identical; a later message left untouched; the place left unanswered after a restart; false and nothing written when a retry, clear or an earlier fill took the place; updated_at left as it was while the provider and model are still set, and untouched when the place is gone; a late fill leaves the older conversation where it was in list; false after remove; a write failure
 // - setVote: no vote until one is stored; up and each down reason read back; a stored vote never replaced; a message that is not a playlist unchanged; the vote kept when its send to the backend fails; a write failure; two schema failures of the read
 // - list: pinned first by pinned_at then by updated_at, the conversations with no message left out, the custom title or the first user message trimmed, kind playlist or question; an empty list; a read, a schema and a migration failure
 // - open: one conversation in the shape of last; null for an id that is gone; a read failure
@@ -218,20 +218,35 @@ describe("last", () => {
     expect(read.data.id).toBe(older);
   });
 
-  it("a late fill in an older conversation makes it the one to continue", async () => {
+  it("a late fill in an older conversation leaves last on the newer one and the older where it was in list", async () => {
     const { history } = await setup();
     const older = await newConversation(history);
     await history.reserve(older, userMsg(0, "hi"), { seq: 1, forSeq: 0 });
-    await newConversation(history);
+    const newer = await newConversation(history);
+    await history.reserve(newer, userMsg(0, "yo"), { seq: 1, forSeq: 0 });
+    const before = await history.list();
     expect(
       await history.fill(older, { id: 1, role: "ai", kind: "answer", reply: answer }, 0, BY),
     ).toEqual({ kind: "success", data: true });
     const read = await history.last();
     if (read.kind !== "success" || read.data === null) throw new Error("no conversation");
-    expect(read.data.id).toBe(older);
+    expect(read.data.id).toBe(newer);
     const listed = await history.list();
     if (listed.kind !== "success") throw new Error("list failed");
-    expect(listed.data.map((c) => c.id)).toEqual([older]);
+    expect(listed.data.map((c) => c.id)).toEqual([newer, older]);
+    expect(listed).toEqual(before);
+  });
+
+  it("a late fill leaves last on a newer conversation that is still empty", async () => {
+    const { history } = await setup();
+    const older = await newConversation(history);
+    await history.reserve(older, userMsg(0, "hi"), { seq: 1, forSeq: 0 });
+    const newer = await newConversation(history);
+    await history.fill(older, { id: 1, role: "ai", kind: "answer", reply: answer }, 0, BY);
+    const read = await history.last();
+    if (read.kind !== "success" || read.data === null) throw new Error("no conversation");
+    expect(read.data.id).toBe(newer);
+    expect(read.data.entries).toEqual([]);
   });
 
   it("reads null when nothing was ever stored", async () => {
@@ -408,14 +423,17 @@ describe("append, reserve and fill on updated_at and on a removed conversation",
     expect(messageCount(db, id)).toEqual({ n: 0 });
   });
 
-  it("fill sets the conversation's updated_at", async () => {
+  it("fill leaves updated_at as it was and still sets the provider and model", async () => {
     const { history, db } = await setup();
     const id = await newConversation(history);
     await history.reserve(id, userMsg(0, "hi"), { seq: 1, forSeq: 0 });
     const reserved = updatedAtOf(db, id);
     await history.fill(id, { id: 1, role: "ai", kind: "answer", reply: answer }, 0, BY);
     expect(reserved).toEqual({ updated_at: 1001 });
-    expect(updatedAtOf(db, id)).toEqual({ updated_at: 1002 });
+    expect(updatedAtOf(db, id)).toEqual({ updated_at: 1001 });
+    expect(
+      db.raw.prepare("SELECT provider, model FROM ai_conversations WHERE id = ?").get(id),
+    ).toEqual({ provider: BY.provider, model: BY.model });
   });
 
   it("fill with a place that is gone does not touch updated_at", async () => {

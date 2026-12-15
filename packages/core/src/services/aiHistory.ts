@@ -48,7 +48,7 @@ export interface AiHistoryUsage {
 }
 
 export interface AiHistoryService {
-  // The conversation to continue: the most recently updated (start, append, reserve, fill), pinned or not, with its entries in seq order, or null when there is none (an expected empty).
+  // The conversation to continue: the most recently updated by the user (start, append, reserve; a late fill does not move it), pinned or not, with its entries in seq order, or null when there is none (an expected empty).
   last(): Promise<AiHistoryOutcome<AiConversation | null>>;
   // The conversations with at least one message: pinned first (by pinned_at, latest first), then by last update, latest first; each with its name (the custom one, else its first user message trimmed). No conversations is an empty list.
   list(): Promise<AiHistoryOutcome<readonly AiConversationListItem[]>>;
@@ -77,7 +77,7 @@ export interface AiHistoryService {
     question: Extract<AiHistoryEntry, { role: "user" }> | null,
     answer: { readonly seq: number; readonly forSeq: number },
   ): Promise<AiHistoryOutcome<null>>;
-  // The answer of a reserved place, also after the chat closed: replaces that unanswered row, and only it; true when it was there, false when the place is gone (a retry, Delete history or sign out removed it), and then nothing is written.
+  // The answer of a reserved place, also after the chat closed: replaces that unanswered row, and only it, and sets the conversation's provider and model when the reply has them, but never its updated_at (a late answer moves nothing); true when it was there, false when the place is gone (a retry, Delete history or sign out removed it), and then nothing is written.
   fill(
     conversationId: number,
     entry: Exclude<AiHistoryEntry, { role: "user" }>,
@@ -156,21 +156,22 @@ async function conversationExists(tx: DbExecutor, id: number): Promise<boolean> 
   return rows.length > 0;
 }
 
-// Marks the conversation as updated at that time, and sets the AI of its last reply when there is one.
-async function touch(
+// Marks the conversation as updated at that time: the time of the last thing the user did.
+async function touch(tx: DbExecutor, id: number, at: number): Promise<void> {
+  await tx.run("UPDATE ai_conversations SET updated_at = ? WHERE id = ?", [at, id]);
+}
+
+// Sets the AI of the conversation's last reply, without moving it.
+async function setAi(
   tx: DbExecutor,
   id: number,
-  at: number,
-  by: { readonly provider: AiProviderId; readonly model: string } | null,
+  by: { readonly provider: AiProviderId; readonly model: string },
 ): Promise<void> {
-  if (by === null) {
-    await tx.run("UPDATE ai_conversations SET updated_at = ? WHERE id = ?", [at, id]);
-  } else {
-    await tx.run(
-      "UPDATE ai_conversations SET updated_at = ?, provider = ?, model = ? WHERE id = ?",
-      [at, by.provider, by.model, id],
-    );
-  }
+  await tx.run("UPDATE ai_conversations SET provider = ?, model = ? WHERE id = ?", [
+    by.provider,
+    by.model,
+    id,
+  ]);
 }
 
 function resolutionOf(raw: string | null): AiResolution {
@@ -404,7 +405,8 @@ export function createAiHistoryService(deps: {
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             params,
           );
-          await touch(tx, conversationId, at, by);
+          await touch(tx, conversationId, at);
+          if (by !== null) await setAi(tx, conversationId, by);
         });
         return null;
       }),
@@ -425,7 +427,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             "INSERT INTO ai_messages (conversation_id, seq, role, kind, for_seq) VALUES (?, ?, 'ai', 'unanswered', ?)",
             [conversationId, answer.seq, answer.forSeq],
           );
-          await touch(tx, conversationId, at, null);
+          await touch(tx, conversationId, at);
         });
         return null;
       }),
@@ -434,7 +436,6 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       run("write", async () => {
         const values = columnsOf(conversationId, entry, forSeq, by);
         const box: { filled: boolean } = { filled: false };
-        const at = now();
         await db.transaction(async (tx) => {
           const places = parseRows(
             z.array(z.object({ seq: z.number().int() })),
@@ -457,7 +458,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
               entry.id,
             ],
           );
-          await touch(tx, conversationId, at, by);
+          if (by !== null) await setAi(tx, conversationId, by);
           box.filled = true;
         });
         return box.filled;

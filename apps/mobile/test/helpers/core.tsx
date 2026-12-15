@@ -959,7 +959,6 @@ export function makeAiHistory(
     );
     if (conversation === undefined || place === undefined) return Promise.resolve(success(false));
     conversation.rows = conversation.rows.map((row) => (row === place ? { ...row, entry } : row));
-    conversation.updatedAt = tick();
     if (by !== null) {
       conversation.provider = by.provider;
       conversation.model = by.model;
