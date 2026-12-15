@@ -10,6 +10,7 @@
 // - the send button: off while the trimmed text is empty or the field is disabled, sends when pressed, and the keyboard's send key sends the same way
 // - the entry is typography.field and layout.fieldHeight high (layout.fieldHeightAndroid on Android) and the send button has the same height
 // - tone ai: focus runs Animated.timing to 1 over motion.duration.fast off the native driver and the border ends at color.ai.focus, blur goes back to color.surface.border; without tone no timing runs and the border stays
+// - tone ai: focus and blur do not re-render the field, and a blur during the focus run stops that run before the next starts
 // - a disabled field cannot be edited and sends nothing
 //
 // Run with: pnpm --filter @beatly/ui test -- MessageField
@@ -18,6 +19,7 @@
 
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { Profiler } from "react";
 import { Animated, Platform, processColor } from "react-native";
 
 import { MessageField } from "../../src/components/MessageField.tsx";
@@ -159,5 +161,30 @@ describe("MessageField", () => {
     });
     expect(borderOf()).toBe(processColor(color.surface.border));
     jest.useRealTimers();
+  });
+
+  it("with tone ai, focus and blur do not re-render the field", async () => {
+    const onRender = jest.fn();
+    await render(
+      <Profiler id="field" onRender={onRender}>
+        {element({ tone: "ai" })}
+      </Profiler>,
+    );
+    const entry = screen.getByLabelText("Your question");
+    const before = onRender.mock.calls.length;
+    await fireEvent(entry, "focus");
+    await fireEvent(entry, "blur");
+    expect(onRender).toHaveBeenCalledTimes(before);
+  });
+
+  it("with tone ai, a blur during the focus run stops it before the next starts", async () => {
+    await render(element({ tone: "ai" }));
+    const entry = screen.getByLabelText("Your question");
+    await fireEvent(entry, "focus");
+    const focusRun = timing.mock.results[0]?.value as Animated.CompositeAnimation;
+    const stopFocusRun = jest.spyOn(focusRun, "stop");
+    await fireEvent(entry, "blur");
+    expect(timing).toHaveBeenCalledTimes(2);
+    expect(stopFocusRun).toHaveBeenCalledTimes(1);
   });
 });

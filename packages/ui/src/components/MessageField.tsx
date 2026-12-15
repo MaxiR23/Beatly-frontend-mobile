@@ -1,5 +1,5 @@
 // INFO: the chat's message field: a pill entry on the control surface (the text field's height and text) with its label hidden (read by assistive technology only) and a round send button of the same height after it, and an optional ai tone for the focus border; the button is off while the trimmed text is empty or the field is disabled, and the keyboard's send key sends too (never an empty or disabled one); the text is capped at maxLength. The caller passes every label translated and keeps the text.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Animated, StyleSheet, TextInput, View } from "react-native";
 
 import { border } from "../tokens/border.ts";
@@ -39,15 +39,16 @@ export function MessageField({
   tone,
 }: MessageFieldProps) {
   const [focus] = useState(() => new Animated.Value(0));
-  const [running, setRunning] = useState<Animated.CompositeAnimation | null>(null);
+  // The run in flight; read and written in the focus handlers only, so a focus change never re-renders the field.
+  const running = useRef<Animated.CompositeAnimation | null>(null);
   const moveFocus = (toValue: 0 | 1) => {
-    running?.stop();
+    running.current?.stop();
     const next = Animated.timing(focus, {
       toValue,
       duration: motion.duration.fast,
       useNativeDriver: false,
     });
-    setRunning(next);
+    running.current = next;
     next.start();
   };
   const height = isAndroidVariant() ? layout.fieldHeightAndroid : layout.fieldHeight;
