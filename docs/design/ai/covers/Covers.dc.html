@@ -21,7 +21,7 @@ body{margin:0;font-family:-apple-system,"SF Pro Text",system-ui,sans-serif;backg
 <h1 style="margin: 0; font-size: 28px; font-weight: 800">Tapas de playlists con IA</h1>
 <p style="margin: 0; font-size: 15px; color: #aaaaaa">Ocho familias propias de Beatly. La IA elige una y le mueve los colores; solo cambia el título.</p>
 </div>
-<button type="button" onClick="{{replay}}" style="flex-shrink: 0; height: 44px; padding: 0 18px; border-radius: 9999px; border: 0; background: #ffffff; color: #000000; font-size: 14px; font-weight: 700; font-family: inherit; cursor: pointer">Ver animación de nuevo</button>
+<div style="display: flex; gap: 10px; flex-shrink: 0; align-items: center"><div role="group" aria-label="Comparar" style="display: flex; padding: 3px; border-radius: 9999px; background: #262626"><button type="button" onClick="{{showBefore}}" aria-pressed="{{beforeOn}}" style="height: 38px; padding: 0 16px; border-radius: 9999px; border: 0; background: {{beforeBg}}; color: {{beforeFg}}; font-size: 14px; font-weight: 700; font-family: inherit; cursor: pointer">Antes</button><button type="button" onClick="{{showAfter}}" aria-pressed="{{afterOn}}" style="height: 38px; padding: 0 16px; border-radius: 9999px; border: 0; background: {{afterBg}}; color: {{afterFg}}; font-size: 14px; font-weight: 700; font-family: inherit; cursor: pointer">Después</button></div><button type="button" onClick="{{replay}}" style="flex-shrink: 0; height: 44px; padding: 0 18px; border-radius: 9999px; border: 0; background: #ffffff; color: #000000; font-size: 14px; font-weight: 700; font-family: inherit; cursor: pointer">Ver animación de nuevo</button></div>
 </div>
 <sc-if value="{{show}}" hint-placeholder-val="{{ true }}">
 <div class="anim" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px 24px">
@@ -38,8 +38,8 @@ body{margin:0;font-family:-apple-system,"SF Pro Text",system-ui,sans-serif;backg
 <sc-if value="{{c.isBeat}}" hint-placeholder-val="{{ false }}"><div class="br" style="position: absolute; left: 27%; top: 34.0%; width: 7%; height: 16%; border-radius: 3px; background: linear-gradient(180deg, #FDE047, #F59E0B); animation-delay: 0.05s"></div><div class="br" style="position: absolute; left: 37%; top: 26.0%; width: 7%; height: 32%; border-radius: 3px; background: linear-gradient(180deg, #FDE047, #F59E0B); animation-delay: 0.12s"></div><div class="br" style="position: absolute; left: 47%; top: 18.0%; width: 7%; height: 48%; border-radius: 3px; background: linear-gradient(180deg, #FDE047, #F59E0B); animation-delay: 0.19s"></div><div class="br" style="position: absolute; left: 57%; top: 29.0%; width: 7%; height: 26%; border-radius: 3px; background: linear-gradient(180deg, #FDE047, #F59E0B); animation-delay: 0.26s"></div><div class="br" style="position: absolute; left: 67%; top: 21.0%; width: 7%; height: 42%; border-radius: 3px; background: linear-gradient(180deg, #FDE047, #F59E0B); animation-delay: 0.33s"></div><div class="br" style="position: absolute; left: 77%; top: 32.0%; width: 7%; height: 20%; border-radius: 3px; background: linear-gradient(180deg, #FDE047, #F59E0B); animation-delay: 0.4s"></div><div class="br" style="position: absolute; left: 87%; top: 25.0%; width: 7%; height: 34%; border-radius: 3px; background: linear-gradient(180deg, #FDE047, #F59E0B); animation-delay: 0.47s"></div></sc-if>
 <sc-if value="{{c.isRays}}" hint-placeholder-val="{{ false }}"><div class="ry" style="position: absolute; left: 82%; top: -10%; width: 140%; height: 7%; background: rgba(255,255,255,0.35); transform-origin: 0 50%; transform: rotate(110deg); animation-delay: 0.05s"></div><div class="ry" style="position: absolute; left: 82%; top: -10%; width: 140%; height: 7%; background: rgba(255,255,255,0.35); transform-origin: 0 50%; transform: rotate(128deg); animation-delay: 0.12s"></div><div class="ry" style="position: absolute; left: 82%; top: -10%; width: 140%; height: 7%; background: rgba(255,255,255,0.35); transform-origin: 0 50%; transform: rotate(146deg); animation-delay: 0.19s"></div><div class="ry" style="position: absolute; left: 82%; top: -10%; width: 140%; height: 7%; background: rgba(255,255,255,0.35); transform-origin: 0 50%; transform: rotate(164deg); animation-delay: 0.26s"></div><div class="ry" style="position: absolute; left: 82%; top: -10%; width: 140%; height: 7%; background: rgba(255,255,255,0.35); transform-origin: 0 50%; transform: rotate(182deg); animation-delay: 0.33s"></div></sc-if>
 </div>
-<span class="mk" style="position: absolute; left: 7%; top: 7%; font-size: 7cqw; font-weight: 800; letter-spacing: 0.02em; color: {{c.ink}}">Beatly</span>
-<span class="tt" style="position: absolute; left: 7%; right: 7%; bottom: 7%; font-size: 12cqw; line-height: 1.05; font-weight: 800; color: {{c.ink}}">{{c.title}}</span>
+<sc-if value="{{c.after}}" hint-placeholder-val="{{ true }}"><svg class="mk" viewBox="0 0 66 100" aria-label="Beatly" style="position: absolute; left: 7%; top: 6%; width: 7cqw; height: 10.6cqw; fill: currentColor; color: {{c.ink}}; opacity: 0.9"><rect x="0" y="48.0" width="6" height="4" rx="3"></rect><rect x="15" y="32.0" width="6" height="36" rx="3"></rect><rect x="30" y="20.0" width="6" height="60" rx="3"></rect><rect x="45" y="36.0" width="6" height="28" rx="3"></rect><rect x="60" y="48.0" width="6" height="4" rx="3"></rect></svg></sc-if><sc-if value="{{c.before}}" hint-placeholder-val="{{ false }}"><span class="mk" style="position: absolute; left: 7%; top: 7%; font-size: 7cqw; font-weight: 800; letter-spacing: 0.02em; color: {{c.ink}}">Beatly</span></sc-if>
+<span class="tt" style="position: absolute; left: 7%; right: 7%; bottom: 7%; font-size: {{c.ts}}; line-height: {{c.lh}}; font-weight: {{c.fw}}; letter-spacing: {{c.ls}}; color: {{c.ink}}">{{c.title}}</span>
 </div>
 <span style="font-size: 13px; font-weight: 600; color: #aaaaaa">{{c.name}}</span>
 </div>
@@ -50,7 +50,8 @@ body{margin:0;font-family:-apple-system,"SF Pro Text",system-ui,sans-serif;backg
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":880,"height":640}}'>
 class Component extends DCLogic {
-  constructor(props) { super(props); this.state = { show: true }; this.timers = []; }
+  constructor(props) { super(props); this.state = { show: true, after: true }; this.timers = []; }
+  pick(a) { this.setState({ after: a, show: false }); this.timers.push(setTimeout(() => this.setState({ show: true }), 40)); }
   componentWillUnmount() { this.timers.forEach(clearTimeout); }
   renderVals() {
     const fams = [
@@ -65,7 +66,11 @@ class Component extends DCLogic {
 ];
     return {
       show: this.state.show,
-      covers: fams.map((f) => ({ name: f.name, title: f.title, bg: f.bg, ink: f.ink, hue: 'none', isPulse: f.kind === 'Pulse', isOrbs: f.kind === 'Orbs', isRings: f.kind === 'Rings', isSun: f.kind === 'Sun', isNeon: f.kind === 'Neon', isClouds: f.kind === 'Clouds', isBeat: f.kind === 'Beat', isRays: f.kind === 'Rays' })),
+      beforeOn: String(!this.state.after), afterOn: String(this.state.after),
+      beforeBg: this.state.after ? 'transparent' : '#ffffff', beforeFg: this.state.after ? '#ffffff' : '#000000',
+      afterBg: this.state.after ? '#ffffff' : 'transparent', afterFg: this.state.after ? '#000000' : '#ffffff',
+      showBefore: () => this.pick(false), showAfter: () => this.pick(true),
+      covers: fams.map((f) => ({ name: f.name, title: f.title, bg: f.bg, ink: f.ink, hue: 'none', after: this.state.after, before: !this.state.after, ts: this.state.after ? '8cqw' : '12cqw', lh: this.state.after ? '1.15' : '1.05', fw: this.state.after ? '700' : '800', ls: this.state.after ? '-0.01em' : 'normal', isPulse: f.kind === 'Pulse', isOrbs: f.kind === 'Orbs', isRings: f.kind === 'Rings', isSun: f.kind === 'Sun', isNeon: f.kind === 'Neon', isClouds: f.kind === 'Clouds', isBeat: f.kind === 'Beat', isRays: f.kind === 'Rays' })),
       replay: () => { this.setState({ show: false }); this.timers.push(setTimeout(() => this.setState({ show: true }), 40)); }
     };
   }

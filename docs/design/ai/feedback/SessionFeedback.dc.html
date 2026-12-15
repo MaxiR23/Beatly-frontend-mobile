@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>Opinión al cerrar la sesión</title>
+<title>Opinión al cerrar la sesión · Glaciar</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -77,8 +77,8 @@ class Component extends DCLogic {
         label: m.label,
         isGood: m.id === 'good', isMeh: m.id === 'meh', isBad: m.id === 'bad',
         pressed: s.mood === m.id ? 'true' : 'false',
-        border: s.mood === m.id ? '2px solid #A78BFA' : '1px solid #2a2a2a',
-        bg: s.mood === m.id ? 'rgba(124,92,230,0.18)' : '#161616',
+        border: s.mood === m.id ? '2px solid #C4DCF2' : '1px solid #2a2a2a',
+        bg: s.mood === m.id ? 'rgba(196,220,242,0.08)' : '#161616',
         pick: () => this.setState({ mood: m.id })
       })),
       send: () => this.setState({ done: true }),
