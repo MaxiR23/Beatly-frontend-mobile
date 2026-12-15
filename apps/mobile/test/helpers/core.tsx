@@ -66,6 +66,7 @@ import type {
   AiAskOutcome,
   AiChatMessage,
   AiConversation,
+  AiConversationListItem,
   AiHistoryEntry,
   AiHistoryOutcome,
   AiHistoryService,
@@ -79,6 +80,7 @@ import type {
   SheetNudgeService,
 } from "@beatly/core";
 import {
+  AI_CONVERSATION_TITLE_MAX,
   createAiCoverSeenService,
   createAiFeedbackDayService,
   createAiMenuIntroService,
@@ -794,6 +796,9 @@ interface StoredEntry {
 interface StoredConversation {
   readonly id: number;
   readonly createdAt: number;
+  updatedAt: number;
+  title: string | null;
+  pinnedAt: number | null;
   provider: AiProviderId | null;
   model: string | null;
   rows: StoredEntry[];
@@ -821,23 +826,100 @@ export function makeAiHistory(
     }
     return history;
   };
+  const conversationOf = (stored: StoredConversation): AiConversation => ({
+    id: stored.id,
+    createdAt: stored.createdAt,
+    provider: stored.provider,
+    model: stored.model,
+    entries: stored.rows.map((row) => row.entry),
+    history: historyOf(stored.rows),
+  });
+  // Ticks forward so two writes in the same millisecond still order.
+  let clock = 0;
+  const tick = (): number => {
+    clock = Math.max(Date.now(), clock + 1);
+    return clock;
+  };
   const last = jest.fn<AiHistoryService["last"]>(() => {
-    const newest = [...conversations].sort((a, b) => b.createdAt - a.createdAt || b.id - a.id)[0];
-    if (newest === undefined) return Promise.resolve(success(null));
-    const data: AiConversation = {
-      id: newest.id,
-      createdAt: newest.createdAt,
-      provider: newest.provider,
-      model: newest.model,
-      entries: newest.rows.map((row) => row.entry),
-      history: historyOf(newest.rows),
-    };
-    return Promise.resolve(success(data));
+    const newest = [...conversations].sort((a, b) => b.updatedAt - a.updatedAt || b.id - a.id)[0];
+    return Promise.resolve(success(newest === undefined ? null : conversationOf(newest)));
+  });
+  const open = jest.fn<AiHistoryService["open"]>((id) => {
+    const found = conversations.find((c) => c.id === id);
+    return Promise.resolve(success(found === undefined ? null : conversationOf(found)));
+  });
+  const list = jest.fn<AiHistoryService["list"]>(() => {
+    const items: AiConversationListItem[] = [];
+    const ordered = conversations
+      .filter((c) => c.rows.length > 0)
+      .sort(
+        (a, b) =>
+          Number(a.pinnedAt === null) - Number(b.pinnedAt === null) ||
+          (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0) ||
+          b.updatedAt - a.updatedAt ||
+          b.id - a.id,
+      );
+    for (const c of ordered) {
+      const first = c.rows.find((row) => row.entry.role === "user")?.entry;
+      const text = first?.role === "user" ? first.text.trim() : null;
+      const title = c.title ?? text;
+      if (title === null) return Promise.resolve({ kind: "storage_failure", cause: "schema" });
+      items.push({
+        id: c.id,
+        title,
+        kind: c.rows.some((row) => row.entry.role === "ai" && row.entry.kind === "playlist")
+          ? "playlist"
+          : "question",
+        createdAt: c.createdAt,
+        updatedAt: c.updatedAt,
+        pinned: c.pinnedAt !== null,
+      });
+    }
+    return Promise.resolve(success(items));
+  });
+  const rename = jest.fn<AiHistoryService["rename"]>((id, title) => {
+    const trimmed = title.trim();
+    if (trimmed.length > AI_CONVERSATION_TITLE_MAX) return Promise.resolve({ kind: "invalid" });
+    const conversation = conversations.find((c) => c.id === id);
+    if (conversation !== undefined) conversation.title = trimmed === "" ? null : trimmed;
+    return Promise.resolve(success(null));
+  });
+  const pin = jest.fn<AiHistoryService["pin"]>((ids) => {
+    for (const c of conversations) {
+      if (ids.includes(c.id) && c.pinnedAt === null) c.pinnedAt = tick();
+    }
+    return Promise.resolve(success(null));
+  });
+  const unpin = jest.fn<AiHistoryService["unpin"]>((ids) => {
+    for (const c of conversations) {
+      if (ids.includes(c.id)) c.pinnedAt = null;
+    }
+    return Promise.resolve(success(null));
+  });
+  const remove = jest.fn<AiHistoryService["remove"]>((ids) => {
+    const gone = conversations.filter((c) => ids.includes(c.id));
+    const kept = conversations.filter((c) => !ids.includes(c.id));
+    const playlistIdsOf = (list: readonly StoredConversation[]): Set<string> =>
+      new Set(
+        list.flatMap((c) =>
+          c.rows.flatMap(({ entry }) =>
+            entry.role === "ai" && entry.kind === "playlist" ? [entry.playlistId] : [],
+          ),
+        ),
+      );
+    const keptIds = playlistIdsOf(kept);
+    unsaved.forgetIds([...playlistIdsOf(gone)].filter((id) => !keptIds.has(id)));
+    conversations.splice(0, conversations.length, ...kept);
+    return Promise.resolve(success(null));
   });
   const start = jest.fn<AiHistoryService["start"]>(() => {
+    const createdAt = Date.now();
     const conversation: StoredConversation = {
       id: nextId++,
-      createdAt: Date.now(),
+      createdAt,
+      updatedAt: createdAt,
+      title: null,
+      pinnedAt: null,
       provider: null,
       model: null,
       rows: [],
@@ -848,6 +930,7 @@ export function makeAiHistory(
   const append = jest.fn<AiHistoryService["append"]>((conversationId, entry, forSeq, by) => {
     const conversation = conversations.find((c) => c.id === conversationId);
     conversation?.rows.push({ entry, forSeq });
+    if (conversation !== undefined) conversation.updatedAt = tick();
     if (conversation !== undefined && by !== null) {
       conversation.provider = by.provider;
       conversation.model = by.model;
@@ -857,6 +940,7 @@ export function makeAiHistory(
   const reserve = jest.fn<AiHistoryService["reserve"]>((conversationId, question, answer) => {
     const conversation = conversations.find((c) => c.id === conversationId);
     if (conversation === undefined) return Promise.resolve(success(null));
+    conversation.updatedAt = tick();
     if (question !== null) conversation.rows.push({ entry: question, forSeq: null });
     conversation.rows.push({
       entry: { id: answer.seq, role: "ai", kind: "unanswered", forId: answer.forSeq },
@@ -935,6 +1019,12 @@ export function makeAiHistory(
   });
   const service: { [K in keyof AiHistoryService]: jest.Mock<AiHistoryService[K]> } = {
     last: overrides.last ? jest.fn(overrides.last) : last,
+    list: overrides.list ? jest.fn(overrides.list) : list,
+    open: overrides.open ? jest.fn(overrides.open) : open,
+    rename: overrides.rename ? jest.fn(overrides.rename) : rename,
+    pin: overrides.pin ? jest.fn(overrides.pin) : pin,
+    unpin: overrides.unpin ? jest.fn(overrides.unpin) : unpin,
+    remove: overrides.remove ? jest.fn(overrides.remove) : remove,
     start: overrides.start ? jest.fn(overrides.start) : start,
     append: overrides.append ? jest.fn(overrides.append) : append,
     reserve: overrides.reserve ? jest.fn(overrides.reserve) : reserve,

@@ -11,6 +11,8 @@
 // - numbers the migrations 1..n with no gap
 // - creates the AI history tables (migration 2)
 // - adds the vote columns to ai_messages (migration 3) and keeps the rows of migration 2
+// - adds title, pinned_at and updated_at to ai_conversations (migration 4), backfills updated_at and keeps the rows of migration 3
+// - a fresh install and an upgrade from migration 3 end with the same schema
 // - never edits a shipped migration (pinned hash per version)
 //
 // What is covered:
@@ -35,6 +37,7 @@ const SHIPPED_HASHES: Record<number, string> = {
   1: "4b3522137d6b47ab24e36d258ce09a636e79a43891305915147f4d46f7a72feb",
   2: "ca0c3eecf221310fd5a5612ebc8ab758751d4b57b7879bc80268e559eb9f4958",
   3: "a9a055497e497de2dc2565290f43191c7aa01925c7a9820024f85a80a961b654",
+  4: "e04fb7fe4ef1b167e5a9ff5138b841b5972d07754dfa5dfb998cf2ae794a1085",
 };
 
 const tables = (db: ReturnType<typeof createFakeDb>) =>
@@ -133,10 +136,44 @@ describe("migrate", () => {
       .parse(db.raw.prepare("PRAGMA table_info(ai_messages)").all())
       .map((column) => column.name);
     expect(columns).toEqual(expect.arrayContaining(["vote", "vote_reason"]));
-    expect(versions(db)).toEqual([1, 2, 3]);
+    expect(versions(db)).toEqual([1, 2, 3, 4]);
     expect(db.raw.prepare("SELECT text, vote, vote_reason FROM ai_messages").all()).toEqual([
       { text: "hi", vote: null, vote_reason: null },
     ]);
+  });
+
+  it("adds title, pinned_at and updated_at to ai_conversations (migration 4), backfills updated_at and keeps the rows of migration 3", async () => {
+    const db = createFakeDb();
+    const log = createFakeLog();
+    await migrate(db.port, log.port, MIGRATIONS.slice(0, 3));
+    db.raw.exec("INSERT INTO ai_conversations (id, created_at) VALUES (1, 7)");
+    db.raw.exec(
+      "INSERT INTO ai_messages (conversation_id, seq, role, kind, text) VALUES (1, 0, 'user', 'text', 'hi')",
+    );
+    expect(await migrate(db.port, log.port)).toEqual({ kind: "success" });
+    expect(versions(db)).toEqual([1, 2, 3, 4]);
+    expect(
+      db.raw
+        .prepare("SELECT id, created_at, title, pinned_at, updated_at FROM ai_conversations")
+        .all(),
+    ).toEqual([{ id: 1, created_at: 7, title: null, pinned_at: null, updated_at: 7 }]);
+    expect(db.raw.prepare("SELECT text FROM ai_messages").all()).toEqual([{ text: "hi" }]);
+  });
+
+  it("a fresh install and an upgrade from migration 3 end with the same schema", async () => {
+    const fresh = createFakeDb();
+    await migrate(fresh.port, createFakeLog().port);
+    const upgraded = createFakeDb();
+    const log = createFakeLog();
+    await migrate(upgraded.port, log.port, MIGRATIONS.slice(0, 3));
+    upgraded.raw.exec("INSERT INTO ai_conversations (id, created_at) VALUES (1, 7)");
+    await migrate(upgraded.port, log.port);
+    const schema = (db: ReturnType<typeof createFakeDb>) =>
+      db.raw.prepare("SELECT type, name, sql FROM sqlite_master ORDER BY name").all();
+    const columns = (db: ReturnType<typeof createFakeDb>) =>
+      db.raw.prepare("PRAGMA table_info(ai_conversations)").all();
+    expect(schema(upgraded)).toEqual(schema(fresh));
+    expect(columns(upgraded)).toEqual(columns(fresh));
   });
 
   it("never edits a shipped migration", () => {

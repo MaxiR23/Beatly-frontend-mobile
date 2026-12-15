@@ -3,15 +3,20 @@
 // Tests for the AI history service, over the node:sqlite fake with the real migrations.
 //
 // Tested:
-// - last: the newest conversation with every kind of message read back identical, with the history sent to the AI; null when nothing was stored; a read, a schema and a migration failure
-// - start: a new empty conversation while the previous stays stored; the first one of an empty database; a write failure
-// - append: the AI and the model of the last reply on the conversation; a null AI with no reply; a write failure
+// - last: the most recently updated conversation (an older one written after a newer one; a late fill leaves it on the newer one, also while that one is empty) with every kind of message read back identical, with the history sent to the AI; null when nothing was stored; a read, a schema and a migration failure
+// - start: a new empty conversation while the previous stays stored; the first one of an empty database; updated_at equal to created_at; a write failure
+// - append: the AI and the model of the last reply on the conversation; a null AI with no reply; updated_at set; nothing written on a removed conversation; a write failure
 // - removeAnswers and setResolution: only the failed answers of that message; the new resolution; nothing changed when there is no failed answer; a write failure
-// - reserve: the question and its answer's place stored together, read back as unanswered with Retry; a retry reserves only the place; a write failure that stores neither row; a place already taken
-// - fill: the reserved place replaced by each kind of late answer and read back identical; a later message left untouched; the place left unanswered after a restart; false and nothing written when a retry, clear or an earlier fill took the place; a write failure
+// - reserve: the question and its answer's place stored together, read back as unanswered with Retry; a retry reserves only the place; a write failure that stores neither row; a place already taken; updated_at set; nothing written on a removed conversation
+// - fill: the reserved place replaced by each kind of late answer and read back identical; a later message left untouched; the place left unanswered after a restart; false and nothing written when a retry, clear or an earlier fill took the place; updated_at left as it was while the provider and model are still set, and untouched when the place is gone; a late fill leaves the older conversation where it was in list; false after remove; a write failure
 // - setVote: no vote until one is stored; up and each down reason read back; a stored vote never replaced; a message that is not a playlist unchanged; the vote kept when its send to the backend fails; a write failure; two schema failures of the read
-// - usage: the conversations with messages and the UTF-8 bytes of every text column; zero for an empty history; a read failure
-// - clear: the three tables (votes included) and the unsaved store emptied, the likes kept; an empty history; a write failure that keeps the rows
+// - list: pinned first by pinned_at then by updated_at, the conversations with no message left out, the custom title or the first user message trimmed, kind playlist or question; an empty list; a read, a schema and a migration failure
+// - open: one conversation in the shape of last; null for an id that is gone; a read failure
+// - rename: the trimmed title, 80 accepted, 81 invalid with nothing changed, blank resets the default, a write failure logged by op and cause only
+// - pin and unpin: one and several ids, an already pinned one keeps its place, an empty list writes nothing, a write failure
+// - remove: the conversations, their messages and only the unsaved playlists they alone reference, saved ones and others kept, the store forgetting only the deleted ids; an empty list; a failed transaction and a mid-transaction failure deleting nothing; a put queued before not written back, a put after it of an id with no row yet ignored, a put after a failed remove kept, saved and shared ids still put
+// - usage: the conversations with messages and the UTF-8 bytes of every text column (the title included); zero for an empty history; a read failure
+// - clear: the three tables (votes included, pin and rename too) and the unsaved store emptied, the likes kept; an empty history; a write failure that keeps the rows
 // - the AI is sent only the last 10 messages of a longer stored conversation
 // - the key never reaches the database or the log
 //
@@ -23,7 +28,7 @@
 //
 // SEE: packages/core/src/services/aiHistory.ts
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { migrate, type MigrateOutcome } from "../../src/db/migrations.ts";
 import type { AiHistoryEntry } from "../../src/domain/aiHistory.ts";
@@ -185,7 +190,7 @@ describe("last", () => {
     expect(read.data.history).toEqual(expected);
   });
 
-  it("continues the newest conversation by created_at after a reopen of the service", async () => {
+  it("continues the most recently updated conversation by updated_at after a reopen of the service", async () => {
     const { history, db, log, unsaved } = await setup();
     const first = await newConversation(history);
     await store(history, first, user(0, "old"), null);
@@ -201,6 +206,47 @@ describe("last", () => {
     if (read.kind !== "success" || read.data === null) throw new Error("no conversation");
     expect(read.data.id).toBe(second);
     expect(read.data.entries).toEqual([user(0, "new")]);
+  });
+
+  it("an older conversation written after a newer one is the one to continue", async () => {
+    const { history } = await setup();
+    const older = await newConversation(history);
+    await newConversation(history);
+    await store(history, older, user(0, "again"), null);
+    const read = await history.last();
+    if (read.kind !== "success" || read.data === null) throw new Error("no conversation");
+    expect(read.data.id).toBe(older);
+  });
+
+  it("a late fill in an older conversation leaves last on the newer one and the older where it was in list", async () => {
+    const { history } = await setup();
+    const older = await newConversation(history);
+    await history.reserve(older, userMsg(0, "hi"), { seq: 1, forSeq: 0 });
+    const newer = await newConversation(history);
+    await history.reserve(newer, userMsg(0, "yo"), { seq: 1, forSeq: 0 });
+    const before = await history.list();
+    expect(
+      await history.fill(older, { id: 1, role: "ai", kind: "answer", reply: answer }, 0, BY),
+    ).toEqual({ kind: "success", data: true });
+    const read = await history.last();
+    if (read.kind !== "success" || read.data === null) throw new Error("no conversation");
+    expect(read.data.id).toBe(newer);
+    const listed = await history.list();
+    if (listed.kind !== "success") throw new Error("list failed");
+    expect(listed.data.map((c) => c.id)).toEqual([newer, older]);
+    expect(listed).toEqual(before);
+  });
+
+  it("a late fill leaves last on a newer conversation that is still empty", async () => {
+    const { history } = await setup();
+    const older = await newConversation(history);
+    await history.reserve(older, userMsg(0, "hi"), { seq: 1, forSeq: 0 });
+    const newer = await newConversation(history);
+    await history.fill(older, { id: 1, role: "ai", kind: "answer", reply: answer }, 0, BY);
+    const read = await history.last();
+    if (read.kind !== "success" || read.data === null) throw new Error("no conversation");
+    expect(read.data.id).toBe(newer);
+    expect(read.data.entries).toEqual([]);
   });
 
   it("reads null when nothing was ever stored", async () => {
@@ -256,6 +302,14 @@ describe("start", () => {
     expect(read.data.entries).toEqual([]);
     expect(db.raw.prepare("SELECT COUNT(*) AS n FROM ai_conversations").get()).toEqual({ n: 2 });
     expect(db.raw.prepare("SELECT COUNT(*) AS n FROM ai_messages").get()).toEqual({ n: 1 });
+  });
+
+  it("a new conversation's updated_at is its created_at", async () => {
+    const { history, db } = await setup();
+    const id = await newConversation(history);
+    expect(
+      db.raw.prepare("SELECT created_at, updated_at FROM ai_conversations WHERE id = ?").get(id),
+    ).toEqual({ created_at: 1000, updated_at: 1000 });
   });
 
   it("starts the first conversation of an empty database", async () => {
@@ -324,6 +378,87 @@ async function entriesOfLast(history: Setup["history"]) {
   if (read.kind !== "success" || read.data === null) throw new Error("no conversation");
   return read.data;
 }
+
+const updatedAtOf = (db: Setup["db"], id: number): unknown =>
+  db.raw.prepare("SELECT updated_at FROM ai_conversations WHERE id = ?").get(id);
+const messageCount = (db: Setup["db"], id: number): unknown =>
+  db.raw.prepare("SELECT COUNT(*) AS n FROM ai_messages WHERE conversation_id = ?").get(id);
+
+describe("append, reserve and fill on updated_at and on a removed conversation", () => {
+  it("append sets the conversation's updated_at", async () => {
+    const { history, db } = await setup();
+    const id = await newConversation(history);
+    await store(history, id, user(0, "hi"), null);
+    expect(updatedAtOf(db, id)).toEqual({ updated_at: 1001 });
+  });
+
+  it("append on a removed conversation writes nothing", async () => {
+    const { history, db } = await setup();
+    const id = await newConversation(history);
+    await store(history, id, user(0, "hi"), null);
+    await history.remove([id]);
+    expect(await history.append(id, user(1, "late"), null, null)).toEqual({
+      kind: "success",
+      data: null,
+    });
+    expect(messageCount(db, id)).toEqual({ n: 0 });
+  });
+
+  it("reserve sets the conversation's updated_at", async () => {
+    const { history, db } = await setup();
+    const id = await newConversation(history);
+    await history.reserve(id, userMsg(0, "hi"), { seq: 1, forSeq: 0 });
+    expect(updatedAtOf(db, id)).toEqual({ updated_at: 1001 });
+  });
+
+  it("reserve on a removed conversation writes nothing", async () => {
+    const { history, db } = await setup();
+    const id = await newConversation(history);
+    await history.reserve(id, userMsg(0, "hi"), { seq: 1, forSeq: 0 });
+    await history.remove([id]);
+    expect(await history.reserve(id, userMsg(2, "late"), { seq: 3, forSeq: 2 })).toEqual({
+      kind: "success",
+      data: null,
+    });
+    expect(messageCount(db, id)).toEqual({ n: 0 });
+  });
+
+  it("fill leaves updated_at as it was and still sets the provider and model", async () => {
+    const { history, db } = await setup();
+    const id = await newConversation(history);
+    await history.reserve(id, userMsg(0, "hi"), { seq: 1, forSeq: 0 });
+    const reserved = updatedAtOf(db, id);
+    await history.fill(id, { id: 1, role: "ai", kind: "answer", reply: answer }, 0, BY);
+    expect(reserved).toEqual({ updated_at: 1001 });
+    expect(updatedAtOf(db, id)).toEqual({ updated_at: 1001 });
+    expect(
+      db.raw.prepare("SELECT provider, model FROM ai_conversations WHERE id = ?").get(id),
+    ).toEqual({ provider: BY.provider, model: BY.model });
+  });
+
+  it("fill with a place that is gone does not touch updated_at", async () => {
+    const { history, db } = await setup();
+    const id = await newConversation(history);
+    await history.reserve(id, userMsg(0, "hi"), { seq: 1, forSeq: 0 });
+    await history.removeAnswers(id, 0);
+    const before = updatedAtOf(db, id);
+    expect(
+      await history.fill(id, { id: 1, role: "ai", kind: "answer", reply: answer }, 0, BY),
+    ).toEqual({ kind: "success", data: false });
+    expect(updatedAtOf(db, id)).toEqual(before);
+  });
+
+  it("fill after remove reports false and writes nothing", async () => {
+    const { history, db } = await setup();
+    const id = await newConversation(history);
+    await history.reserve(id, userMsg(0, "hi"), { seq: 1, forSeq: 0 });
+    await history.remove([id]);
+    expect(
+      await history.fill(id, { id: 1, role: "ai", kind: "answer", reply: answer }, 0, BY),
+    ).toEqual({ kind: "success", data: false });
+    expect(messageCount(db, id)).toEqual({ n: 0 });
+  });
+});
 
 describe("reserve", () => {
   it("stores the question and reserves its answer's place, read back as unanswered with Retry", async () => {
@@ -703,6 +838,18 @@ describe("usage", () => {
     expect(storedBytes(db)).toBeGreaterThan(0);
   });
 
+  it("counts the bytes of a custom title", async () => {
+    const { history, db } = await setup();
+    const id = await newConversation(history);
+    await store(history, id, user(0, "q"), null);
+    const before = await history.usage();
+    await history.rename(id, "Ñandú");
+    const after = await history.usage();
+    if (before.kind !== "success" || after.kind !== "success") throw new Error("usage failed");
+    expect(after.data.bytes - before.data.bytes).toBe(Buffer.byteLength("Ñandú", "utf8"));
+    expect(after.data.bytes).toBe(storedBytes(db));
+  });
+
   it("counts the bytes of a stored vote", async () => {
     const { history, db } = await setup();
     const id = await newConversation(history);
@@ -779,6 +926,16 @@ describe("clear", () => {
     expect(unsaved.get("ai-1-2")).toBeNull();
     expect(unsaved.savedIdOf("ai-1-1")).toBeNull();
     expect(await history.last()).toEqual({ kind: "success", data: null });
+  });
+
+  it("after a pin and a rename leaves the list empty", async () => {
+    const { history } = await setup();
+    const id = await newConversation(history);
+    await store(history, id, user(0, "q"), null);
+    await history.pin([id]);
+    await history.rename(id, "Named");
+    await history.clear();
+    expect(await history.list()).toEqual({ kind: "success", data: [] });
   });
 
   it("deletes the stored votes", async () => {
@@ -871,6 +1028,389 @@ function chatOver(replyJson: unknown, log = createFakeLog()) {
   });
   return { aiHost, chat, log };
 }
+
+const unsavedPlaylist = (id: string) => ({
+  id,
+  title: `Title ${id}`,
+  cover: { family: "noche", hue: 5 } as const,
+  songs: [song("t1")],
+});
+
+const listOf = async (history: Setup["history"]) => {
+  const outcome = await history.list();
+  if (outcome.kind !== "success") throw new Error("list failed");
+  return outcome.data;
+};
+
+const count = (db: Setup["db"], table: string): unknown =>
+  db.raw.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get();
+
+describe("list", () => {
+  it("pinned first by pinned_at desc, then the rest by updated_at desc", async () => {
+    const { history } = await setup();
+    const a = await newConversation(history);
+    await store(history, a, user(0, "a"), null);
+    const b = await newConversation(history);
+    await store(history, b, user(0, "b"), null);
+    const c = await newConversation(history);
+    await store(history, c, user(0, "c"), null);
+    const d = await newConversation(history);
+    await store(history, d, user(0, "d"), null);
+    await history.pin([a]);
+    await history.pin([b]);
+    await store(history, c, user(1, "c2"), null);
+    const items = await listOf(history);
+    expect(items.map((i) => [i.id, i.pinned])).toEqual([
+      [b, true],
+      [a, true],
+      [c, false],
+      [d, false],
+    ]);
+  });
+
+  it("leaves out a conversation with no message", async () => {
+    const { history } = await setup();
+    await newConversation(history);
+    const b = await newConversation(history);
+    await store(history, b, user(0, "b"), null);
+    expect((await listOf(history)).map((i) => i.id)).toEqual([b]);
+  });
+
+  it("the title is the custom one, else the first user message trimmed", async () => {
+    const { history } = await setup();
+    const a = await newConversation(history);
+    await store(history, a, user(0, "  first question  "), null);
+    await store(history, a, user(2, "second"), null);
+    const b = await newConversation(history);
+    await store(history, b, user(0, "other"), null);
+    await history.rename(b, "My name");
+    const items = await listOf(history);
+    expect(items.find((i) => i.id === a)?.title).toBe("first question");
+    expect(items.find((i) => i.id === b)?.title).toBe("My name");
+  });
+
+  it("kind is playlist when a message is a playlist reply, else question", async () => {
+    const { history } = await setup();
+    const a = await newConversation(history);
+    await store(history, a, user(0, "q"), null);
+    await store(history, a, { id: 1, role: "ai", kind: "answer", reply: answer }, 0, true);
+    const b = await newConversation(history);
+    await store(history, b, user(0, "mix"), null);
+    await store(history, b, playlistEntry(1, "ai-1-1", "mix", { state: "failed" }), 0, true);
+    const items = await listOf(history);
+    expect(items.find((i) => i.id === a)?.kind).toBe("question");
+    expect(items.find((i) => i.id === b)?.kind).toBe("playlist");
+    expect(items.find((i) => i.id === b)?.createdAt).toBeLessThan(
+      items.find((i) => i.id === b)?.updatedAt ?? 0,
+    );
+  });
+
+  it("no conversations is an empty list", async () => {
+    const { history } = await setup();
+    expect(await history.list()).toEqual({ kind: "success", data: [] });
+  });
+
+  it("returns a read failure when the database rejects", async () => {
+    const { history, db, log } = await setup();
+    db.fail("all");
+    expect(await history.list()).toEqual({ kind: "storage_failure", cause: "read" });
+    expect(log.entries).toContainEqual({
+      level: "warn",
+      message: "ai_history.db_failure",
+      fields: { op: "read", cause: "read" },
+    });
+  });
+
+  it("returns a schema failure for a listed conversation with no user message", async () => {
+    const { history, db } = await setup();
+    const id = await newConversation(history);
+    db.raw.exec(
+      `INSERT INTO ai_messages (conversation_id, seq, role, kind, for_seq) VALUES (${String(id)}, 1, 'ai', 'unanswered', 0)`,
+    );
+    expect(await history.list()).toEqual({ kind: "storage_failure", cause: "schema" });
+  });
+
+  it("returns the migration failure when the migrations failed", async () => {
+    const { history } = await setup(Promise.resolve({ kind: "storage_failure", cause: "write" }));
+    expect(await history.list()).toEqual({ kind: "storage_failure", cause: "write" });
+  });
+});
+
+describe("open", () => {
+  it("reads one conversation in the shape of last()", async () => {
+    const { history } = await setup();
+    const a = await newConversation(history);
+    await store(history, a, user(0, "old"), null);
+    await store(history, a, { id: 1, role: "ai", kind: "answer", reply: answer }, 0, true);
+    const lastWhenNewest = await history.last();
+    await newConversation(history).then((b) => store(history, b, user(0, "new"), null));
+    const opened = await history.open(a);
+    expect(opened).toEqual(lastWhenNewest);
+    if (opened.kind !== "success" || opened.data === null) throw new Error("no conversation");
+    expect(opened.data.entries.length).toBe(2);
+    expect(opened.data.history.length).toBe(2);
+  });
+
+  it("is null for an id that is gone", async () => {
+    const { history } = await setup();
+    expect(await history.open(99)).toEqual({ kind: "success", data: null });
+    const a = await newConversation(history);
+    await store(history, a, user(0, "x"), null);
+    await history.remove([a]);
+    expect(await history.open(a)).toEqual({ kind: "success", data: null });
+  });
+
+  it("returns a read failure when the database rejects", async () => {
+    const { history, db } = await setup();
+    db.fail("all");
+    expect(await history.open(1)).toEqual({ kind: "storage_failure", cause: "read" });
+  });
+});
+
+describe("rename", () => {
+  it("stores the trimmed title and list reads it", async () => {
+    const { history } = await setup();
+    const id = await newConversation(history);
+    await store(history, id, user(0, "q"), null);
+    expect(await history.rename(id, "  Road trip  ")).toEqual({ kind: "success", data: null });
+    expect((await listOf(history))[0]?.title).toBe("Road trip");
+  });
+
+  it("accepts 80 characters", async () => {
+    const { history } = await setup();
+    const id = await newConversation(history);
+    await store(history, id, user(0, "q"), null);
+    expect(await history.rename(id, "a".repeat(80))).toEqual({ kind: "success", data: null });
+    expect((await listOf(history))[0]?.title).toBe("a".repeat(80));
+  });
+
+  it("81 characters is invalid and nothing changes", async () => {
+    const { history, log } = await setup();
+    const id = await newConversation(history);
+    await store(history, id, user(0, "q"), null);
+    expect(await history.rename(id, "a".repeat(81))).toEqual({ kind: "invalid" });
+    expect((await listOf(history))[0]?.title).toBe("q");
+    expect(log.entries).toEqual([]);
+  });
+
+  it("an empty or blank title resets to the first user message", async () => {
+    const { history } = await setup();
+    const id = await newConversation(history);
+    await store(history, id, user(0, "q"), null);
+    await history.rename(id, "Named");
+    expect(await history.rename(id, "   ")).toEqual({ kind: "success", data: null });
+    expect((await listOf(history))[0]?.title).toBe("q");
+  });
+
+  it("an unknown id succeeds and writes nothing", async () => {
+    const { history, db } = await setup();
+    expect(await history.rename(42, "x")).toEqual({ kind: "success", data: null });
+    expect(count(db, "ai_conversations")).toEqual({ n: 0 });
+  });
+
+  it("returns a write failure logged by op and cause only, never the title", async () => {
+    const { history, db, log } = await setup();
+    db.fail("run");
+    expect(await history.rename(1, "Secret title")).toEqual({
+      kind: "storage_failure",
+      cause: "write",
+    });
+    expect(log.entries).toEqual([
+      { level: "warn", message: "ai_history.db_failure", fields: { op: "write", cause: "write" } },
+    ]);
+    expect(JSON.stringify(log.entries)).not.toContain("Secret");
+  });
+});
+
+describe("pin and unpin", () => {
+  const pinnedOf = (db: Setup["db"]): unknown[] =>
+    db.raw.prepare("SELECT id, pinned_at FROM ai_conversations ORDER BY id").all();
+
+  it("pins and unpins one id", async () => {
+    const { history, db } = await setup();
+    const id = await newConversation(history);
+    await store(history, id, user(0, "q"), null);
+    expect(await history.pin([id])).toEqual({ kind: "success", data: null });
+    expect((await listOf(history))[0]?.pinned).toBe(true);
+    expect(await history.unpin([id])).toEqual({ kind: "success", data: null });
+    expect((await listOf(history))[0]?.pinned).toBe(false);
+    expect(pinnedOf(db)).toEqual([{ id, pinned_at: null }]);
+  });
+
+  it("pins and unpins several ids", async () => {
+    const { history } = await setup();
+    const ids: number[] = [];
+    for (const text of ["a", "b", "c"]) {
+      const id = await newConversation(history);
+      await store(history, id, user(0, text), null);
+      ids.push(id);
+    }
+    await history.pin([ids[0] ?? 0, ids[2] ?? 0]);
+    expect((await listOf(history)).map((i) => i.pinned)).toEqual([true, true, false]);
+    await history.unpin([ids[0] ?? 0, ids[2] ?? 0]);
+    expect((await listOf(history)).some((i) => i.pinned)).toBe(false);
+  });
+
+  it("pinning an already pinned one keeps its pinned_at", async () => {
+    const { history, db } = await setup();
+    const id = await newConversation(history);
+    await store(history, id, user(0, "q"), null);
+    await history.pin([id]);
+    const first = pinnedOf(db);
+    await history.pin([id]);
+    expect(pinnedOf(db)).toEqual(first);
+  });
+
+  it("an empty list succeeds with nothing written", async () => {
+    const { history, db } = await setup();
+    db.fail("run");
+    expect(await history.pin([])).toEqual({ kind: "success", data: null });
+    expect(await history.unpin([])).toEqual({ kind: "success", data: null });
+  });
+
+  it("pin returns a write failure when the database rejects", async () => {
+    const { history, db } = await setup();
+    db.fail("run");
+    expect(await history.pin([1])).toEqual({ kind: "storage_failure", cause: "write" });
+  });
+
+  it("unpin returns a write failure when the database rejects", async () => {
+    const { history, db } = await setup();
+    db.fail("run");
+    expect(await history.unpin([1])).toEqual({ kind: "storage_failure", cause: "write" });
+  });
+});
+
+describe("remove", () => {
+  // Conversation gone: a playlist only it references, a saved one, and one shared with a kept conversation; plus one unreferenced.
+  async function withPlaylists() {
+    const ctx = await setup();
+    const { history, unsaved } = ctx;
+    const gone = await newConversation(history);
+    await store(history, gone, user(0, "gone"), null);
+    await store(history, gone, playlistEntry(1, "only", "gone", { state: "failed" }), 0, true);
+    await store(history, gone, playlistEntry(2, "saved", "gone", { state: "failed" }), 0, true);
+    await store(history, gone, playlistEntry(3, "shared", "gone", { state: "failed" }), 0, true);
+    const kept = await newConversation(history);
+    await store(history, kept, user(0, "kept"), null);
+    await store(history, kept, playlistEntry(1, "shared", "kept", { state: "failed" }), 0, true);
+    for (const id of ["only", "saved", "shared", "loose"]) unsaved.put(unsavedPlaylist(id));
+    unsaved.markSaved("saved", "p-saved");
+    await unsaved.idle();
+    return { ...ctx, gone, kept };
+  }
+
+  it("deletes the conversations, their messages and the unsaved playlists only they reference", async () => {
+    const { history, db, unsaved, gone, kept } = await withPlaylists();
+    expect(await history.remove([gone])).toEqual({ kind: "success", data: null });
+    expect(db.raw.prepare("SELECT id FROM ai_conversations").all()).toEqual([{ id: kept }]);
+    expect(count(db, "ai_messages")).toEqual({ n: 2 });
+    expect(db.raw.prepare("SELECT id FROM ai_playlists ORDER BY id").all()).toEqual([
+      { id: "loose" },
+      { id: "saved" },
+      { id: "shared" },
+    ]);
+    expect(unsaved.get("only")).toBeNull();
+    expect(unsaved.get("shared")?.id).toBe("shared");
+    expect(unsaved.get("loose")?.id).toBe("loose");
+    expect(unsaved.savedIdOf("saved")).toBe("p-saved");
+  });
+
+  it("removes one and several ids", async () => {
+    const { history, db } = await setup();
+    const ids: number[] = [];
+    for (const text of ["a", "b", "c"]) {
+      const id = await newConversation(history);
+      await store(history, id, user(0, text), null);
+      ids.push(id);
+    }
+    await history.remove([ids[0] ?? 0]);
+    expect(count(db, "ai_conversations")).toEqual({ n: 2 });
+    await history.remove([ids[1] ?? 0, ids[2] ?? 0]);
+    expect(count(db, "ai_conversations")).toEqual({ n: 0 });
+    expect(count(db, "ai_messages")).toEqual({ n: 0 });
+  });
+
+  it("an empty list succeeds and changes nothing", async () => {
+    const { history, db } = await setup();
+    const id = await newConversation(history);
+    await store(history, id, user(0, "a"), null);
+    db.fail("transaction");
+    expect(await history.remove([])).toEqual({ kind: "success", data: null });
+    expect(count(db, "ai_conversations")).toEqual({ n: 1 });
+  });
+
+  it("a failed transaction deletes nothing and the store forgets nothing", async () => {
+    const { history, db, unsaved, gone } = await withPlaylists();
+    db.fail("transaction");
+    expect(await history.remove([gone])).toEqual({ kind: "storage_failure", cause: "write" });
+    expect(count(db, "ai_conversations")).toEqual({ n: 2 });
+    expect(count(db, "ai_messages")).toEqual({ n: 6 });
+    expect(count(db, "ai_playlists")).toEqual({ n: 4 });
+    expect(unsaved.get("only")?.id).toBe("only");
+  });
+
+  it("a failure in the middle of the transaction rolls back and the store forgets nothing", async () => {
+    const { history, db, unsaved, gone } = await withPlaylists();
+    db.fail("run");
+    expect(await history.remove([gone])).toEqual({ kind: "storage_failure", cause: "write" });
+    expect(count(db, "ai_conversations")).toEqual({ n: 2 });
+    expect(count(db, "ai_messages")).toEqual({ n: 6 });
+    expect(count(db, "ai_playlists")).toEqual({ n: 4 });
+    expect(unsaved.get("only")?.id).toBe("only");
+  });
+
+  it("a put queued before remove does not write the row back", async () => {
+    const { history, db, unsaved } = await setup();
+    const id = await newConversation(history);
+    await store(history, id, user(0, "a"), null);
+    await store(history, id, playlistEntry(1, "queued", "a", { state: "failed" }), 0, true);
+    unsaved.put(unsavedPlaylist("queued"));
+    expect(await history.remove([id])).toEqual({ kind: "success", data: null });
+    await unsaved.idle();
+    expect(count(db, "ai_playlists")).toEqual({ n: 0 });
+    expect(unsaved.get("queued")).toBeNull();
+  });
+
+  it("a put after remove of an id with no row yet writes nothing and is not remembered", async () => {
+    const { history, db, unsaved } = await setup();
+    const id = await newConversation(history);
+    await store(history, id, user(0, "a"), null);
+    await store(history, id, playlistEntry(1, "late", "a", { state: "failed" }), 0, true);
+    expect(count(db, "ai_playlists")).toEqual({ n: 0 });
+    expect(await history.remove([id])).toEqual({ kind: "success", data: null });
+    const listener = vi.fn();
+    unsaved.subscribe(listener);
+    unsaved.put(unsavedPlaylist("late"));
+    await unsaved.idle();
+    expect(unsaved.get("late")).toBeNull();
+    expect(count(db, "ai_playlists")).toEqual({ n: 0 });
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("a put after a failed remove still works", async () => {
+    const { history, db, unsaved } = await setup();
+    const id = await newConversation(history);
+    await store(history, id, user(0, "a"), null);
+    await store(history, id, playlistEntry(1, "late", "a", { state: "failed" }), 0, true);
+    db.fail("transaction");
+    expect(await history.remove([id])).toEqual({ kind: "storage_failure", cause: "write" });
+    unsaved.put(unsavedPlaylist("late"));
+    await unsaved.idle();
+    expect(unsaved.get("late")?.id).toBe("late");
+    expect(count(db, "ai_playlists")).toEqual({ n: 1 });
+  });
+
+  it("a saved or shared id is not remembered as removed", async () => {
+    const { history, unsaved, gone } = await withPlaylists();
+    await history.remove([gone]);
+    unsaved.put(unsavedPlaylist("shared"));
+    unsaved.put(unsavedPlaylist("saved"));
+    await unsaved.idle();
+    expect(unsaved.get("shared")?.id).toBe("shared");
+    expect(unsaved.get("saved")?.id).toBe("saved");
+  });
+});
 
 describe("what the AI is sent", () => {
   it("sends only the last 10 messages of a longer stored conversation", async () => {

@@ -1,4 +1,4 @@
-// INFO: the unsaved AI playlists store: the playlists the chat found that the user has not saved, kept in the local database (the db port, table ai_playlists) and mirrored in memory, with no cap, surviving closing the app and deleted only by the history's delete and by sign out; each holds its id, title, cover, found songs and whether its cover was already seen in the card and in the header; once saved, an unsaved id is remembered as the saved playlist id (also in the database), so every screen or card of it can follow to the saved playlist; it holds nothing of the conversation or of the key; hydrated from the table at start, then written through behind a queue (the writer methods stay synchronous); a snapshot per change plus subscribe, like the playback controller; never throws, a failed write is logged by event name and op only and the memory keeps answering.
+// INFO: the unsaved AI playlists store: the playlists the chat found that the user has not saved, kept in the local database (the db port, table ai_playlists) and mirrored in memory, with no cap, surviving closing the app and deleted only by the history's delete, a conversation's removal and by sign out; each holds its id, title, cover, found songs and whether its cover was already seen in the card and in the header; once saved, an unsaved id is remembered as the saved playlist id (also in the database), so every screen or card of it can follow to the saved playlist; it holds nothing of the conversation or of the key; hydrated from the table at start, then written through behind a queue (the writer methods stay synchronous); a snapshot per change plus subscribe, like the playback controller; never throws, a failed write is logged by event name and op only and the memory keeps answering.
 import { z } from "zod";
 
 import type { MigrateOutcome } from "../db/migrations.ts";
@@ -25,7 +25,7 @@ export interface AiUnsavedPlaylists {
   // The playlist of an unsaved id, or null when it is not in the store.
   get: (id: string) => UnsavedAiPlaylist | null;
   subscribe: (listener: () => void) => () => void;
-  // Adds a playlist with nothing seen; an id already there is replaced keeping what was seen.
+  // Adds a playlist with nothing seen; an id already there is replaced keeping what was seen. An id the history's remove forgot is ignored (no memory entry, no row, no notification): its conversation is gone, and ids embed the conversation's created_at, so no other conversation can put it.
   put: (playlist: Omit<UnsavedAiPlaylist, "seen">) => void;
   // Marks the cover seen in a place; an unknown id is ignored.
   markSeen: (id: string, place: AiCoverPlace) => void;
@@ -35,6 +35,8 @@ export interface AiUnsavedPlaylists {
   savedIdOf: (id: string) => string | null;
   // Drops the memory (not the table: the history's clear deletes it) and every write queued before; for Delete history and sign out.
   forget: () => void;
+  // Drops these unsaved ids from the memory (not the table: the history's remove deletes their rows) and remembers them as removed, so a later put of one is ignored until forget; an id not in the memory is only remembered; notifies once when one was there. For removing conversations.
+  forgetIds: (ids: readonly string[]) => void;
   // Resolves when the hydration and every write queued so far settled; for tests.
   idle: () => Promise<void>;
 }
@@ -67,6 +69,8 @@ export function createAiUnsavedPlaylists(deps: {
   const now = deps.now ?? Date.now;
   let playlists = new Map<string, UnsavedAiPlaylist>();
   let savedAs = new Map<string, string>();
+  // The ids forgetIds dropped: a put of one is ignored. Cleared by forget.
+  let removed = new Set<string>();
   const listeners = new Set<() => void>();
   const notify = () => {
     for (const listener of [...listeners]) listener();
@@ -149,6 +153,7 @@ export function createAiUnsavedPlaylists(deps: {
       };
     },
     put: (playlist) => {
+      if (removed.has(playlist.id)) return;
       const previous = playlists.get(playlist.id);
       playlists.delete(playlist.id);
       playlists.set(
@@ -201,10 +206,19 @@ ON CONFLICT(id) DO UPDATE SET title = excluded.title, cover = excluded.cover, so
     savedIdOf: (id) => savedAs.get(id) ?? null,
     forget: () => {
       generation += 1;
+      removed = new Set();
       if (playlists.size === 0 && savedAs.size === 0) return;
       playlists = new Map();
       savedAs = new Map();
       notify();
+    },
+    forgetIds: (ids) => {
+      let any = false;
+      for (const id of ids) {
+        removed.add(id);
+        if (playlists.delete(id)) any = true;
+      }
+      if (any) notify();
     },
     idle: async () => {
       let seen: Promise<void>;

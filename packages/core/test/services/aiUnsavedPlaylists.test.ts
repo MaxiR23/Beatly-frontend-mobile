@@ -3,12 +3,12 @@
 // Tests for the unsaved AI playlists store, over the node:sqlite fake with the real migrations.
 //
 // Tested:
-// - createAiUnsavedPlaylists: put, get, markSeen, markSaved, savedIdOf, forget, idle and subscribe
+// - createAiUnsavedPlaylists: put, get, markSeen, markSaved, savedIdOf, forget, forgetIds, idle and subscribe
 // - the database: a put playlist survives a reopen, the seen places and the saved id survive a reopen, more than 20 are kept, a failed write is logged without a title, a failed read starts empty, forget drops a write queued before it, the store waits for the migrations
 //
 // What is covered:
-// - with data: a put playlist read by id with nothing seen, a put of the same id replacing it and keeping what was seen, a seen place marked with a new snapshot and a notification, a removal returning the playlist with its seen places, no cap, a forget
-// - expected empty: an id never put, a removal of an absent id, a mark on an absent id, a forget of an empty store, each notifying no one; a reopen of an empty table
+// - with data: a put playlist read by id with nothing seen, a put of the same id replacing it and keeping what was seen, a seen place marked with a new snapshot and a notification, a removal returning the playlist with its seen places, no cap, a forget, a forgetIds dropping only those ids and keeping the others, the mappings and the table
+// - expected empty: an id never put, a removal of an absent id, a mark on an absent id, a forget of an empty store, a forgetIds of ids not in the store, each notifying no one; a reopen of an empty table
 // - failure (the local equivalent of a transport failure): a database that rejects a write or a read, a row that fails its schema, a failed migration
 // - Not applicable: ok:false reasons, because the store calls no API
 //
@@ -128,7 +128,7 @@ describe("markSeen", () => {
   });
 });
 
-describe("markSaved, savedIdOf and forget", () => {
+describe("markSaved, savedIdOf, forget and forgetIds", () => {
   it("takes the playlist out, maps it to the saved id, notifies once and returns it with its seen places", async () => {
     const { store } = await setup();
     store.put(playlist("a"));
@@ -189,6 +189,50 @@ describe("markSaved, savedIdOf and forget", () => {
     store.forget();
     expect(store.savedIdOf("a")).toBeNull();
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("forgetIds drops only those ids, keeps the others, the mappings and the table, and notifies once", async () => {
+    const { store, db } = await setup();
+    store.put(playlist("a"));
+    store.put(playlist("b"));
+    store.put(playlist("c"));
+    store.markSaved("c", "p-c");
+    await store.idle();
+    const listener = vi.fn();
+    store.subscribe(listener);
+    store.forgetIds(["a", "missing"]);
+    expect(store.get("a")).toBeNull();
+    expect(store.get("b")?.id).toBe("b");
+    expect(store.savedIdOf("c")).toBe("p-c");
+    expect(listener).toHaveBeenCalledTimes(1);
+    await store.idle();
+    expect(rowCount(db, "ai_playlists")).toBe(3);
+  });
+
+  it("forgetIds of ids not in the store notifies no one", async () => {
+    const { store } = await setup();
+    store.put(playlist("a"));
+    const listener = vi.fn();
+    store.subscribe(listener);
+    store.forgetIds(["x", "y"]);
+    store.forgetIds([]);
+    expect(store.get("a")?.id).toBe("a");
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("a put of a forgotten id is ignored until forget clears the memory of it", async () => {
+    const { store, db } = await setup();
+    store.forgetIds(["a"]);
+    const listener = vi.fn();
+    store.subscribe(listener);
+    store.put(playlist("a"));
+    await store.idle();
+    expect(store.get("a")).toBeNull();
+    expect(rowCount(db, "ai_playlists")).toBe(0);
+    expect(listener).not.toHaveBeenCalled();
+    store.forget();
+    store.put(playlist("a"));
+    expect(store.get("a")?.id).toBe("a");
   });
 
   it("drops a write queued before the forget and stores nothing of it", async () => {

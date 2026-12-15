@@ -22,6 +22,7 @@ export interface Migration {
 // those of its last reply. ai_playlists: the unsaved playlists, cover and songs as JSON, seen_card and
 // seen_header 0/1, saved_id the saved playlist's id once saved. Nothing of the key or the account is stored.
 // Migration 3: ai_messages.vote is up or down, the user's vote on a playlist row, null until voted; vote_reason the reason of a down vote (one of AI_FEEDBACK_REASONS), null otherwise.
+// Migration 4: ai_conversations.title is the user's name for it (1 to 80 characters), null for the default (its first user message); pinned_at when it was pinned, null when it is not; updated_at the time of the last thing the user did in it (start, append, reserve; a late fill does not set it), backfilled from created_at.
 export const MIGRATIONS: readonly Migration[] = [
   {
     version: 1,
@@ -82,6 +83,15 @@ export const MIGRATIONS: readonly Migration[] = [
     statements: [
       "ALTER TABLE ai_messages ADD COLUMN vote TEXT",
       "ALTER TABLE ai_messages ADD COLUMN vote_reason TEXT",
+    ],
+  },
+  {
+    version: 4,
+    statements: [
+      "ALTER TABLE ai_conversations ADD COLUMN title TEXT",
+      "ALTER TABLE ai_conversations ADD COLUMN pinned_at INTEGER",
+      "ALTER TABLE ai_conversations ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0",
+      "UPDATE ai_conversations SET updated_at = created_at",
     ],
   },
 ];

@@ -1,4 +1,4 @@
-// INFO: the AI chat history as the chat draws it (AiHistoryEntry, whose id is the message's seq) and the zod schemas of the rows and JSON columns of the three AI tables (ai_conversations, ai_messages, ai_playlists, with the vote of a playlist message) that validate what is read back from the local database (ADR 039 (i)).
+// INFO: the AI chat history as the chat draws it (AiHistoryEntry, whose id is the message's seq) and the zod schemas of the rows and JSON columns of the three AI tables (ai_conversations, ai_messages, ai_playlists, with the vote of a playlist message) that validate what is read back from the local database (ADR 039 (i)), the conversation list item the history screens draw and its grouping by local day.
 import { z } from "zod";
 
 import type { AiProviderId } from "../services/aiProvider.ts";
@@ -60,7 +60,72 @@ export const aiConversationRowSchema = z.object({
   created_at: z.number().int(),
   provider: storedProviderSchema.nullable(),
   model: z.string().nullable(),
+  title: z.string().nullable(),
+  pinned_at: z.number().int().nullable(),
+  updated_at: z.number().int(),
 });
+
+export const aiConversationListRowSchema = z.object({
+  id: z.number().int(),
+  created_at: z.number().int(),
+  updated_at: z.number().int(),
+  title: z.string().nullable(),
+  pinned_at: z.number().int().nullable(),
+  first_text: z.string().nullable(),
+  has_playlist: z.number().int(),
+});
+
+// Counted in UTF-16 units, the unit of a TextInput's maxLength.
+export const AI_CONVERSATION_TITLE_MAX = 80;
+export const aiConversationTitleSchema = z.string().trim().max(AI_CONVERSATION_TITLE_MAX);
+
+export interface AiConversationListItem {
+  readonly id: number;
+  // The user's name for it, or its first user message trimmed.
+  readonly title: string;
+  // playlist when one of its messages is a playlist reply, else question.
+  readonly kind: "playlist" | "question";
+  readonly createdAt: number;
+  readonly updatedAt: number;
+  readonly pinned: boolean;
+}
+
+export interface AiConversationGroups {
+  readonly pinned: readonly AiConversationListItem[];
+  readonly today: readonly AiConversationListItem[];
+  readonly yesterday: readonly AiConversationListItem[];
+  readonly thisWeek: readonly AiConversationListItem[];
+  readonly before: readonly AiConversationListItem[];
+}
+
+const startOfDay = (date: Date): number =>
+  new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+
+// Buckets the already ordered items by the local calendar day of their last update; pinned ones go first whatever their date; the input order is kept inside each group.
+export function groupAiConversations(
+  items: readonly AiConversationListItem[],
+  now: Date,
+): AiConversationGroups {
+  const pinned: AiConversationListItem[] = [];
+  const today: AiConversationListItem[] = [];
+  const yesterday: AiConversationListItem[] = [];
+  const thisWeek: AiConversationListItem[] = [];
+  const before: AiConversationListItem[] = [];
+  const base = startOfDay(now);
+  for (const item of items) {
+    if (item.pinned) {
+      pinned.push(item);
+      continue;
+    }
+    // Rounded so a daylight saving day of 23 or 25 hours still counts as one day.
+    const days = Math.round((base - startOfDay(new Date(item.updatedAt))) / 86_400_000);
+    if (days <= 0) today.push(item);
+    else if (days === 1) yesterday.push(item);
+    else if (days <= 6) thisWeek.push(item);
+    else before.push(item);
+  }
+  return { pinned, today, yesterday, thisWeek, before };
+}
 
 export const aiMessageRowSchema = z.object({
   conversation_id: z.number().int(),
