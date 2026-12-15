@@ -101,7 +101,7 @@ Rejected alternatives for (h):
 - **The tables (migration 2).** `ai_conversations` (id, created_at, provider, model), `ai_messages` (conversation_id, seq, role, kind, text, reply, for_seq, provider, model, playlist_id, resolution, plus `vote` and `vote_reason` since migration 3 ((j))) and `ai_playlists` (id, created_at, title, cover, songs, seen_card, seen_header, saved_id). Every row is validated with zod when read; a row that does not match fails the read with the cause `schema`. Never stored: the key, the account, the user id, the email.
 - **Kinds stored.** Every kind of AI message the chat draws: answer, playlist (with its resolution: resolved, failed or rate limited), refusal, and the three failures (invalid, unanswered, key rejected).
 - **The unsaved id keeps its format** `ai-<time>-<entry id>`, with the conversation's `created_at` as the time and the message's `seq` as the entry id. It never reaches the API, the AI or a log.
-- **A conversation is created on the first message sent and by "New conversation"**, which is disabled while the current one has no message or an answer is on its way, so at most one empty conversation exists (the newest). Opening the chat continues the newest conversation by `created_at`.
+- **A conversation is created on the first message sent and by "New conversation"**, which is disabled while the current one has no message or an answer is on its way, ~~so at most one empty conversation exists (the newest)~~ (superseded by (k): it no longer holds strictly). ~~Opening the chat continues the newest conversation by `created_at`.~~ Superseded by (k): it continues the most recently updated one.
 - **The AI and model of a conversation** are those of its last reply; each reply row also stores its own.
 - **The count in Settings** counts the conversations with at least one message. **The space used** is the UTF-8 bytes of every text column of the three tables, computed in SQL by core (not the file size, which includes the likes mirror and does not shrink without `VACUUM`), shown as KB below 1 MiB and MB from it, with 1 KB = 1024 bytes.
 - **No foreign keys.** The adapter never turns `foreign_keys` on, so deletes are explicit, in one transaction.
@@ -135,6 +135,24 @@ Rejected alternatives for (j):
 - A separate votes table: a second delete for the same lifetime as the message.
 - Taking the `seq` in SQL (`MAX(seq) + 1`) when the answer lands: the hook draws ids synchronously, and a `seq` picked later can differ from the drawn one.
 - Retrying a failed vote send: out of scope, it is telemetry.
+
+### (k) The conversation list (issue 195)
+
+- **Migration 4** adds `title`, `pinned_at` and `updated_at` to `ai_conversations`; `updated_at` is backfilled from `created_at`. `start`, `append`, `reserve` and `fill` write `updated_at`; rename, pin, vote, resolution and a retry's removal do not, so they never move a conversation in "Hoy" or change the one to continue.
+- **`last()` is the conversation to continue**: the most recently updated, pinned or not. A late answer in an older conversation makes it the next one continued, so "at most one empty conversation exists" no longer holds strictly; empty conversations are not listed, not counted and hold no text.
+- **`list()`** returns the conversations with a message, pinned first by `pinned_at` (latest first), then by `updated_at`; the default title is the first user message trimmed, and the kind is playlist or question. `groupAiConversations` buckets them by local calendar day of `updated_at`: today, yesterday, this week (2 to 6 days ago), before; pinned ones go first whatever their date. `open(id)` reads one conversation like `last()`.
+- **Rename** trims the title (1 to 80 characters); empty resets to the default; over 80 is `invalid` and nothing is written. **Pin** and **unpin** take a list of ids; pinning keeps the place of one already pinned.
+- **Remove** is one transaction that deletes the conversations, their messages and the unsaved playlists only they reference; saved ones stay. The unsaved store forgets them only after it succeeded. An `append` or `reserve` aimed at a removed conversation writes nothing and a late `fill` reports `false`. The 4 second undo belongs to the screens: they hide the rows, then call `remove` on the timeout, on leaving or on background; core has no restore.
+- **Ordering and grouping live in core** because the history exists only on the phone: there is no backend to do them. `list()` orders in SQL and `groupAiConversations` buckets by local day.
+- **Remove sends one SQL parameter per id** (the ids twice in the playlist query), so SQLite's bound-parameter limit bounds one removal.
+- **A removed conversation's unsaved playlists** are found from `ai_messages`, so an id whose row does not exist yet is included, and the unsaved store remembers them as removed and ignores a later put of one (a late answer's fill committed just before the removal). Ids embed the conversation's `created_at` and the `seq`, so no other conversation can put a removed id again.
+- The space used now counts the title.
+
+Rejected alternatives for (k):
+
+- A soft delete with a restore in core: a column and a cleanup for a 4 second window the screen can hold in memory.
+- Bumping `updated_at` on rename or pin: it would reorder "Hoy" and change the conversation to continue.
+- Grouping in the screen: date logic in a component; core owns it as a pure helper.
 
 ## Pending
 

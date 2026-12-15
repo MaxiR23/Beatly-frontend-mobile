@@ -322,8 +322,12 @@ export type {
   AiHistoryOutcome,
   AiHistoryService,
   AiHistoryUsage,
+  AiRenameOutcome,
 } from "./services/aiHistory.ts";
+export { AI_CONVERSATION_TITLE_MAX, groupAiConversations } from "./domain/aiHistory.ts";
 export type {
+  AiConversationGroups,
+  AiConversationListItem,
   AiHistoryEntry,
   AiPlaylistOrigin,
   AiPlaylistVote,
