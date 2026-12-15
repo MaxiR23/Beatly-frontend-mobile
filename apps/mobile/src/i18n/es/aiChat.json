@@ -34,7 +34,25 @@
   "fieldLabel": "Tu pregunta",
   "send": "Enviar",
   "musicOnly": "Solo responde sobre música.",
-  "typing": "La IA está escribiendo",
+  "working": {
+    "question": {
+      "thinking": "Pensando…",
+      "listening": "Escuchando de nuevo…",
+      "composing": "Armando la respuesta…"
+    },
+    "playlist": {
+      "vibe": "Buscando la vibra justa…",
+      "picking": "Eligiendo los temas…",
+      "ordering": "Ordenando el setlist…",
+      "finishing": "Dándole el toque final…"
+    },
+    "web": {
+      "searching": "Buscando en la web…",
+      "digging": "Escarbando en las fuentes…",
+      "reading": "Leyendo lo último…",
+      "composing": "Armando la respuesta…"
+    }
+  },
   "refusal": "Solo puedo hablar de música.",
   "invalid": "No pude armarla. Probá de nuevo.",
   "unanswered": "No pude responder. Probá de nuevo.",

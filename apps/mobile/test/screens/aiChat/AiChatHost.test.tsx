@@ -230,6 +230,8 @@ describe("the AI chat host", () => {
       expect(await screen.findByText("my private question")).toBeTruthy();
       expect(screen.getByText("a private reply")).toBeTruthy();
 
+      // The close is still held; the sent text's own leave is not.
+      timing.mockImplementation(realTiming);
       await fireEvent.changeText(await screen.findByLabelText(en.fieldLabel), "a new question");
       await fireEvent.press(screen.getByRole("button", { name: en.send }));
       await waitFor(() => {

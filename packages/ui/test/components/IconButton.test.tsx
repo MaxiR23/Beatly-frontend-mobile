@@ -11,6 +11,7 @@
 // - the narrow button: layout.iconButtonNarrow wide at the control height
 // - the field button: squared to layout.fieldHeight on iOS and layout.fieldHeightAndroid on Android; without it the box stays layout.controlHeight
 // - androidPress fade: on Android no ripple and the fade while pressed; without it the round ripple
+// - launch (Despega): the first render plays nothing, each new value plays the press scale (motion.aiChat.launch.scale, press split at peakAt) and the arrow (up and out, a jump below, back) on the native driver, a repeated value plays nothing, reduce motion plays nothing, and without launch no timing is created
 //
 // Run with: pnpm --filter @beatly/ui test -- IconButton
 //
@@ -18,7 +19,7 @@
 
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { Platform } from "react-native";
+import { Animated, Platform } from "react-native";
 
 import { IconButton } from "../../src/components/IconButton.tsx";
 import { color } from "../../src/tokens/color.ts";
@@ -55,9 +56,12 @@ const grant = {
   currentTarget: 1,
 };
 
+const timing = jest.spyOn(Animated, "timing");
+
 describe("IconButton", () => {
   afterEach(() => {
     Platform.OS = "ios";
+    timing.mockClear();
   });
 
   it("androidPress fade on Android draws no ripple and fades while pressed", async () => {
@@ -243,6 +247,61 @@ describe("IconButton", () => {
     expect(screen.getByRole("button", { name: "Clear" })).toHaveStyle({
       width: layout.fieldHeightAndroid,
       height: layout.fieldHeightAndroid,
+    });
+  });
+
+  describe("launch", () => {
+    const launch = motion.aiChat.launch;
+    const button = (value?: number, reduceMotion = false) => (
+      <IconButton
+        icon="arrowUp"
+        accessibilityLabel="Send"
+        onPress={jest.fn()}
+        {...(value === undefined ? {} : { launch: value })}
+        reduceMotion={reduceMotion}
+      />
+    );
+    const durations = () => timing.mock.calls.map(([, config]) => config.duration);
+    const targets = () => timing.mock.calls.map(([, config]) => config.toValue);
+
+    it("plays nothing at mount, and nothing without launch", async () => {
+      await render(button(0));
+      expect(timing).not.toHaveBeenCalled();
+    });
+
+    it("plays the press and the arrow on a new value, on the native driver", async () => {
+      const { rerender } = await render(button(0));
+      await rerender(button(1));
+      expect(targets()).toEqual([launch.scale, 1, -launch.travel, launch.travel, 0]);
+      expect(durations()).toEqual([
+        launch.press * launch.peakAt,
+        launch.press * (1 - launch.peakAt),
+        motion.duration.slow * launch.turnAt,
+        0,
+        motion.duration.slow * (1 - launch.turnAt),
+      ]);
+      for (const [, config] of timing.mock.calls) expect(config.useNativeDriver).toBe(true);
+    });
+
+    it("plays nothing when the value repeats", async () => {
+      const { rerender } = await render(button(3));
+      await rerender(button(3));
+      expect(timing).not.toHaveBeenCalled();
+    });
+
+    it("plays nothing under reduce motion", async () => {
+      const { rerender } = await render(button(0, true));
+      await rerender(button(1, true));
+      expect(timing).not.toHaveBeenCalled();
+    });
+
+    it("still presses while it plays", async () => {
+      const onPress = jest.fn();
+      await render(
+        <IconButton icon="arrowUp" accessibilityLabel="Send" onPress={onPress} launch={0} />,
+      );
+      await fireEvent.press(screen.getByRole("button", { name: "Send" }));
+      expect(onPress).toHaveBeenCalledTimes(1);
     });
   });
 });

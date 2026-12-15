@@ -90,10 +90,11 @@ export { PickGrid, pickTileSize, type PickRow, type PickTileItem } from "./compo
 export { AiWorking } from "./components/AiWorking.tsx";
 export { PhraseCycle } from "./components/PhraseCycle.tsx";
 export { Cascade } from "./components/Cascade.tsx";
+export { LeaveUp } from "./components/LeaveUp.tsx";
+export { WordReveal } from "./components/WordReveal.tsx";
 export { PlayButton, type PlayButtonState } from "./components/PlayButton.tsx";
 export { PullUpSheet } from "./components/PullUpSheet.tsx";
 export { RisingPanel } from "./components/RisingPanel.tsx";
-export { TypingDots } from "./components/TypingDots.tsx";
 export { ChatBubble } from "./components/ChatBubble.tsx";
 export { SuggestionRow } from "./components/SuggestionRow.tsx";
 export { MessageField } from "./components/MessageField.tsx";

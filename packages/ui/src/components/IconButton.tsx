@@ -1,8 +1,10 @@
-// INFO: an icon-only square pressable with a control-height touch target; primary is the large accent play button, primaryCompact is the control-height accent circle, disabled greys it out and ignores presses, selected is a toggle's on and off tone, busy swaps the glyph for a spinner; an optional icon size and a filled glyph; narrow keeps the control height on a narrower width; field squares it to the text field's height (the send button beside a MessageField, the SearchBar's clear); androidPress fade drops the Android ripple for the fade.
-import { ActivityIndicator, Pressable, StyleSheet } from "react-native";
+// INFO: an icon-only square pressable with a control-height touch target; primary is the large accent play button, primaryCompact is the control-height accent circle, disabled greys it out and ignores presses, selected is a toggle's on and off tone, busy swaps the glyph for a spinner; an optional icon size and a filled glyph; narrow keeps the control height on a narrower width; field squares it to the text field's height (the send button beside a MessageField, the SearchBar's clear); androidPress fade drops the Android ripple for the fade; launch, a number that changes, plays Despega once on each new value after mount (the button presses to motion.aiChat.launch.scale and back, its arrow leaves upward fading out and returns from below, on the native driver; nothing under reduce motion), and without it the button is drawn with no wrapper at all.
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ActivityIndicator, Animated, Easing, Pressable, StyleSheet } from "react-native";
 
 import { color } from "../tokens/color.ts";
 import type { icon as iconTokens } from "../tokens/icon.ts";
+import { motion } from "../tokens/motion.ts";
 import { radius } from "../tokens/radius.ts";
 import { layout } from "../tokens/spacing.ts";
 import { Icon, type IconName } from "./Icon.tsx";
@@ -25,6 +27,9 @@ interface IconButtonProps {
   // Squares the box to the height of a text field of the platform.
   field?: boolean;
   androidPress?: "ripple" | "fade";
+  // Each new value after mount plays Despega once; the first render plays nothing.
+  launch?: number;
+  reduceMotion?: boolean;
 }
 
 export function IconButton({
@@ -40,6 +45,8 @@ export function IconButton({
   narrow,
   field,
   androidPress,
+  launch,
+  reduceMotion = false,
 }: IconButtonProps) {
   const primary = variant === "primary";
   const compact = variant === "primaryCompact";
@@ -64,7 +71,7 @@ export function IconButton({
     ...(androidPress !== undefined ? { android: androidPress } : {}),
   });
   const fieldSide = isAndroidVariant() ? layout.fieldHeightAndroid : layout.fieldHeight;
-  return (
+  const draw = (wrap: (glyph: ReactNode) => ReactNode) => (
     <Pressable
       android_ripple={press.android_ripple}
       accessibilityRole="button"
@@ -87,9 +94,102 @@ export function IconButton({
       {busy === true ? (
         <ActivityIndicator color={toneColor[tone]} testID="icon-button-busy" />
       ) : (
-        <Icon name={icon} size={iconSize ?? (primary ? "xl" : "lg")} tone={tone} filled={filled} />
+        wrap(
+          <Icon
+            name={icon}
+            size={iconSize ?? (primary ? "xl" : "lg")}
+            tone={tone}
+            filled={filled}
+          />,
+        )
       )}
     </Pressable>
+  );
+  if (launch === undefined) return draw((glyph) => glyph);
+  return (
+    <Despega launch={launch} reduceMotion={reduceMotion}>
+      {(arrow) => draw(arrow)}
+    </Despega>
+  );
+}
+
+interface DespegaProps {
+  launch: number;
+  reduceMotion: boolean;
+  children: (arrow: (glyph: ReactNode) => ReactNode) => ReactNode;
+}
+
+// Despega: the button presses and its arrow leaves upward and comes back from below.
+function Despega({ launch, reduceMotion, children }: DespegaProps) {
+  const [scale] = useState(() => new Animated.Value(1));
+  const [lift] = useState(() => new Animated.Value(0));
+  const last = useRef(launch);
+  const { travel } = motion.aiChat.launch;
+
+  useEffect(() => {
+    if (last.current === launch) return;
+    last.current = launch;
+    if (reduceMotion) return;
+    const { press, peakAt, turnAt, easing } = motion.aiChat.launch;
+    const bezier = Easing.bezier(...easing);
+    const enter = Easing.bezier(...motion.easing.enter);
+    scale.setValue(1);
+    lift.setValue(0);
+    const run = Animated.parallel([
+      Animated.sequence([
+        Animated.timing(scale, {
+          toValue: motion.aiChat.launch.scale,
+          duration: press * peakAt,
+          easing: enter,
+          useNativeDriver: true,
+        }),
+        Animated.timing(scale, {
+          toValue: 1,
+          duration: press * (1 - peakAt),
+          easing: enter,
+          useNativeDriver: true,
+        }),
+      ]),
+      Animated.sequence([
+        Animated.timing(lift, {
+          toValue: -travel,
+          duration: motion.duration.slow * turnAt,
+          easing: bezier,
+          useNativeDriver: true,
+        }),
+        Animated.timing(lift, { toValue: travel, duration: 0, useNativeDriver: true }),
+        Animated.timing(lift, {
+          toValue: 0,
+          duration: motion.duration.slow * (1 - turnAt),
+          easing: bezier,
+          useNativeDriver: true,
+        }),
+      ]),
+    ]);
+    run.start();
+    return () => {
+      run.stop();
+      scale.setValue(1);
+      lift.setValue(0);
+    };
+  }, [launch, reduceMotion, scale, lift, travel]);
+
+  return (
+    <Animated.View style={{ transform: [{ scale }] }}>
+      {children((glyph) => (
+        <Animated.View
+          style={{
+            opacity: lift.interpolate({
+              inputRange: [-travel, 0, travel],
+              outputRange: [0, 1, 0],
+            }),
+            transform: [{ translateY: lift }],
+          }}
+        >
+          {glyph}
+        </Animated.View>
+      ))}
+    </Animated.View>
   );
 }
 

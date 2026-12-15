@@ -1,19 +1,21 @@
-// INFO: the AI chat, full screen: a header (close arrow, the AI's mark and "Early Beta"), the song as context (the one now playing when one is loaded, or the one the track menu opened it about, with its bars only while it is the loaded one), a list that sits at the bottom with its empty state (a heading, a subheading and four labelled suggestions, the set of a song or the general one, entering like the detail cascade) or the conversation (each new message entering the same way; the AI's text drawn as plain text, never as links, markup or a selectable run), the typing indicator while an answer is on its way, and the message field with its line under it. A failed answer is an AI message, with its retry when the message can be sent again. The conversation is stored on the phone and continued on the next opening (core.aiHistory): while it is read the list draws the loading state and the field is disabled, a failed read is an AI message with its retry (the field stays usable: a send then starts a new conversation), and the header button starts a new conversation (disabled with no messages and while an answer is on its way; the previous one stays stored). A playlist reply is resolved first and then draws, by its resolution, the result card with its cover, Play and Save, an AI message when none of its songs was found, one when the request was rate limited, or the could not answer message with a retry that resolves again without asking the AI; a card whose vote is stored draws its thanks. Closing (the arrow or the Android back) after at least one AI answer asks the session feedback sheet first, at most once a local day, and closes when it is done; with no answer, or already asked today, it closes at once.
+// INFO: the AI chat, full screen: a header (the close arrow in a left slot, the AI's mark and "Early Beta" centered, and a right slot of the same width that holds the "+" button and has room for a second one, so the title never moves), the song as context (the one now playing when one is loaded, or the one the track menu opened it about, with its bars only while it is the loaded one), a list that sits at the bottom with its empty state (a heading, a subheading and four labelled suggestions, the set of a song or the general one, entering like the detail cascade) or the conversation, the AI's working line while an answer is on its way, and the message field (tone ai) with its line under it. The user's messages are bubbles on color.surface.bubble; the AI's text is plain text on the background with no bubble (never links, markup or a selectable run), and every AI message (a refusal, a failure, the history message) is plain text too. What is new in this opening (an entry whose id is the opening's first id or later) enters: the user's bubble grows (Crece), the AI's answer fades in word by word, and the other new AI entries and the empty state enter like the detail cascade; what was read back from the stored conversation never plays the words, Crece or the halo and keeps entering like the cascade. The working line has the phrases of the task: the question's, or the playlist's when the suggestion asked for a playlist or the reply is being resolved (a retry that resolves again too), and it is keyed so a new task starts its phrases again. The send button plays Despega, and the text leaves the field before the bubble grows. A failed answer is an AI message, with its retry when the message can be sent again. The conversation is stored on the phone and continued on the next opening (core.aiHistory): while it is read the list draws the loading state and the field is disabled, a failed read is an AI message with its retry (the field stays usable: a send then starts a new conversation), and the "+" button makes the conversation leave (fade and rise) and then starts a new one, the empty state entering after it (disabled with no messages and while an answer is on its way; the previous one stays stored; the field is disabled while it leaves). A playlist reply is resolved first and then draws, by its resolution, the result card with its cover, Play and Save (its halo plays once with the cover's first entrance), an AI message when none of its songs was found, one when the request was rate limited, or the could not answer message with a retry that resolves again without asking the AI; a card whose vote is stored draws its thanks. Closing (the arrow or the Android back) after at least one AI answer asks the session feedback sheet first, at most once a local day, and closes when it is done; with no answer, or already asked today, it closes at once.
 import { AI_MAX_MESSAGE_CHARS, type AiTrackContext, type PlayableTrack } from "@beatly/core";
 import { border, color, layout, radius, spacing } from "@beatly/ui";
 import {
   AiMark,
+  AiWorking,
   Cascade,
   ChatBubble,
   Cover,
   IconButton,
+  LeaveUp,
   Link,
   LoadingState,
   MessageField,
   NowPlayingBars,
   SuggestionRow,
   Text,
-  TypingDots,
+  WordReveal,
 } from "@beatly/ui/native";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -35,6 +37,7 @@ import { useSessionFeedbackDue } from "../../queries/useAiFeedback.ts";
 import { AiPlaylistEntry, type AiPlaylistHref } from "./AiPlaylistEntry.tsx";
 import { SessionFeedbackSheet } from "./SessionFeedbackSheet.tsx";
 import { generalSuggestions, songSuggestions } from "./suggestions.ts";
+import { workingPhrases, type WorkingTask } from "./workingPhrases.ts";
 
 interface AiChatScreenProps {
   // The song the chat was opened about (from the track menu), fixed for the session; null follows what is playing.
@@ -59,6 +62,8 @@ export function AiChatScreen({
   const showBars = fixed === null || playing?.trackId === fixed.trackId;
   const status = usePlayback((state) => state.status);
   const [text, setText] = useState("");
+  const [task, setTask] = useState<WorkingTask>("question");
+  const [leaving, setLeaving] = useState(false);
   const list = useRef<ScrollViewInstance>(null);
 
   const artist = track?.artists.map((a) => a.name).join(", ") ?? "";
@@ -113,25 +118,28 @@ export function AiChatScreen({
     };
   }, [onRequestClose]);
 
-  const send = (message: string) => {
+  const send = (message: string, kind: WorkingTask) => {
+    setTask(kind);
     session.send(message);
     setText("");
   };
 
+  // New in this opening: it enters; what was read back from the stored conversation does not.
+  const isNew = (entry: ChatEntry) => entry.id >= session.openedAt;
+  const working = session.resolving ? "playlist" : task;
+
   const draw = (entry: ChatEntry) => {
     if (entry.role === "user") {
       return (
-        <ChatBubble role="user">
-          <Text tone="inverse">{entry.text}</Text>
+        <ChatBubble enter={isNew(entry)} reduceMotion={reduceMotion}>
+          <Text>{entry.text}</Text>
         </ChatBubble>
       );
     }
     switch (entry.kind) {
       case "answer":
         return (
-          <ChatBubble role="ai">
-            <Text>{entry.reply.text}</Text>
-          </ChatBubble>
+          <WordReveal text={entry.reply.text} animate={isNew(entry)} reduceMotion={reduceMotion} />
         );
       case "playlist":
         return (
@@ -147,36 +155,37 @@ export function AiChatScreen({
           />
         );
       case "refusal":
-        return (
-          <ChatBubble role="ai">
-            <Text>{t("refusal")}</Text>
-          </ChatBubble>
-        );
+        return <Text>{t("refusal")}</Text>;
       case "key_rejected":
-        return (
-          <ChatBubble role="ai">
-            <Text>{t("keyRejected")}</Text>
-          </ChatBubble>
-        );
+        return <Text>{t("keyRejected")}</Text>;
       case "invalid":
       case "unanswered":
         return (
-          <ChatBubble role="ai">
-            <View style={styles.retry}>
-              <Text>{t(entry.kind)}</Text>
-              <Text>
-                <Link
-                  label={tc("retry")}
-                  onPress={() => {
-                    session.retry(entry.forId);
-                  }}
-                />
-              </Text>
-            </View>
-          </ChatBubble>
+          <View style={styles.retry}>
+            <Text>{t(entry.kind)}</Text>
+            <Text>
+              <Link
+                label={tc("retry")}
+                onPress={() => {
+                  setTask("question");
+                  session.retry(entry.forId);
+                }}
+              />
+            </Text>
+          </View>
         );
     }
   };
+
+  // A new user bubble and a new answer enter by themselves; history and the other new entries keep the cascade.
+  const drawEntry = (entry: ChatEntry) =>
+    isNew(entry) && (entry.role === "user" || entry.kind === "answer") ? (
+      <View key={entry.id}>{draw(entry)}</View>
+    ) : (
+      <Cascade key={entry.id} reduceMotion={reduceMotion}>
+        {draw(entry)}
+      </Cascade>
+    );
 
   return (
     <KeyboardAvoidingView
@@ -185,19 +194,23 @@ export function AiChatScreen({
       testID="ai-chat"
     >
       <View style={styles.header}>
-        <IconButton icon="chevronDown" accessibilityLabel={t("close")} onPress={onRequestClose} />
+        <View style={styles.side}>
+          <IconButton icon="chevronDown" accessibilityLabel={t("close")} onPress={onRequestClose} />
+        </View>
         <View style={styles.title}>
           <AiMark />
           <Text variant="subtitle">{t("title")}</Text>
         </View>
-        <IconButton
-          icon="plus"
-          accessibilityLabel={t("newConversation")}
-          disabled={!session.canStartNew}
-          onPress={() => {
-            void session.startNew();
-          }}
-        />
+        <View style={[styles.side, styles.actions]} testID="ai-chat-header-actions">
+          <IconButton
+            icon="plus"
+            accessibilityLabel={t("newConversation")}
+            disabled={!session.canStartNew}
+            onPress={() => {
+              if (!leaving) setLeaving(true);
+            }}
+          />
+        </View>
       </View>
 
       {track !== null ? (
@@ -260,32 +273,44 @@ export function AiChatScreen({
                   tag={t(suggestion.tag)}
                   label={t(suggestion.label)}
                   onPress={() => {
-                    send(t(suggestion.label));
+                    send(
+                      t(suggestion.label),
+                      suggestion.tag === "tags.playlist" ? "playlist" : "question",
+                    );
                   }}
                 />
               ))}
             </View>
           </Cascade>
         ) : (
-          <>
+          <LeaveUp
+            leaving={leaving}
+            reduceMotion={reduceMotion}
+            style={styles.conversation}
+            onLeft={() => {
+              void session.startNew().then(() => {
+                setLeaving(false);
+              });
+            }}
+          >
             {session.load === "failed" ? (
-              <ChatBubble role="ai">
-                <View style={styles.retry}>
-                  <Text>{t("historyUnavailable")}</Text>
-                  <Text>
-                    <Link label={tc("retry")} onPress={session.reload} />
-                  </Text>
-                </View>
-              </ChatBubble>
+              <View style={styles.retry}>
+                <Text>{t("historyUnavailable")}</Text>
+                <Text>
+                  <Link label={tc("retry")} onPress={session.reload} />
+                </Text>
+              </View>
             ) : null}
-            {session.entries.map((entry) => (
-              <Cascade key={entry.id} reduceMotion={reduceMotion}>
-                {draw(entry)}
-              </Cascade>
-            ))}
-          </>
+            {session.entries.map(drawEntry)}
+            {session.pending ? (
+              <AiWorking
+                key={working}
+                phrases={workingPhrases[working].map((key) => t(key))}
+                reduceMotion={reduceMotion}
+              />
+            ) : null}
+          </LeaveUp>
         )}
-        {session.pending ? <TypingDots label={t("typing")} reduceMotion={reduceMotion} /> : null}
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.sm }]}>
@@ -296,10 +321,12 @@ export function AiChatScreen({
           value={text}
           onChangeText={setText}
           onSend={() => {
-            send(text);
+            send(text, "question");
           }}
           maxLength={AI_MAX_MESSAGE_CHARS}
-          disabled={session.pending || session.load === "loading"}
+          disabled={session.pending || session.load === "loading" || leaving}
+          tone="ai"
+          reduceMotion={reduceMotion}
         />
         <Text variant="meta" tone="secondary" align="center">
           {t("musicOnly")}
@@ -330,6 +357,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
   },
+  side: { width: 2 * layout.controlHeight, flexDirection: "row" },
+  actions: { justifyContent: "flex-end" },
   title: {
     flex: 1,
     flexDirection: "row",
@@ -354,6 +383,7 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     padding: layout.gutter,
   },
+  conversation: { gap: spacing.md },
   intro: { gap: spacing.sm, paddingBottom: spacing.sm },
   suggestions: { gap: spacing.sm },
   retry: { gap: spacing.xs },

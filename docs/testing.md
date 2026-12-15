@@ -158,6 +158,13 @@ a device, not even a sandbox.
   `fetch` in a service test; the HTTP client's own tests fake this same
   `http` port, including a route that never settles to prove the
   timeout; the global `fetch` appears only in the `http` adapter.
+- Reduce motion in a screen test: in jest-expo,
+  `AccessibilityInfo.isReduceMotionEnabled` is already a `jest.fn`, so
+  `jest.spyOn` returns that same function and `jest.restoreAllMocks()`
+  does not undo a `mockResolvedValue`. A screen test that changes it
+  keeps one module-level spy and sets it back to
+  `mockResolvedValue(false)` in `afterEach`, as `PlayerScreen.test.tsx`
+  and `AiChatScreen.test.tsx` do.
 - `auth`: returns a fixed token. Supabase is never imported in a test.
 - `player`: an in-memory player with a manual clock, so "30 seconds
   played" is a method call, not a wait.

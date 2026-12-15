@@ -13,10 +13,18 @@
 // - the track context and the history passed to the chat service
 // - AI text drawn as plain text: markup and a link in a reply are shown as written and nothing in the bubble is a link
 // - a refusal, an invalid reply with its retry, an unanswered one with its retry (the same message sent again), a rejected key
-// - a playlist request: the card with its cover, title, "Beatly · 10 songs", Play and Save; Play plays the found songs as one source (the ai one) and does not restart it while it plays, resuming it when paused; the card opens the unsaved playlist from its intro or its summary (not from Play or Save, nor the disabled Saved), the saved one after saving and nothing while the save is pending, and none of that asks the feedback sheet; the card's cover animates on creation and marks the card seen in the store; Save creates the playlist once and reads Saved, disabled; a failed save shows the generic error and Save again; none found draws its line and no card; rate limited draws its line and no retry; a failed resolve draws could not answer and its retry resolves again without asking the AI
+// - a playlist request: the card with its cover, title, "Beatly · 10 songs", Play and Save; Play plays the found songs as one source (the ai one) and does not restart it while it plays, resuming it when paused; the card opens the unsaved playlist from its summary (not from its intro, Play or Save, nor the disabled Saved), the saved one after saving and nothing while the save is pending, and none of that asks the feedback sheet; the card's cover animates on creation and marks the card seen in the store; Save creates the playlist once and reads Saved, disabled; a failed save shows the generic error and Save again; none found draws its line and no card; rate limited draws its line and no retry; a failed resolve draws could not answer and its retry resolves again without asking the AI
 // - the session feedback: closing after at least one AI answer asks the sheet first, once a local day (a second close the same day, with the same storage, closes at once), with no answer it closes at once; Send disabled until a mood is chosen; the comment stops at 500; Not now closes without sending; Send posts the mood, comment, AI, model, request and the last playlist's amounts, draws Thanks and then closes; a failed send still draws Thanks and no error
 // - the playlist vote stored with its message: a card read back with a stored vote draws the thanks without the thumbs and sends nothing; voting stores it and sends it once, and the reopened card draws the thanks with no second send, also when the send failed
 // - the field's limit of 500 characters and the line under it
+// - the look (issue 197): the user's message in a bubble on color.surface.bubble with radius.bubble and white text; the AI's answer, refusal, failures and the history message as plain text with no bubble; the playlist card on color.surface.raised with its hairline and radius.lg
+// - what enters: a new answer starts the words once (the whole entrance timing) and typing afterwards starts nothing; an answer read back (also one stored while the chat was closed) draws its plain string and starts no words; a new user message appears after the sent text left the field and grows (Crece), a stored one does not
+// - the send button: as tall as the field, off while empty and on with text, Despega on a send, no stop button while an answer is on its way; the field in the AI tone and at the field height
+// - the working line: the question's phrases for the field and a Song suggestion, the playlist's for a Playlist suggestion, for a playlist reply being resolved and for a resolve that is tried again
+// - the card's halo: plays once for a new card even though the cover marks it seen meanwhile, never for a card already seen, and once for a stored card never seen
+// - New conversation: the conversation leaves and then the empty state is drawn, a second press starts nothing more, the field is disabled meanwhile
+// - reduce motion: the words fade as one block, the bubble only fades, no Despega, no halo, the conversation only fades and still ends in the empty state
+// - the header: the "+" slot holds exactly one button and is as wide as the close slot
 //
 // Run with: pnpm --filter @beatly/mobile test -- AiChatScreen
 //
@@ -32,10 +40,10 @@ import type {
   ResolveTracksResult,
   StoragePort,
 } from "@beatly/core";
-import { color, layout, motion } from "@beatly/ui";
+import { color, layout, motion, radius } from "@beatly/ui";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
-import { AccessibilityInfo, BackHandler } from "react-native";
+import { AccessibilityInfo, Animated, BackHandler } from "react-native";
 
 import { i18n } from "../../../src/adapters/i18n.ts";
 import { resources } from "../../../src/i18n/resources.ts";
@@ -60,8 +68,19 @@ beforeAll(async () => {
   await i18n.changeLanguage("en");
 });
 
+// Every Animated.timing of a test, to read what started and with which config; it runs as usual.
+let timing: jest.SpiedFunction<typeof Animated.timing>;
+
+beforeEach(() => {
+  timing = jest.spyOn(Animated, "timing");
+});
+
+const reduce = jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled");
+
 afterEach(() => {
   jest.restoreAllMocks();
+  // In jest-expo the method is already a jest.fn, so the restore leaves a mockResolvedValue(true) in place.
+  reduce.mockResolvedValue(false);
 });
 
 function PlaylistsProbe() {
@@ -78,6 +97,10 @@ async function setup(
     storage?: StoragePort;
     withTrack?: boolean;
     hold?: boolean;
+    // Holds every resolve the queue of resolves does not answer, until releaseResolve.
+    holdResolve?: boolean;
+    // The system asks for reduced motion.
+    reduceMotion?: boolean;
     // Keeps the playlists list active, so a save's invalidations wait for its refetch.
     listPlaylists?: PlaylistsService["listPlaylists"];
     // The song the chat was opened about from the track menu.
@@ -91,11 +114,22 @@ async function setup(
   const queue = [...(options.outcomes ?? [])];
   const resolves = [...(options.resolves ?? [])];
   const release: { current: (outcome: AiAskOutcome) => void } = { current: () => undefined };
+  const releaseResolve: { current: (outcome: HttpOutcome<ResolveTracksResult>) => void } = {
+    current: () => undefined,
+  };
+  if (options.reduceMotion === true) {
+    reduce.mockResolvedValue(true);
+  }
   const ctx = makeCore({
-    resolveTracks: () =>
-      Promise.resolve(
-        resolves.shift() ?? ({ kind: "transport_failure", cause: "network" } as const),
-      ),
+    resolveTracks: () => {
+      const next = resolves.shift();
+      if (next === undefined && options.holdResolve === true) {
+        return new Promise<HttpOutcome<ResolveTracksResult>>((resolve) => {
+          releaseResolve.current = resolve;
+        });
+      }
+      return Promise.resolve(next ?? ({ kind: "transport_failure", cause: "network" } as const));
+    },
     ...(options.createAiPlaylist !== undefined
       ? { createAiPlaylist: options.createAiPlaylist }
       : {}),
@@ -130,14 +164,23 @@ async function setup(
       </Insets>
     </Wrapper>,
   );
-  return { ...ctx, onRequestClose, onOpenPlaylist, release };
+  if (options.reduceMotion === true) {
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
+  return { ...ctx, onRequestClose, onOpenPlaylist, release, releaseResolve };
 }
 
 const field = () => screen.getByLabelText(en.fieldLabel);
 const sendButton = () => screen.getByRole("button", { name: en.send });
+// The sent text leaves the field first, so the message is sent once the field is empty again.
 const ask = async (text: string) => {
   await fireEvent.changeText(field(), text);
   await fireEvent.press(sendButton());
+  await waitFor(() => {
+    expect(field().props.value).toBe("");
+  });
 };
 
 describe("the AI chat screen header", () => {
@@ -268,12 +311,12 @@ describe("a conversation", () => {
     });
     expect(screen.getByText(en.suggestions.lyrics)).toBeTruthy();
     expect(screen.queryByText(en.song.heading)).toBeNull();
-    expect(screen.getByLabelText(en.typing)).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: en.working.question.thinking })).toBeTruthy();
     await act(() => {
       release.current(answerOf("It is about the sea."));
     });
     await waitFor(() => {
-      expect(screen.queryByLabelText(en.typing)).toBeNull();
+      expect(screen.queryByRole("progressbar", { name: en.working.question.thinking })).toBeNull();
     });
     expect(screen.getByText("It is about the sea.")).toBeTruthy();
   });
@@ -455,7 +498,7 @@ describe("a conversation", () => {
     return ctx;
   }
 
-  it("pressing a found card outside its buttons opens the unsaved playlist by its playlistId", async () => {
+  it("pressing a found card outside its buttons opens the unsaved playlist by its playlistId, and its intro opens nothing", async () => {
     const ctx = await withCard();
     await fireEvent.press(screen.getByTestId("ai-playlist-card-open"));
     expect(ctx.onOpenPlaylist).toHaveBeenCalledTimes(1);
@@ -465,8 +508,9 @@ describe("a conversation", () => {
     };
     expect(href.pathname).toBe("/playlist-ai/[id]");
     expect(ctx.aiUnsavedPlaylists.get(href.params.id)?.title).toBe("Night drive");
+    // The intro is plain text above the card: it opens nothing.
     await fireEvent.press(screen.getByText(en.playlist.intro));
-    expect(ctx.onOpenPlaylist).toHaveBeenCalledTimes(2);
+    expect(ctx.onOpenPlaylist).toHaveBeenCalledTimes(1);
   });
 
   it("opening a card does not ask the feedback sheet and does not close the chat itself", async () => {
@@ -630,9 +674,372 @@ describe("a conversation", () => {
   });
 });
 
+describe("the motion and the look of the chat", () => {
+  const nativeRuns = (duration: number) =>
+    timing.mock.calls.filter(
+      ([, config]) => config.duration === duration && config.useNativeDriver,
+    );
+  const wordRuns = (words: number) =>
+    timing.mock.calls.filter(
+      ([, config]) =>
+        config.duration ===
+          (words - 1) * motion.aiChat.words.stagger + motion.aiChat.words.duration &&
+        !config.useNativeDriver,
+    );
+  // The nearest ancestor of a node, itself included, whose style has this background.
+  const backgroundOf = (node: ReturnType<typeof screen.getByText>, fill: string) => {
+    let current: typeof node | null = node;
+    while (current !== null) {
+      const style = flatStyle(current.props.style);
+      if (style.backgroundColor === fill) return style;
+      current = current.parent;
+    }
+    return null;
+  };
+  const storedAnswer = (text: string) => async (ctx: ReturnType<typeof makeCore>) => {
+    await ctx.aiHistory.start();
+    await ctx.aiHistory.append(1, { id: 0, role: "user", text: "an old question" }, null, null);
+    await ctx.aiHistory.append(
+      1,
+      { id: 1, role: "ai", kind: "answer", reply: { type: "answer", text } },
+      0,
+      { provider: "claude", model: "claude-sonnet-5-5" },
+    );
+  };
+  const storedPlaylist = (seen: boolean) => async (ctx: ReturnType<typeof makeCore>) => {
+    await ctx.aiHistory.start();
+    await ctx.aiHistory.append(1, { id: 0, role: "user", text: "make it" }, null, null);
+    await ctx.aiHistory.append(
+      1,
+      {
+        id: 1,
+        role: "ai",
+        kind: "playlist",
+        reply: playlistReplyOf("Night drive"),
+        playlistId: "ai-5-1",
+        origin: { prompt: "make it", provider: "claude", model: "claude-sonnet-5-5" },
+        resolution: { state: "resolved", found: songs(3), notFound: 0 },
+        vote: null,
+      },
+      0,
+      { provider: "claude", model: "claude-sonnet-5-5" },
+    );
+    ctx.aiUnsavedPlaylists.put({
+      id: "ai-5-1",
+      title: "Night drive",
+      cover: { family: "noche", hue: 5 },
+      songs: songs(3),
+    });
+    if (seen) ctx.aiUnsavedPlaylists.markSeen("ai-5-1", "card");
+  };
+
+  it("draws the user's message in a bubble on its own fill, with white text", async () => {
+    await setup({ outcomes: [answerOf("hi")] });
+    await ask("hello there");
+    const message = await screen.findByText("hello there");
+    const bubble = backgroundOf(message, color.surface.bubble);
+    expect(bubble?.borderRadius).toBe(radius.bubble);
+    expect(flatStyle(message.props.style).color).toBe(color.text.primary);
+  });
+
+  it("draws every AI message as plain text with no bubble", async () => {
+    await setup({
+      outcomes: [answerOf("an answer"), refusalOutcome, { kind: "failed", cause: "network" }],
+    });
+    await ask("one");
+    await screen.findByText("an answer");
+    await ask("two");
+    await screen.findByText(en.refusal);
+    await ask("three");
+    await screen.findByText(en.unanswered);
+    for (const text of ["an answer", en.refusal, en.unanswered]) {
+      const node = screen.getByText(text);
+      expect(backgroundOf(node, color.surface.bubble)).toBeNull();
+      expect(backgroundOf(node, color.surface.control)).toBeNull();
+    }
+  });
+
+  it("draws the history message, none found and rate limited with no bubble", async () => {
+    await setup({
+      outcomes: [playlistOutcome("Night drive"), playlistOutcome("Night drive")],
+      resolves: [resolved([], 10), { kind: "api_failure", reason: "rate_limited" }],
+    });
+    await ask("one");
+    await screen.findByText(en.playlist.none);
+    await ask("two");
+    await screen.findByText(en.playlist.rateLimited);
+    for (const text of [en.playlist.none, en.playlist.rateLimited]) {
+      expect(backgroundOf(screen.getByText(text), color.surface.bubble)).toBeNull();
+      expect(backgroundOf(screen.getByText(text), color.surface.control)).toBeNull();
+    }
+  });
+
+  it("draws the failed read message with no bubble", async () => {
+    await setup({
+      aiHistory: { last: () => Promise.resolve({ kind: "storage_failure", cause: "read" }) },
+    });
+    const message = await screen.findByText(en.historyUnavailable);
+    expect(backgroundOf(message, color.surface.bubble)).toBeNull();
+    expect(backgroundOf(message, color.surface.control)).toBeNull();
+  });
+
+  it("draws the playlist card on the raised surface with its hairline", async () => {
+    await setup({ outcomes: [playlistOutcome("Night drive")], resolves: [resolved(songs(3))] });
+    await ask("a playlist");
+    const card = flatStyle((await screen.findByTestId("ai-playlist-card")).props.style);
+    expect(card.backgroundColor).toBe(color.surface.raised);
+    expect(card.borderColor).toBe(color.surface.border);
+    expect(card.borderRadius).toBe(radius.lg);
+  });
+
+  it("starts the words of a new answer once, and typing afterwards starts nothing", async () => {
+    await setup({ outcomes: [answerOf("It is about the sea.")] });
+    await ask("tell me");
+    await screen.findByText("It is about the sea.");
+    expect(wordRuns(5)).toHaveLength(1);
+    await fireEvent.changeText(field(), "more");
+    await fireEvent.changeText(field(), "more text");
+    expect(wordRuns(5)).toHaveLength(1);
+  });
+
+  it("draws an answer read back, also one stored while the chat was closed, as its plain string with no words", async () => {
+    await setup({ seed: storedAnswer("an old answer given late") });
+    const text = await screen.findByText("an old answer given late");
+    expect(text.props.children).toBe("an old answer given late");
+    expect(wordRuns(5)).toHaveLength(0);
+    expect(nativeRuns(motion.aiChat.grow.duration)).toHaveLength(0);
+  });
+
+  it("shows the sent text leaving first, and then grows the new bubble; a stored one does not grow", async () => {
+    await setup({ outcomes: [answerOf("hi")], seed: storedAnswer("an old answer") });
+    await screen.findByText("an old question");
+    expect(nativeRuns(motion.aiChat.grow.duration)).toHaveLength(0);
+    await fireEvent.changeText(field(), "hello again");
+    await fireEvent.press(sendButton());
+    expect(screen.queryByText("hello again")).toBeNull();
+    expect(nativeRuns(motion.duration.fast).some(([, config]) => config.toValue === 1)).toBe(true);
+    expect(await screen.findByText("hello again")).toBeTruthy();
+    expect(nativeRuns(motion.aiChat.grow.duration)).toHaveLength(1);
+  });
+
+  it("keeps the send button as tall as the field, off while empty, and plays Despega on a send", async () => {
+    await setup({ outcomes: [answerOf("hi")] });
+    const box = flatStyle(screen.getByTestId("message-field-box").props.style);
+    expect(box.height).toBe(layout.fieldHeight);
+    expect(sendButton()).toHaveStyle({ width: layout.fieldHeight, height: layout.fieldHeight });
+    expect(sendButton()).toBeDisabled();
+    await fireEvent.changeText(field(), "hello");
+    expect(sendButton()).toBeEnabled();
+    await fireEvent.press(sendButton());
+    await waitFor(() => {
+      expect(
+        timing.mock.calls.some(([, config]) => config.toValue === motion.aiChat.launch.scale),
+      ).toBe(true);
+    });
+    await screen.findByText("hi");
+  });
+
+  it("draws no stop button while an answer is on its way", async () => {
+    await setup({ hold: true });
+    await ask("hello");
+    expect(screen.queryByRole("button", { name: /stop/i })).toBeNull();
+    expect(sendButton()).toBeDisabled();
+  });
+
+  it("turns the field's border to the AI's focus color on focus", async () => {
+    await setup();
+    await fireEvent(field(), "focus");
+    expect(
+      timing.mock.calls.some(
+        ([, config]) =>
+          config.toValue === 1 &&
+          config.duration === motion.duration.fast &&
+          !config.useNativeDriver,
+      ),
+    ).toBe(true);
+  });
+
+  it("draws the question's phrases for the field and for a Song suggestion", async () => {
+    await setup({ hold: true, withTrack: true });
+    await fireEvent.press(
+      screen.getByRole("button", { name: `${en.tags.song}, ${en.suggestions.lyrics}` }),
+    );
+    expect(screen.getByRole("progressbar", { name: en.working.question.thinking })).toBeTruthy();
+  });
+
+  it("draws the question's phrases for the typed text", async () => {
+    await setup({ hold: true });
+    await ask("hello");
+    expect(screen.getByRole("progressbar", { name: en.working.question.thinking })).toBeTruthy();
+  });
+
+  it("draws the playlist's phrases for a Playlist suggestion", async () => {
+    await setup({ hold: true });
+    await fireEvent.press(
+      screen.getByRole("button", { name: `${en.tags.playlist}, ${en.suggestions.workout}` }),
+    );
+    expect(screen.getByRole("progressbar", { name: en.working.playlist.vibe })).toBeTruthy();
+  });
+
+  it("switches to the playlist's phrases while a playlist reply is resolved, and back to the card", async () => {
+    const ctx = await setup({ outcomes: [playlistOutcome("Night drive")], holdResolve: true });
+    await ask("hello");
+    await waitFor(() => {
+      expect(screen.getByRole("progressbar", { name: en.working.playlist.vibe })).toBeTruthy();
+    });
+    await act(() => {
+      ctx.releaseResolve.current(resolved(songs(3)));
+    });
+    expect(await screen.findByTestId("ai-playlist-card")).toBeTruthy();
+    expect(screen.queryByRole("progressbar", { name: en.working.playlist.vibe })).toBeNull();
+  });
+
+  it("draws the playlist's phrases while a failed resolve is tried again", async () => {
+    const ctx = await setup({
+      outcomes: [playlistOutcome("Night drive")],
+      resolves: [{ kind: "api_failure", reason: "upstream_error" }],
+      holdResolve: true,
+    });
+    await ask("hello");
+    await screen.findByText(en.unanswered);
+    await fireEvent.press(screen.getByRole("link", { name: resources.en.common.retry }));
+    expect(await screen.findByRole("progressbar", { name: en.working.playlist.vibe })).toBeTruthy();
+    await act(() => {
+      ctx.releaseResolve.current(resolved(songs(3)));
+    });
+    expect(await screen.findByTestId("ai-playlist-card")).toBeTruthy();
+  });
+
+  it("plays the halo and the cover entrance once for a card first shown after a retried resolve", async () => {
+    const ctx = await setup({
+      outcomes: [playlistOutcome("Night drive")],
+      resolves: [{ kind: "api_failure", reason: "upstream_error" }],
+      holdResolve: true,
+    });
+    await ask("hello");
+    await screen.findByText(en.unanswered);
+    await fireEvent.press(screen.getByRole("link", { name: resources.en.common.retry }));
+    await screen.findByRole("progressbar", { name: en.working.playlist.vibe });
+    await act(() => {
+      ctx.releaseResolve.current(resolved(songs(3)));
+    });
+    await screen.findByTestId("ai-playlist-card");
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-playlist-card-halo")).toBeTruthy();
+    });
+    const halo = timing.mock.calls.filter(
+      ([, config]) =>
+        config.duration === motion.aiChat.halo.duration &&
+        config.delay === motion.aiChat.halo.delay,
+    );
+    expect(halo).toHaveLength(1);
+    await fireEvent.press(screen.getByTestId("ai-playlist-card-open"));
+    const href = ctx.onOpenPlaylist.mock.calls[0]?.[0] as { params: { id: string } };
+    await waitFor(() => {
+      expect(ctx.aiUnsavedPlaylists.get(href.params.id)?.seen.card).toBe(true);
+    });
+  });
+
+  it("plays the halo of a new card once, even though the cover marks it seen meanwhile", async () => {
+    await setup({ outcomes: [playlistOutcome("Night drive")], resolves: [resolved(songs(3))] });
+    await ask("a playlist");
+    await screen.findByTestId("ai-playlist-card");
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-playlist-card-halo")).toBeTruthy();
+    });
+    const halo = timing.mock.calls.filter(
+      ([, config]) =>
+        config.duration === motion.aiChat.halo.duration &&
+        config.delay === motion.aiChat.halo.delay,
+    );
+    expect(halo).toHaveLength(1);
+  });
+
+  it("plays no halo for a card read back after it was seen", async () => {
+    await setup({ seed: storedPlaylist(true) });
+    await screen.findByTestId("ai-playlist-card");
+    expect(screen.queryByTestId("ai-playlist-card-halo")).toBeNull();
+    expect(
+      timing.mock.calls.filter(([, config]) => config.duration === motion.aiChat.halo.duration),
+    ).toHaveLength(0);
+  });
+
+  it("plays the halo of a stored card that was never seen", async () => {
+    await setup({ seed: storedPlaylist(false) });
+    await screen.findByTestId("ai-playlist-card");
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-playlist-card-halo")).toBeTruthy();
+    });
+  });
+
+  it("makes the conversation leave on New conversation and then draws the empty state", async () => {
+    const ctx = await setup({ outcomes: [answerOf("hi")] });
+    await ask("hello");
+    await screen.findByText("hi");
+    await fireEvent.press(screen.getByRole("button", { name: en.newConversation }));
+    expect(nativeRuns(motion.aiChat.leave)).toHaveLength(1);
+    expect(screen.getByText("hello")).toBeTruthy();
+    expect(field().props.editable).toBe(false);
+    await fireEvent.press(screen.getByRole("button", { name: en.newConversation }));
+    expect(nativeRuns(motion.aiChat.leave)).toHaveLength(1);
+    expect(await screen.findByText(en.general.heading)).toBeTruthy();
+    expect(screen.queryByText("hello")).toBeNull();
+    expect(ctx.aiHistory.start).toHaveBeenCalledTimes(2);
+    await waitFor(() => {
+      expect(field().props.editable).toBe(true);
+    });
+  });
+
+  it("gives the header's right slot one button and the width of the left slot", async () => {
+    await setup();
+    const actions = screen.getByTestId("ai-chat-header-actions");
+    expect(within(actions).getAllByRole("button")).toHaveLength(1);
+    expect(within(actions).getByRole("button", { name: en.newConversation })).toBeTruthy();
+    const side = flatStyle(actions.props.style);
+    expect(side.width).toBe(2 * layout.controlHeight);
+    const left = screen.getByRole("button", { name: en.close }).parent;
+    expect(flatStyle(left?.props.style).width).toBe(2 * layout.controlHeight);
+  });
+
+  describe("with reduce motion", () => {
+    it("fades the words as one block and starts no word timing", async () => {
+      await setup({ outcomes: [answerOf("It is about the sea.")], reduceMotion: true });
+      await ask("tell me");
+      await screen.findByText("It is about the sea.");
+      expect(wordRuns(5)).toHaveLength(0);
+      expect(nativeRuns(motion.detailCascade.duration).length).toBeGreaterThan(0);
+    });
+
+    it("only fades the bubble, plays no Despega and no halo", async () => {
+      await setup({
+        outcomes: [playlistOutcome("Night drive")],
+        resolves: [resolved(songs(3))],
+        reduceMotion: true,
+      });
+      await ask("a playlist");
+      await screen.findByTestId("ai-playlist-card");
+      expect(nativeRuns(motion.duration.base).length).toBeGreaterThan(0);
+      expect(nativeRuns(motion.aiChat.grow.duration)).toHaveLength(0);
+      expect(
+        timing.mock.calls.some(([, config]) => config.toValue === motion.aiChat.launch.scale),
+      ).toBe(false);
+      expect(screen.queryByTestId("ai-playlist-card-halo")).toBeNull();
+    });
+
+    it("only fades the conversation out and still ends in the empty state", async () => {
+      await setup({ outcomes: [answerOf("hi")], reduceMotion: true });
+      await ask("hello");
+      await screen.findByText("hi");
+      await fireEvent.press(screen.getByRole("button", { name: en.newConversation }));
+      expect(nativeRuns(motion.aiChat.leave)).toHaveLength(1);
+      expect(await screen.findByText(en.general.heading)).toBeTruthy();
+    });
+  });
+});
+
 describe("the session feedback sheet", () => {
   beforeEach(() => {
-    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
+    reduce.mockResolvedValue(true);
   });
 
   const closeChat = () => fireEvent.press(screen.getByRole("button", { name: en.close }));
