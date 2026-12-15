@@ -9,7 +9,7 @@
 // - at rest without animate: one Text whose only child is the string, typography.body, color.text.primary, maxFontScale, not selectable and with no links
 // - animate: one timing of (words - 1) * motion.aiChat.words.stagger + motion.aiChat.words.duration off the native driver; at 0 ms every word is color.surface.base, words move to the end color staggered apart, words at rest are one plain string, and at the end the only child is the plain string
 // - the text, spaces and line breaks included, is the same at every step (the wrapping of plain text), and it stays one accessible text
-// - a 300-word text never has more than ceil(duration / stagger) + 2 children at any sampled time
+// - a short answer keeps the token stagger and its uncapped total; 26 words end at 1475 ms, 27 are capped to motion.aiChat.words.maxTotal; a 300-word text ends at maxTotal with its last word at color.text.primary and the plain string, and never has more than ceil(duration / shrunk stagger) + 2 children at any sampled time
 // - a re-render with new props starts no second timing
 // - the end color is color.text.primary
 // - reduce motion: no spans, one opacity timing over motion.detailCascade.duration on the native driver; turning it on during the run draws the text at rest and starts no second timing
@@ -160,12 +160,47 @@ describe("WordReveal", () => {
   it("keeps few children at any time for a long text", async () => {
     const long = Array.from({ length: 300 }, (_, k) => `w${String(k)}`).join(" ");
     await render(reveal(long, true));
-    const limit = Math.ceil(words.duration / words.stagger) + 2;
-    for (const ms of [0, 50, 500, 3000, 6000]) {
+    const limit = Math.ceil(words.duration / ((words.maxTotal - words.duration) / 299)) + 2;
+    for (const ms of [0, 50, 400, 500, 500]) {
       await advance(ms);
       expect(parts().length).toBeLessThanOrEqual(limit);
       expect(joined()).toBe(long);
     }
+  });
+
+  const numbered = (n: number) => Array.from({ length: n }, (_, k) => `w${String(k)}`).join(" ");
+
+  it("keeps the token stagger and the uncapped total up to the boundary", async () => {
+    await render(reveal(numbered(26), true));
+    expect(timing.mock.calls[0]?.[1]).toMatchObject({ toValue: 1475, duration: 1475 });
+    await advance(words.stagger + 1);
+    // Word 0 is mid fade, word 1 just started: stagger 45 apart.
+    const started = parts().filter(
+      (part) => part.color !== undefined && part.color !== color.surface.base,
+    );
+    expect(started.length).toBe(2);
+  });
+
+  it("caps the total at maxTotal from 27 words", async () => {
+    await render(reveal(numbered(27), true));
+    expect(timing.mock.calls[0]?.[1]).toMatchObject({
+      toValue: words.maxTotal,
+      duration: words.maxTotal,
+    });
+  });
+
+  it("ends a 300-word answer at 1500 ms with the last word at the end color and the plain string", async () => {
+    const long = numbered(300);
+    await render(reveal(long, true));
+    expect(timing.mock.calls[0]?.[1]).toMatchObject({ toValue: 1500, duration: 1500 });
+    await advance(1450);
+    const last = parts().find((part) => part.text.startsWith("w299"));
+    expect(last?.color).not.toBe(color.text.primary);
+    await advance(49);
+    const nearEnd = parts().find((part) => part.text.startsWith("w299"));
+    expect(nearEnd?.color).not.toBe(color.surface.base);
+    await advance(1);
+    expect(screen.getByText(long).props.children).toBe(long);
   });
 
   it("starts no second timing on a re-render", async () => {

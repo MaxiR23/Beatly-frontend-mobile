@@ -1,4 +1,4 @@
-// INFO: the AI's text in the chat, plain text on the background at the full width of its container (typography.body, color.text.primary, no selection and no links), and its entrance: with animate, each word fades in from color.surface.base to color.text.primary, motion.aiChat.words.stagger ms after the previous one, each over motion.aiChat.words.duration on motion.easing.enter (a nested Text span cannot take an opacity, and the text sits on color.surface.base, so the color fade looks the same). The prop is read at mount and a later flip never replays it. Once the entrance started, any re-run of it (a reduce motion flip either way, fast refresh, a remount of the effect such as StrictMode's, which the app does not use) draws the text at rest and never restarts it. It stays ONE Text for assistive technology and the wrapping is that of the plain text (the same characters, only the color of spans changes): words already at rest are one plain string and words not yet started are one span, so at most about motion.aiChat.words.duration / motion.aiChat.words.stagger words are spans at once, and when the entrance ends the Text holds the plain string. The clock is one Animated.Value on the JS driver (a color cannot run on the native one) that re-renders once per frame while it runs. Under reduce motion the whole text fades in as one block over motion.detailCascade.duration on the native driver, and a flip to reduce motion during the run draws the text at rest.
+// INFO: the AI's text in the chat, plain text on the background at the full width of its container (typography.body, color.text.primary, no selection and no links), and its entrance: with animate, each word fades in from color.surface.base to color.text.primary, motion.aiChat.words.stagger ms after the previous one (shrunk when the whole entrance would pass motion.aiChat.words.maxTotal: the stagger is then (maxTotal - duration) / (words - 1), so the last word ends at maxTotal), each over motion.aiChat.words.duration on motion.easing.enter (a nested Text span cannot take an opacity, and the text sits on color.surface.base, so the color fade looks the same). The prop is read at mount and a later flip never replays it. Once the entrance started, any re-run of it (a reduce motion flip either way, fast refresh, a remount of the effect such as StrictMode's, which the app does not use) draws the text at rest and never restarts it. It stays ONE Text for assistive technology and the wrapping is that of the plain text (the same characters, only the color of spans changes): words already at rest are one plain string and words not yet started are one span, so at most about motion.aiChat.words.duration / the stagger in use words are spans at once (about 8 with the token stagger, about 91 for 300 words, whose stagger shrinks to maxTotal's), and when the entrance ends the Text holds the plain string. The clock is one Animated.Value on the JS driver (a color cannot run on the native one) that re-renders once per frame while it runs. Under reduce motion the whole text fades in as one block over motion.detailCascade.duration on the native driver, and a flip to reduce motion during the run draws the text at rest.
 import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, StyleSheet, Text as NativeText } from "react-native";
 
@@ -44,7 +44,11 @@ export function WordReveal({ text, animate, reduceMotion, testID }: WordRevealPr
   const [play] = useState(() => animate);
   const units = unitsOf(text);
   const count = units.filter((unit) => unit.index >= 0).length;
-  const total = (count - 1) * words.stagger + words.duration;
+  const stagger =
+    count > 1
+      ? Math.min(words.stagger, (words.maxTotal - words.duration) / (count - 1))
+      : words.stagger;
+  const total = Math.min((count - 1) * stagger + words.duration, words.maxTotal);
   const [elapsed, setElapsed] = useState(0);
   const [done, setDone] = useState(() => !play || count === 0);
   const [fade] = useState(() => new Animated.Value(play && reduceMotion ? 0 : 1));
@@ -92,7 +96,7 @@ export function WordReveal({ text, animate, reduceMotion, testID }: WordRevealPr
   }, [play, reduceMotion, done, count, total, fade]);
 
   const running = play && !done && !reduceMotion;
-  const progressOf = (unit: Unit) => (elapsed - unit.index * words.stagger) / words.duration;
+  const progressOf = (unit: Unit) => (elapsed - unit.index * stagger) / words.duration;
   const body = () => {
     if (!running) return text;
     const rest = units.filter((unit) => unit.index < 0 || progressOf(unit) >= 1);
