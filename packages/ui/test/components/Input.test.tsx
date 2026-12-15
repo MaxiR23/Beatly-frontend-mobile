@@ -13,6 +13,7 @@
 // - maxLength passes through to the text entry on both platforms, and is absent when not passed
 // - autoCorrect, autoComplete off and textContentType none pass through to the entry on both platforms, and are absent when not passed
 // - the prefix is drawn before the entry and is not part of its value
+// - iOS: the single-line box is layout.fieldHeight (minHeight, and the entry's padding, line and border add up to it); Android: minHeight layout.fieldHeightAndroid; the entry's text is typography.field on both
 // - iOS: the label above, the box on the card surface, no outline overlay, no animation
 // - iOS: the error is drawn by ErrorText, announced once when it appears or changes and again on a new errorAttempt, never on every render or when it goes away, and is the text entry's accessibilityHint; Android does not announce and keeps the alert role and polite live region
 // - Android: the outline with radius.xs corners and no fill; the label resting inside and raised onto the outline on focus or with text; Animated.timing on the native driver for motion.duration.fast; no animation under reduce motion; the focused outline in border.widthFocused and the accent; the error color on outline and label and the error under the field; the label as accessible name and the error announced; the eye, multiline and the prefix
@@ -57,13 +58,45 @@ function labelTextColor(): unknown {
   return flatStyle(text.props.style as StyleProp<TextStyle>).color;
 }
 
-const restTop = (layout.controlHeight - typography.body.lineHeight) / 2;
-const raisedShift = -(restTop + typography.body.lineHeight / 2);
-const raisedScale = typography.meta.fontSize / typography.body.fontSize;
+const restTop = (layout.fieldHeightAndroid - typography.field.lineHeight) / 2;
+const raisedShift = -(restTop + typography.field.lineHeight / 2);
+const raisedScale = typography.meta.fontSize / typography.field.fontSize;
 const label = () => screen.getByTestId("input-label", { includeHiddenElements: true });
 const outline = () => screen.getByTestId("input-outline");
 
 const reveal = { show: "Show", hide: "Hide" };
+
+describe("Input field size", () => {
+  it("draws the iOS single-line box at layout.fieldHeight with typography.field text", async () => {
+    await render(<Input reduceMotion={false} label="Name" value="a" onChangeText={jest.fn()} />);
+    const entry = flatStyle(screen.getByLabelText("Name").props.style);
+    expect(entry.fontSize).toBe(typography.field.fontSize);
+    expect(entry.lineHeight).toBe(typography.field.lineHeight);
+    expect(
+      (entry.paddingVertical as number) * 2 + typography.field.lineHeight + 2 * border.width,
+    ).toBe(layout.fieldHeight);
+    const box = screen.getByLabelText("Name").parent;
+    expect(box).not.toBeNull();
+    expect(flat(box as { props: { style?: unknown } }).minHeight).toBe(layout.fieldHeight);
+  });
+
+  it("keeps spacing.md padding on a multiline iOS entry", async () => {
+    await render(
+      <Input reduceMotion={false} label="Name" value="a" onChangeText={jest.fn()} multiline />,
+    );
+    expect(flat(screen.getByLabelText("Name")).paddingVertical).toBe(spacing.md);
+  });
+
+  it("draws the Android box at layout.fieldHeightAndroid with typography.field text", async () => {
+    Platform.OS = "android";
+    await render(<Input reduceMotion={false} label="Name" value="a" onChangeText={jest.fn()} />);
+    const entry = flatStyle(screen.getByLabelText("Name").props.style);
+    expect(entry.fontSize).toBe(typography.field.fontSize);
+    expect(entry.paddingVertical).toBe(spacing.md);
+    const box = screen.getByTestId("input-outline").parent;
+    expect(flat(box as { props: { style?: unknown } }).minHeight).toBe(layout.fieldHeightAndroid);
+  });
+});
 
 describe("Input", () => {
   it("starts hidden and shows the entry when the eye is pressed", async () => {

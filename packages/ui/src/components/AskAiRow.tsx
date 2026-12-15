@@ -1,4 +1,4 @@
-// INFO: the track menu's highlighted AI row: a badge with the AI's gradient and sparkles, a title over a subtitle, on a violet fill. With animate (and not under reduce motion) it plays its first-time animation once, from motion.aiIntro, all on the native driver: the icon spins in and settles, a shine crosses the badge, a violet ring pulses out of it twice, three small stars twinkle at its corners and the fill rises to a peak and settles; onAnimationStart is called as it starts, and the animation runs to its end even if animate turns false meanwhile (the caller marks it seen). Without animate, or under reduce motion, everything rests: no ring, no shine, no stars, the resting fill. The Android ripple is replaced by the iOS fade so the pulse ring is not clipped.
+// INFO: the track menu's highlighted AI row: the AI's mark (AiMark, row size), a title over a subtitle, on the Glaciar fill. With animate (and not under reduce motion) it plays its first-time animation once, from motion.aiIntro, all on the native driver: the icon spins in and settles, a shine crosses the badge, a cool ring pulses out of it twice, three small stars twinkle at its corners and the fill rises to a peak and settles; onAnimationStart is called as it starts, and the animation runs to its end even if animate turns false meanwhile (the caller marks it seen). Without animate, or under reduce motion, everything rests: no ring, no shine, no stars, the resting fill. The Android ripple is replaced by the iOS fade so the pulse ring is not clipped.
 import { useEffect, useState } from "react";
 import { Animated, Easing, Pressable, StyleSheet, View } from "react-native";
 
@@ -6,8 +6,8 @@ import { color } from "../tokens/color.ts";
 import { motion } from "../tokens/motion.ts";
 import { radius } from "../tokens/radius.ts";
 import { layout, spacing } from "../tokens/spacing.ts";
+import { AiMark } from "./AiMark.tsx";
 import { FillPath, GradientFill } from "./GradientFill.tsx";
-import { Icon } from "./Icon.tsx";
 import { Text } from "./Text.tsx";
 import { pressFeedback } from "./pressFeedback.ts";
 
@@ -170,62 +170,59 @@ export function AskAiRow({
             ]}
           />
         ) : null}
-        <View style={styles.badge}>
-          <GradientFill direction="diagonal" colors={color.ai.badge} />
-          {playing ? (
-            <Animated.View
-              testID="ask-ai-shine"
-              style={[
-                styles.shine,
-                {
-                  width: bandWidth,
-                  transform: [
-                    {
-                      translateX: shine.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [intro.shine.from * bandWidth, intro.shine.to * bandWidth],
-                      }),
-                    },
-                    { skewX: `${String(intro.shine.skew)}deg` },
-                  ],
-                },
-              ]}
-            >
-              <GradientFill
-                angle={90}
-                colorStops={color.ai.shine.map((stop, index) => ({
-                  color: stop,
-                  offset: SHINE_STOPS[index] ?? 0,
-                }))}
-              />
-            </Animated.View>
-          ) : null}
-          <Animated.View
-            testID="ask-ai-icon"
-            style={{
-              opacity: pop.interpolate({
-                inputRange: [intro.pop.at[0], intro.pop.at[1], intro.pop.at[3]],
-                outputRange: [0, 1, 1],
-              }),
-              transform: [
-                {
-                  scale: pop.interpolate({
-                    inputRange: [...intro.pop.at],
-                    outputRange: [...intro.pop.scales],
-                  }),
-                },
-                {
-                  rotate: pop.interpolate({
-                    inputRange: [...intro.pop.at],
-                    outputRange: intro.pop.rotations.map((degrees) => `${String(degrees)}deg`),
-                  }),
-                },
-              ],
-            }}
-          >
-            <Icon name="sparkles" size="sm" />
-          </Animated.View>
-        </View>
+        <AiMark
+          size="row"
+          overlay={
+            playing ? (
+              <Animated.View
+                testID="ask-ai-shine"
+                style={[
+                  styles.shine,
+                  {
+                    width: bandWidth,
+                    transform: [
+                      {
+                        translateX: shine.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [intro.shine.from * bandWidth, intro.shine.to * bandWidth],
+                        }),
+                      },
+                      { skewX: `${String(intro.shine.skew)}deg` },
+                    ],
+                  },
+                ]}
+              >
+                <GradientFill
+                  angle={90}
+                  colorStops={color.ai.shine.map((stop, index) => ({
+                    color: stop,
+                    offset: SHINE_STOPS[index] ?? 0,
+                  }))}
+                />
+              </Animated.View>
+            ) : null
+          }
+          sparkleStyle={{
+            opacity: pop.interpolate({
+              inputRange: [intro.pop.at[0], intro.pop.at[1], intro.pop.at[3]],
+              outputRange: [0, 1, 1],
+            }),
+            transform: [
+              {
+                scale: pop.interpolate({
+                  inputRange: [...intro.pop.at],
+                  outputRange: [...intro.pop.scales],
+                }),
+              },
+              {
+                rotate: pop.interpolate({
+                  inputRange: [...intro.pop.at],
+                  outputRange: intro.pop.rotations.map((degrees) => `${String(degrees)}deg`),
+                }),
+              },
+            ],
+          }}
+        />
         {playing
           ? layout.aiStars.map(({ size, ...corner }, index) => {
               const twinkle = twinkles[index];
@@ -287,13 +284,7 @@ const styles = StyleSheet.create({
   fillClip: { ...StyleSheet.absoluteFill, borderRadius: radius.md, overflow: "hidden" },
   fill: StyleSheet.absoluteFill,
   badgeSlot: { width: layout.aiRowBadge, height: layout.aiRowBadge },
-  badge: {
-    ...StyleSheet.absoluteFill,
-    borderRadius: radius.sm,
-    overflow: "hidden",
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  badge: { ...StyleSheet.absoluteFill, borderRadius: radius.sm },
   shine: { position: "absolute", top: 0, bottom: 0, left: 0 },
   star: { position: "absolute" },
   text: { flex: 1, gap: spacing.xxs },

@@ -12,10 +12,10 @@ API returns. An album card opens the album; pressing a song plays the songs from
 
 - Header: `layout.gutter` on the sides, `spacing.sm` vertical, the title in `typography.title`
   and the account avatar (`AccountButton`) at the end. It is drawn in every state.
-- Search bar (`SearchBar`): `layout.gutter` on the sides, `spacing.sm` below, `layout.controlHeight`
-  tall, `radius.full`, `color.surface.card` with a `border.width` border in `color.surface.border`.
-  A `search` icon in `icon.size.md` and `color.text.tertiary`, the text in `typography.body`, and a
-  clear `IconButton` (`layout.controlHeight` square) while there is text.
+- Search bar (`SearchBar`): `layout.gutter` on the sides, `spacing.sm` below, `layout.fieldHeight`
+  tall (`layout.fieldHeightAndroid` on Android), `radius.full`, `color.surface.card` with a `border.width` border in `color.surface.border`.
+  A `search` icon in `icon.size.md` and `color.text.tertiary`, the text in `typography.field`, and a
+  clear `IconButton` (`field`, the field's height square) while there is text.
 - Recent header: the `RowSection` title (`layout.gutter` on the sides, `spacing.md` under it, no vertical padding above), `typography.section` and a
   `Link` "Clear all" (also drawn under the error state of the recents).
 - Recent row (`RecentRow`): `layout.gutter` at the start, `spacing.xs` at the end, `layout.gap`

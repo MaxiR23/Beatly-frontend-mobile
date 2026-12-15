@@ -9,6 +9,7 @@
 // - the plain default, the primary variant box, the primaryCompact variant, the disabled state, the selected toggle states and their glyph tone, the busy indicator, the press
 // - the glyph size by default, by variant and by iconSize, and the filled glyph
 // - the narrow button: layout.iconButtonNarrow wide at the control height
+// - the field button: squared to layout.fieldHeight on iOS and layout.fieldHeightAndroid on Android; without it the box stays layout.controlHeight
 // - androidPress fade: on Android no ripple and the fade while pressed; without it the round ripple
 //
 // Run with: pnpm --filter @beatly/ui test -- IconButton
@@ -226,5 +227,22 @@ describe("IconButton", () => {
     await render(<IconButton icon="x" accessibilityLabel="Close" onPress={onPress} />);
     await fireEvent.press(screen.getByRole("button", { name: "Close" }));
     expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it("squares the box to the text field's height with field", async () => {
+    await render(<IconButton icon="x" accessibilityLabel="Clear" field onPress={jest.fn()} />);
+    expect(screen.getByRole("button", { name: "Clear" })).toHaveStyle({
+      width: layout.fieldHeight,
+      height: layout.fieldHeight,
+    });
+  });
+
+  it("squares the box to the Android field height with field on Android", async () => {
+    Platform.OS = "android";
+    await render(<IconButton icon="x" accessibilityLabel="Clear" field onPress={jest.fn()} />);
+    expect(screen.getByRole("button", { name: "Clear" })).toHaveStyle({
+      width: layout.fieldHeightAndroid,
+      height: layout.fieldHeightAndroid,
+    });
   });
 });
