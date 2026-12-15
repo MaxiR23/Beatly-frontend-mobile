@@ -1,4 +1,4 @@
-// INFO: motion tokens: the duration scale, the easing of a surface entering and leaving the screen, the one spring used app-wide, the opacity a pressed control drops to, the scale a paused player cover drops to, the scale the player drops to behind the open sheet, the scale a control enters from, the detail play button's fade, shrink and scale-in durations, the now playing bars' fall, loop periods and static heights, the points the sheet handle rises in each bounce of its nudge, the thresholds of the vertical drag (the player's close, the sheet's open and close), the speed and rest of a scrolling title, the edge zone and speed of a reorder list's auto-scroll, the scroll each detail header layer takes to fade, the scale the hero cover shrinks to, the share of a fade the top bar leads by, the chat's typing dots, the AI working line's spinner, phrases and shine, the track menu's AI row first-time animation, the detail entry cascade's duration, stagger, offset, first row step and post-navigation delay, how long a brief notice stays, how long each onboarding phrase stays, the logo's lowest bar scale and each bar's period, and how long a picture loaded from the network fades in.
+// INFO: motion tokens: the duration scale, the easing of a surface entering and leaving the screen, the one spring used app-wide, the opacity a pressed control drops to, the scale a paused player cover drops to, the scale the player drops to behind the open sheet, the scale a control enters from, the detail play button's fade, shrink and scale-in durations, the now playing bars' fall, loop periods and static heights, the points the sheet handle rises in each bounce of its nudge, the thresholds of the vertical drag (the player's close, the sheet's open and close), the speed and rest of a scrolling title, the edge zone and speed of a reorder list's auto-scroll, the scroll each detail header layer takes to fade, the scale the hero cover shrinks to, the share of a fade the top bar leads by, the AI chat's words (and the longest their entrance takes), bubble growth, sent text, send button, card halo and leave, the AI working line's spinner, phrases and shine, the track menu's AI row first-time animation, the detail entry cascade's duration, stagger, offset, first row step and post-navigation delay, how long a brief notice stays, how long each onboarding phrase stays, the logo's lowest bar scale and each bar's period, and how long a picture loaded from the network fades in.
 export const motion = {
   duration: {
     fast: 150,
@@ -79,8 +79,27 @@ export const motion = {
     // Must stay <= 1: above 1 the bar and the floating buttons would both take touches at once.
     barLead: 0.5,
   },
-  // The chat's typing dots: each dot's loop period, the delay between one dot and the next, the points it rises at the top of its loop and the opacity it rests at.
-  typing: { period: 1100, stagger: 150, rise: 3, restOpacity: 0.25 },
+  aiChat: {
+    // Each word of a new AI answer: the start of one word to the next, and how long each fades. The whole entrance never takes longer than maxTotal ms: past that, the stagger shrinks to (maxTotal - duration) / (words - 1).
+    words: { stagger: 45, duration: 350, maxTotal: 1500 },
+    // Crece: the user's new bubble grows from its bottom right corner from this scale, over this duration, on this bezier.
+    grow: { from: 0.6, duration: 350, easing: [0.2, 1.1, 0.4, 1] },
+    // Points the sent text rises as it leaves the field (over motion.duration.fast, motion.easing.exit).
+    textOut: 6,
+    // Despega: the send button presses to scale over press ms (deepest at peakAt of it, motion.easing.enter); its arrow leaves upward travel points fading out by turnAt of motion.duration.slow and comes back from travel points below, on easing.
+    launch: {
+      scale: 0.88,
+      press: 220,
+      peakAt: 0.4,
+      travel: 16,
+      turnAt: 0.45,
+      easing: [0.3, 0, 0.2, 1],
+    },
+    // Respira: the new playlist card's halo and focus border appear and fade once, after delay, over duration, peaking at peakAt, on easing.
+    halo: { delay: 200, duration: 1800, peakAt: 0.4, easing: [0.42, 0, 0.58, 1] },
+    // Milliseconds the conversation takes to leave on New conversation (rising motion.detailCascade.offset, motion.easing.exit).
+    leave: 200,
+  },
   // The AI's working line (AiWorking): the spinner's tick count and the period of one turn (it steps one tick every period / ticks ms), the opacity ramp of its ticks around the circle, how long each phrase stays before the next, and the shine: its duration, the band's width as a share of the line and the band's left edge travelling from `from` to `to` line widths.
   aiWorking: {
     ticks: 8,

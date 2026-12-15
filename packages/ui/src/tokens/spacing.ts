@@ -1,7 +1,7 @@
 // INFO: spacing tokens, a multiples-of-four scale (and an explicit zero), plus the layout
 // constants (gutter, gap, hitSlop, control height, field height (iOS and Android), text area height, and the carousel card,
 // avatar, creator mark and its gap, profile avatar, tab item, chip (and the Android chip), the Android tab indicator, the status strip's height, the Android switch's track and thumb sizes, genre bar, row cover (and the Android track menu header cover), the Android action row height, detail hero cover, the detail hero wash's extension,
-// track-number column, the choice row of a picker sheet, the AI chat's typing dot, mark, the AI working spinner's ticks, the track menu's AI row badge and stars, suggestion tag column and bubble width, now playing bar width, large and medium play button, the detail play pill's width, the side buttons' stacking value, seek bar and sheet handle sizes (iOS and Android) and the Android modal sheet handle zone and width, and the skeleton bar widths, row count and card count, the seed photo of a recommendation section, the logo's bar geometry and the side of a welcome photo, the narrow icon button's width and the player's side inset).
+// track-number column, the choice row of a picker sheet, the AI chat's mark, the AI working spinner's ticks, the track menu's AI row badge and stars, suggestion tag column and bubble width, now playing bar width, large and medium play button, the detail play pill's width, the side buttons' stacking value, seek bar and sheet handle sizes (iOS and Android) and the Android modal sheet handle zone and width, and the skeleton bar widths, row count and card count, the seed photo of a recommendation section, the logo's bar geometry and the side of a welcome photo, the narrow icon button's width and the player's side inset).
 export const spacing = {
   // An explicit zero gap where a native container would otherwise apply a system default.
   none: 0,
@@ -59,8 +59,6 @@ export const layout = {
   switchThumbOnAndroid: 24,
   // Side of the Android switch thumb while pressed (Material 3 switch).
   switchThumbPressedAndroid: 28,
-  // Side of one typing dot of the AI chat.
-  typingDot: 7,
   // Side of the AI's mark in the chat header.
   aiMark: 26,
   // Side of the badge of the track menu's AI row, and the three twinkling stars around it (side and offset from the badge's edges; negative reaches outside).
@@ -74,11 +72,10 @@ export const layout = {
   aiTicks: { units: 24, width: 2.2, from: 2.5, to: 7 },
   // Minimum width of the tag column of a chat suggestion, so the labels line up.
   aiTag: 64,
-  // Widest a chat bubble gets, as a share of the list's width: the user's and the AI's.
-  bubbleShare: { user: 0.8, ai: 0.85 },
-  // Side of the cover on an AI playlist's result card in the chat, and the card's width as a share of the list's width.
+  // Widest the user's chat bubble gets, as a share of the list's width.
+  bubbleShare: { user: 0.8 },
+  // Side of the cover on an AI playlist's result card in the chat.
   aiResultCover: 132,
-  aiResultShare: 0.88,
   // Height of a mood tile of the AI session feedback sheet (ChoiceTile).
   moodTile: 84,
   genreBarWidth: 6,

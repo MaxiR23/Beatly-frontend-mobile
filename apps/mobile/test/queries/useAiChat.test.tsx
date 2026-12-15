@@ -9,6 +9,7 @@
 // - an answer, a playlist and a refusal drawn as AI entries after the user's, hadReply true once any reply came back
 // - an invalid reply, a key the AI rejected (or none stored), a failed request and a storage failure drawn as their own AI entries, hadReply staying false
 // - the history sent holds only the exchanges that got a reply: a request that failed is not in it, the new message and the track context go with every ask
+// - resolving: true (with pending) while a playlist reply is resolved and while resolveAgain resolves, false once the entry is drawn, and never set for an answer or a refusal; no state set after the hook unmounted
 // - a playlist reply resolved before it is drawn (typing meanwhile), its entry holding the found songs, the not found count and the origin (prompt, AI, model); found [] kept as a resolved entry; rate_limited and any other failure as their own resolutions; resolveAgain resolving the same tracks without asking the AI; a playlist reply counting as a reply and entering the history even when the resolve fails
 // - a resolved playlist with songs put in core's in-memory store of unsaved playlists under its entry's playlistId with its title, cover and songs only (also after a successful resolveAgain), nothing put for a none-found, rate limited or failed resolve, and the store kept when the hook unmounts, nothing of the unsaved playlist written to the storage
 // - lastOrigin following the last reply of any type (the user's request, the AI and the model), null until one comes
@@ -310,6 +311,60 @@ describe("useAiChatSession", () => {
       expect(view.result.current.pending).toBe(false);
     });
     expect(view.result.current.entries).toHaveLength(2);
+  });
+
+  it("reports resolving while a playlist reply resolves and while resolveAgain resolves, never for an answer", async () => {
+    const held: { current: (outcome: HttpOutcome<ResolveTracksResult>) => void } = {
+      current: () => undefined,
+    };
+    const queue = [playlistOutcome("Night drive"), answerOf("just an answer"), refusalOutcome];
+    const ctx = makeCore({
+      aiAsk: () =>
+        Promise.resolve(queue.shift() ?? ({ kind: "failed", cause: "network" } as const)),
+      resolveTracks: () =>
+        new Promise((resolve) => {
+          held.current = resolve;
+        }),
+    });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <Wrapper core={ctx.core}>{children}</Wrapper>
+    );
+    const view = await renderHook(() => useAiChatSession(null), { wrapper });
+    await waitFor(() => {
+      expect(view.result.current.load).toBe("ready");
+    });
+    expect(view.result.current.resolving).toBe(false);
+    await act(() => {
+      view.result.current.send("A night drive");
+    });
+    await waitFor(() => {
+      expect(view.result.current.resolving).toBe(true);
+    });
+    expect(view.result.current.pending).toBe(true);
+    await act(() => {
+      held.current({ kind: "transport_failure", cause: "timeout" });
+    });
+    await waitFor(() => {
+      expect(view.result.current.pending).toBe(false);
+    });
+    expect(view.result.current.resolving).toBe(false);
+    const failed = view.result.current.entries[1];
+    await act(() => {
+      void view.result.current.resolveAgain(failed?.id ?? -1);
+    });
+    expect(view.result.current.resolving).toBe(true);
+    expect(view.result.current.pending).toBe(true);
+    await act(() => {
+      held.current(resolved(songs(3)));
+    });
+    await waitFor(() => {
+      expect(view.result.current.pending).toBe(false);
+    });
+    expect(view.result.current.resolving).toBe(false);
+    await sendAndWait(view, "an answer please");
+    expect(view.result.current.resolving).toBe(false);
+    await sendAndWait(view, "capital of France");
+    expect(view.result.current.resolving).toBe(false);
   });
 
   it("found [] gives a resolved entry with no songs", async () => {

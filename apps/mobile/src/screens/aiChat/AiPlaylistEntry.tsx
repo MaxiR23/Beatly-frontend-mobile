@@ -1,5 +1,5 @@
-// INFO: one AI playlist reply of the chat, by how its songs resolved: found at least one (the result card: the family cover entering the first time the card is drawn (a seen state kept per playlist and place), the title, "Beatly · N songs" with N the songs found, Play, which plays the found songs as one source (the unsaved "ai" one, or the saved playlist once saved) the way the playlist screen's button does: it starts when that source is not the playing one, resumes it when paused and does nothing while it plays, so the queue is never restarted, Save, which creates the playlist once and then reads Saved (also across openings: a card read back from the database reads Saved from the store, and Save is then ignored), a failed save drawing the generic error with Save again, and the card itself, which opens the unsaved playlist's screen, or the saved one, except while the save is on its way; the card's footer is the feedback line, or its thanks when the vote is stored), found none (an expected empty, a plain AI message with no card and no retry), rate limited (a plain message and no retry, because a retry would spend the user's quota and fail for up to an hour), or failed (the could not answer message with its retry, which resolves the same tracks again). Each entry holds its own save mutation, so each card has its own pending, saved and error.
-import { AiCover, AiPlaylistCard, ChatBubble, ErrorText, Link, Text } from "@beatly/ui/native";
+// INFO: one AI playlist reply of the chat, by how its songs resolved: found at least one (the result card: the family cover entering the first time the card is drawn (a seen state kept per playlist and place, read only once the playlist has found songs, so a card first drawn after Retry still enters and glows once; the card's halo plays with that same first entrance and never again), the title, "Beatly · N songs" with N the songs found, Play, which plays the found songs as one source (the unsaved "ai" one, or the saved playlist once saved) the way the playlist screen's button does: it starts when that source is not the playing one, resumes it when paused and does nothing while it plays, so the queue is never restarted, Save, which creates the playlist once and then reads Saved (also across openings: a card read back from the database reads Saved from the store, and Save is then ignored), a failed save drawing the generic error with Save again, and the card itself, which opens the unsaved playlist's screen, or the saved one, except while the save is on its way; the card's footer is the feedback line, or its thanks when the vote is stored), found none (an expected empty, a plain AI message with no card or bubble and no retry), rate limited (a plain message and no retry, because a retry would spend the user's quota and fail for up to an hour), or failed (the could not answer message with its retry, which resolves the same tracks again). Each entry holds its own save mutation, so each card has its own pending, saved and error.
+import { AiCover, AiPlaylistCard, ErrorText, Link, Text } from "@beatly/ui/native";
 import { layout, spacing } from "@beatly/ui";
 import { StyleSheet, View } from "react-native";
 
@@ -35,7 +35,11 @@ export function AiPlaylistEntry({ entry, onResolveAgain, onVote, onOpen }: AiPla
   const playback = usePlaybackActions();
   const save = useSaveAiPlaylist();
   const { reply, resolution } = entry;
-  const entrance = useAiCoverAnimation({ kind: "unsaved", id: entry.playlistId }, "card");
+  const hasCard = resolution.state === "resolved" && resolution.found.length > 0;
+  const entrance = useAiCoverAnimation(
+    hasCard ? { kind: "unsaved", id: entry.playlistId } : null,
+    "card",
+  );
   // One source for the card and the screen: the unsaved playlist, or the saved one once saved.
   const storeSavedId = useAiSavedId(entry.playlistId);
   const savedId = save.data?.id ?? storeSavedId;
@@ -46,31 +50,21 @@ export function AiPlaylistEntry({ entry, onResolveAgain, onVote, onOpen }: AiPla
   const listState = useListPlayback(source.kind, source.id);
 
   if (resolution.state === "rate_limited") {
-    return (
-      <ChatBubble role="ai">
-        <Text>{t("playlist.rateLimited")}</Text>
-      </ChatBubble>
-    );
+    return <Text>{t("playlist.rateLimited")}</Text>;
   }
   if (resolution.state === "failed") {
     return (
-      <ChatBubble role="ai">
-        <View style={styles.retry}>
-          <Text>{t("unanswered")}</Text>
-          <Text>
-            <Link label={tc("retry")} onPress={onResolveAgain} />
-          </Text>
-        </View>
-      </ChatBubble>
+      <View style={styles.retry}>
+        <Text>{t("unanswered")}</Text>
+        <Text>
+          <Link label={tc("retry")} onPress={onResolveAgain} />
+        </Text>
+      </View>
     );
   }
   const { found } = resolution;
   if (found.length === 0) {
-    return (
-      <ChatBubble role="ai">
-        <Text>{t("playlist.none")}</Text>
-      </ChatBubble>
-    );
+    return <Text>{t("playlist.none")}</Text>;
   }
 
   // The cover waits for the seen read (a memory read), so it never mounts with the wrong start value.
@@ -79,6 +73,8 @@ export function AiPlaylistEntry({ entry, onResolveAgain, onVote, onOpen }: AiPla
   return (
     <AiPlaylistCard
       testID="ai-playlist-card"
+      halo={entrance.animate}
+      reduceMotion={reduceMotion}
       intro={t("playlist.intro")}
       cover={
         <AiCover

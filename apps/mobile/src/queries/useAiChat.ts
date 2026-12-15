@@ -1,4 +1,4 @@
-// INFO: one chat session over the AI chat service. The conversation is stored in the local database through core.aiHistory (ADR 039 (i)): on mount the hook reads the newest one and continues it, the question and the place of its answer are stored when the question is sent (the answer's place reads as unanswered until the answer fills it), and the answer is stored in that place whenever it lands, and "New conversation" starts an empty one while the previous stays stored; this hook's state holds what is drawn: the messages, whether an answer is on its way, whether the conversation is being read or failed to read, and whether the AI has answered at all in this opening and where the last answer came from (the user's request, the AI and the model, for the session feedback). Nothing goes through TanStack Query (a query or a mutation keeps its data and variables in its cache past the screen) and nothing is logged here; a failed write is logged by the service and never blocks the chat. An answer that lands after the chat was closed is still resolved (a playlist) and stored in its place, never drawn, and a late playlist goes to the unsaved store only when its place was still there (a retry, Delete history or sign out remove it). The playlist vote is stored with its message and marked on the drawn entry. A found playlist's title, cover and songs also go to core's store of unsaved AI playlists (ADR 039 (h)). The history sent to the AI holds only the exchanges that got a reply (a playlist reply included, whatever its resolve answered), read back from the database on a reopening; a request that failed is not part of it. A playlist reply is resolved against the Beatly API before it is drawn, and a failed resolve is retried without asking the AI again; the resolve is not a query because its answer is no-store. An outcome of the service is drawn as an AI entry, never its message.
+// INFO: one chat session over the AI chat service. The conversation is stored in the local database through core.aiHistory (ADR 039 (i)): on mount the hook reads the newest one and continues it, the question and the place of its answer are stored when the question is sent (the answer's place reads as unanswered until the answer fills it), and the answer is stored in that place whenever it lands, and "New conversation" starts an empty one while the previous stays stored; this hook's state holds what is drawn: the messages, whether an answer is on its way and whether a playlist reply is being resolved, whether the conversation is being read or failed to read, and whether the AI has answered at all in this opening and where the last answer came from (the user's request, the AI and the model, for the session feedback). Nothing goes through TanStack Query (a query or a mutation keeps its data and variables in its cache past the screen) and nothing is logged here; a failed write is logged by the service and never blocks the chat. An answer that lands after the chat was closed is still resolved (a playlist) and stored in its place, never drawn, and a late playlist goes to the unsaved store only when its place was still there (a retry, Delete history or sign out remove it). The playlist vote is stored with its message and marked on the drawn entry. A found playlist's title, cover and songs also go to core's store of unsaved AI playlists (ADR 039 (h)). The history sent to the AI holds only the exchanges that got a reply (a playlist reply included, whatever its resolve answered), read back from the database on a reopening; a request that failed is not part of it. A playlist reply is resolved against the Beatly API before it is drawn, and a failed resolve is retried without asking the AI again; the resolve is not a query because its answer is no-store. An outcome of the service is drawn as an AI entry, never its message.
 import type {
   AiAskOutcome,
   AiChatMessage,
@@ -57,6 +57,7 @@ export function useAiChatSession(context: AiTrackContext | null) {
   const [entries, setEntries] = useState<readonly ChatEntry[]>([]);
   const [history, setHistory] = useState<readonly AiChatMessage[]>([]);
   const [pending, setPending] = useState(false);
+  const [resolving, setResolving] = useState(false);
   const [hadReply, setHadReply] = useState(false);
   const [lastOrigin, setLastOrigin] = useState<AiPlaylistOrigin | null>(null);
   const [load, setLoad] = useState<"loading" | "failed" | "ready">("loading");
@@ -183,6 +184,7 @@ export function useAiChatSession(context: AiTrackContext | null) {
     let resolution: AiResolution | null = null;
     const playlistId = `ai-${String(stored?.createdAt ?? openedTime)}-${String(answerId)}`;
     if (reply.type === "playlist") {
+      if (!late) setResolving(true);
       resolution = resolutionOf(await ai.resolveTracks(reply.tracks));
       late = isClosed();
       if (!late) keep(playlistId, reply, resolution);
@@ -205,6 +207,7 @@ export function useAiChatSession(context: AiTrackContext | null) {
       inFlight.current = false;
       setEntries((current) => [...current, entry]);
       setPending(false);
+      setResolving(false);
     }
     const filled = reserved
       ? await aiHistory.fill(stored.id, entry, userId, {
@@ -261,6 +264,7 @@ export function useAiChatSession(context: AiTrackContext | null) {
     if (target.resolution.state !== "failed") return;
     inFlight.current = true;
     setPending(true);
+    setResolving(true);
     const tracks: readonly AiTrack[] = target.reply.tracks;
     const resolution = resolutionOf(await ai.resolveTracks(tracks));
     if (isClosed()) return;
@@ -274,6 +278,7 @@ export function useAiChatSession(context: AiTrackContext | null) {
       ),
     );
     setPending(false);
+    setResolving(false);
     const stored = conversation.current;
     if (stored !== null) await aiHistory.setResolution(stored.id, entryId, resolution);
   }
@@ -311,6 +316,7 @@ export function useAiChatSession(context: AiTrackContext | null) {
   return {
     entries,
     pending,
+    resolving,
     hadReply,
     lastOrigin,
     openedAt,
