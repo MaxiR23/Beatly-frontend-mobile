@@ -6,7 +6,7 @@
 // - AiChatScreen
 //
 // What is covered:
-// - the header: the close arrow calling onRequestClose and "Early Beta"; the Android back doing the same
+// - the header: the AI's mark (AiMark) beside the title, the close arrow calling onRequestClose and "Early Beta"; the Android back doing the same
 // - with a track loaded: "Now playing" with its line, the bars in the AI's accent, the song heading and subheading and the four labelled suggestions in order, the song placeholder; with none: no card and the general set and placeholder
 // - opened about a song from the track menu: "About this song", that song as context and its suggestions, the menu subheading, the bars only while it is the loaded one
 // - a suggestion sending its translated label, the user's bubble, the typing indicator with its label while an answer is on its way, the answer bubble, the message field sending and clearing
@@ -32,7 +32,7 @@ import type {
   ResolveTracksResult,
   StoragePort,
 } from "@beatly/core";
-import { color, motion } from "@beatly/ui";
+import { color, layout, motion } from "@beatly/ui";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { AccessibilityInfo, BackHandler } from "react-native";
@@ -146,6 +146,15 @@ describe("the AI chat screen header", () => {
     expect(screen.getByText(en.title)).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: en.close }));
     expect(onRequestClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws the AI's mark beside the title", async () => {
+    await setup();
+    const mark = screen.getByTestId("ai-mark", { includeHiddenElements: true });
+    expect(flatStyle(mark.props.style)).toMatchObject({
+      width: layout.aiMark,
+      height: layout.aiMark,
+    });
   });
 
   it("closes with the Android back button", async () => {

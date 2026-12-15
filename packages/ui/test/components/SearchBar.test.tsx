@@ -8,15 +8,25 @@
 // What is covered:
 // - The clear button appears only with text and empties it
 // - The keyboard's submit calls onSubmit
+// - The field is layout.fieldHeight high on iOS and layout.fieldHeightAndroid on Android, its text is typography.field and the clear button is squared to the same height
 //
 // Run with: pnpm --filter @beatly/ui test -- SearchBar
 //
 // SEE: packages/ui/src/components/SearchBar.tsx
 
-import { describe, expect, it, jest } from "@jest/globals";
+import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
+import { Platform } from "react-native";
+
 import { SearchBar } from "../../src/components/SearchBar.tsx";
+import { layout } from "../../src/tokens/spacing.ts";
+import { typography } from "../../src/tokens/typography.ts";
+import { flatStyle } from "../helpers/flatStyle.ts";
+
+afterEach(() => {
+  Platform.OS = "ios";
+});
 
 function bar(value: string, onChangeText = jest.fn(), onSubmit = jest.fn()) {
   return (
@@ -49,5 +59,24 @@ describe("SearchBar", () => {
     await render(bar("abc", jest.fn(), onSubmit));
     await fireEvent(screen.getByLabelText("Search field"), "submitEditing");
     expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws the field at the iOS field height with typography.field text and a squared clear button", async () => {
+    await render(bar("abc"));
+    const input = screen.getByLabelText("Search field");
+    expect(flatStyle(input.props.style).fontSize).toBe(typography.field.fontSize);
+    expect(flatStyle(input.parent?.props.style).height).toBe(layout.fieldHeight);
+    const clear = screen.getByRole("button", { name: "Clear" });
+    expect(flatStyle(clear.props.style).height).toBe(layout.fieldHeight);
+    expect(flatStyle(clear.props.style).width).toBe(layout.fieldHeight);
+  });
+
+  it("draws the field at the Android field height", async () => {
+    Platform.OS = "android";
+    await render(bar("abc"));
+    const input = screen.getByLabelText("Search field");
+    expect(flatStyle(input.parent?.props.style).height).toBe(layout.fieldHeightAndroid);
+    const clear = screen.getByRole("button", { name: "Clear" });
+    expect(flatStyle(clear.props.style).height).toBe(layout.fieldHeightAndroid);
   });
 });

@@ -6,8 +6,9 @@
 // - AiCover
 //
 // What is covered:
-// - the title at 12% and "Beatly" at 7% of the size, in the family's ink, bold, the title up to three lines, the cover labelled with its title
-// - the hue shifting the background and shape colors and never the text (the dark ink of verano included)
+// - the title at 8% of the size, line height 1.15, weight 700, letter spacing -0.01 em, up to two lines, in the family's ink, inset 7% from the left, right and bottom; the cover labelled with its title
+// - the Beatly bars logo top left: five rounded rects of layout.logoBars' geometry in one svg (viewBox in logo units, the same at every size, none rounded to a pixel) in a 7% by 10.6% box at 7% from the left and 6% from the top, in the ink at 0.9, labelled "Beatly", no "Beatly" text drawn
+// - the hue shifting the background and shape colors and never the ink of the title or the logo (the dark ink of verano included)
 // - all eight families drawing their background gradient at their own angle and stops
 // - at rest from the first frame (opacity 1, no animation) when it does not animate
 // - the entrance: one clock of the family's total on the native driver, onEntered once when it ends and not when it is stopped; the energia line on the JS driver and only in energia
@@ -86,6 +87,7 @@ const element = (
   family: AiCoverFamily,
   options: {
     hue?: number;
+    size?: number;
     animate?: boolean;
     reduceMotion?: boolean;
     onEntered?: () => void;
@@ -96,7 +98,7 @@ const element = (
     hue={options.hue ?? 0}
     title="Rap americano"
     mark="Beatly"
-    size={SIZE}
+    size={options.size ?? SIZE}
     animate={options.animate ?? false}
     reduceMotion={options.reduceMotion ?? false}
     {...(options.onEntered ? { onEntered: options.onEntered } : {})}
@@ -117,23 +119,80 @@ function lastTitle() {
   if (!title) throw new Error("no title drawn");
   return title;
 }
+// The logo's box holds one svg; the last cover rendered is the one asked.
+function logoSvg() {
+  const [svg] = nodesWithProp(
+    screen.getAllByTestId("ai-cover-logo", hidden).at(-1)?.children,
+    "vbWidth",
+  );
+  if (!svg) throw new Error("no logo svg");
+  return svg;
+}
+
+function logoRects() {
+  return nodesWithProp(logoSvg().children, "rx");
+}
 const style = (node: { props: { style?: unknown } }) =>
   StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) as Record<string, unknown>;
 
 describe("AiCover text", () => {
-  it("draws the title at 12% and the mark at 7% of the size in bold and the family's ink", async () => {
+  it("draws the title at 8% of the size, weight 700, line height 1.15, letter spacing -0.01 em and up to two lines in the family's ink", async () => {
     await render(element("calma"));
     const title = style(screen.getByText("Rap americano", hidden));
-    const mark = style(screen.getByText("Beatly", hidden));
     expect(title).toMatchObject({
-      fontSize: SIZE * 0.12,
-      lineHeight: SIZE * 0.12 * 1.05,
-      fontWeight: "800",
+      fontSize: SIZE * 0.08,
+      lineHeight: SIZE * 0.08 * 1.15,
+      fontWeight: "700",
+      letterSpacing: SIZE * 0.08 * -0.01,
       color: "#ffffff",
     });
-    expect(mark).toMatchObject({ fontSize: SIZE * 0.07, fontWeight: "800", color: "#ffffff" });
-    expect(screen.getByText("Rap americano", hidden).props.numberOfLines).toBe(3);
-    expect(screen.getByText("Beatly", hidden).props.numberOfLines).toBe(1);
+    expect(screen.getByText("Rap americano", hidden).props.numberOfLines).toBe(2);
+    expect(style(titleBox())).toMatchObject({
+      left: SIZE * 0.07,
+      right: SIZE * 0.07,
+      bottom: SIZE * 0.07,
+    });
+  });
+
+  it("signs the cover with the five bars of the logo in the ink, top left", async () => {
+    await render(element("calma"));
+    const rects = logoRects();
+    expect(rects).toHaveLength(5);
+    [4, 36, 60, 28, 4].forEach((length, index) => {
+      const rect = rects[index];
+      if (!rect) throw new Error("missing bar");
+      expect(rect.props).toMatchObject({
+        matrix: [1, 0, 0, 1, index * 15, (100 - (length + 6)) / 2],
+        width: 6,
+        height: length + 6,
+        rx: 3,
+        fill: { type: 0, payload: argb("#ffffff") >>> 0 },
+      });
+    });
+    expect(logoSvg().props).toMatchObject({ vbWidth: 66, vbHeight: 100 });
+    const box = screen.getByTestId("ai-cover-logo", hidden);
+    expect(style(box)).toMatchObject({
+      left: SIZE * 0.07,
+      top: SIZE * 0.06,
+      width: SIZE * 0.07,
+      height: SIZE * 0.106,
+      opacity: 0.9,
+    });
+    expect(box.props.accessibilityLabel).toBe("Beatly");
+    expect(screen.queryByText("Beatly", hidden)).toBeNull();
+  });
+
+  it("draws all five bars at size 40 with the same viewBox and rects as at the large size", async () => {
+    await render(element("calma", { size: 40 }));
+    const small = logoRects().map((rect) => rect.props);
+    expect(small).toHaveLength(5);
+    expect(logoSvg().props).toMatchObject({ vbWidth: 66, vbHeight: 100 });
+    expect(style(screen.getByTestId("ai-cover-logo", hidden))).toMatchObject({
+      width: 40 * 0.07,
+      height: 40 * 0.106,
+    });
+    await render(element("calma"));
+    expect(logoRects().map((rect) => rect.props)).toEqual(small);
   });
 
   it("is one element labelled with its title, with the drawing hidden from assistive technology", async () => {
@@ -145,7 +204,9 @@ describe("AiCover text", () => {
   it("keeps the ink when the hue shifts, the dark ink of verano included", async () => {
     await render(element("verano", { hue: 25 }));
     expect(style(screen.getByText("Rap americano", hidden)).color).toBe("#1a1a1a");
-    expect(style(screen.getByText("Beatly", hidden)).color).toBe("#1a1a1a");
+    for (const rect of logoRects()) {
+      expect(rect.props.fill).toEqual({ type: 0, payload: argb("#1a1a1a") >>> 0 });
+    }
     await render(element("energia", { hue: -30 }));
     expect(style(lastTitle()).color).toBe("#ffffff");
   });
@@ -210,7 +271,7 @@ describe("AiCover at rest", () => {
     await render(element(family));
     expect(timing).not.toHaveBeenCalled();
     expect(style(titleBox()).opacity).toBe(1);
-    expect(style(screen.getByText("Beatly", hidden)).opacity).toBe(1);
+    expect(style(screen.getByTestId("ai-cover-logo", hidden)).opacity).toBe(0.9);
   });
 });
 
@@ -228,6 +289,7 @@ describe("AiCover entrance", () => {
       });
       // The text starts hidden.
       expect(style(titleBox()).opacity).toBe(0);
+      expect(style(screen.getByTestId("ai-cover-logo", hidden)).opacity).toBe(0);
       expect(onEntered).not.toHaveBeenCalled();
       await act(() => {
         clock?.done?.({ finished: true });

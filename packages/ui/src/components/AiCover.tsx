@@ -1,11 +1,11 @@
-// INFO: the cover of an AI playlist, drawn without images from its family, its hue shift and its title: the family's gradient and shapes (aiCover tokens), "Beatly" top left and the title at the bottom in the family's ink. The hue shifts the colors of the background and the shapes only, never the text. `size` is the cover's side; the text and every shape are shares of it. animate && !reduceMotion plays the family's entrance (one timeline on the native driver, the energia line on the JS driver) and then calls onEntered; animate && reduceMotion fades the whole cover in over aiCover.reducedFade; !animate is at rest from the first frame, which lists use.
+// INFO: the cover of an AI playlist, drawn without images from its family, its hue shift and its title: the family's gradient and shapes (aiCover tokens), the Beatly bars logo top left (layout.logoBars drawn as one LogoBars svg scaled to its box, static, in the ink at aiCover.logo.opacity, labelled with mark) and the title at the bottom in the family's ink. The hue shifts the colors of the background and the shapes only, never the ink of the title or the logo. `size` is the cover's side; the text and every shape are shares of it. animate && !reduceMotion plays the family's entrance (one timeline on the native driver, the energia line on the JS driver) and then calls onEntered; animate && reduceMotion fades the whole cover in over aiCover.reducedFade; !animate is at rest from the first frame, which lists use.
 import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 
 import { aiCover, type AiCoverFamily } from "../tokens/aiCover.ts";
 import { color } from "../tokens/color.ts";
 import { radius } from "../tokens/radius.ts";
-import { GradientFill, StrokePath } from "./GradientFill.tsx";
+import { GradientFill, LogoBars, StrokePath } from "./GradientFill.tsx";
 import { clearAlpha, rotateHue } from "./hueShift.ts";
 
 interface AiCoverProps {
@@ -13,7 +13,7 @@ interface AiCoverProps {
   // Degrees, -30 to 30, as the AI chose.
   hue: number;
   title: string;
-  // The translated "Beatly".
+  // The translated "Beatly": the logo's accessibility label.
   mark: string;
   size: number;
   animate: boolean;
@@ -544,6 +544,7 @@ export function AiCover({
   const inset = size * text.insetShare;
   const titleEnter = aiCover.titleEnter;
   const markEnter = aiCover.markEnter;
+  const { logo } = aiCover;
 
   return (
     <Animated.View
@@ -591,22 +592,20 @@ export function AiCover({
         {family === "melancolia" ? <Melancolia scene={scene} /> : null}
         {family === "calle" ? <Calle scene={scene} /> : null}
         {family === "verano" ? <Verano scene={scene} /> : null}
-        <Animated.Text
-          allowFontScaling={false}
-          numberOfLines={1}
+        <Animated.View
+          testID="ai-cover-logo"
+          accessibilityLabel={mark}
           style={{
             position: "absolute",
             left: inset,
-            top: inset,
-            fontSize: size * text.markShare,
-            fontWeight: text.weight,
-            letterSpacing: size * text.markShare * text.markLetterSpacing,
-            color: spec.ink,
-            opacity: span(scene, markEnter.delay, markEnter.duration, [0, 1]),
+            top: size * logo.topShare,
+            width: size * logo.widthShare,
+            height: size * logo.heightShare,
+            opacity: span(scene, markEnter.delay, markEnter.duration, [0, logo.opacity]),
           }}
         >
-          {mark}
-        </Animated.Text>
+          <LogoBars color={spec.ink} />
+        </Animated.View>
         <Animated.View
           onLayout={(event: LayoutChangeEvent) => {
             setTitleHeight(event.nativeEvent.layout.height);
@@ -637,6 +636,7 @@ export function AiCover({
               fontSize,
               lineHeight: fontSize * text.lineHeight,
               fontWeight: text.weight,
+              letterSpacing: fontSize * text.letterSpacing,
               color: spec.ink,
             }}
           >
