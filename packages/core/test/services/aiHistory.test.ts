@@ -7,8 +7,11 @@
 // - start: a new empty conversation while the previous stays stored; the first one of an empty database; a write failure
 // - append: the AI and the model of the last reply on the conversation; a null AI with no reply; a write failure
 // - removeAnswers and setResolution: only the failed answers of that message; the new resolution; nothing changed when there is no failed answer; a write failure
+// - reserve: the question and its answer's place stored together, read back as unanswered with Retry; a retry reserves only the place; a write failure that stores neither row; a place already taken
+// - fill: the reserved place replaced by each kind of late answer and read back identical; a later message left untouched; the place left unanswered after a restart; false and nothing written when a retry, clear or an earlier fill took the place; a write failure
+// - setVote: no vote until one is stored; up and each down reason read back; a stored vote never replaced; a message that is not a playlist unchanged; the vote kept when its send to the backend fails; a write failure; two schema failures of the read
 // - usage: the conversations with messages and the UTF-8 bytes of every text column; zero for an empty history; a read failure
-// - clear: the three tables and the unsaved store emptied, the likes kept; an empty history; a write failure that keeps the rows
+// - clear: the three tables (votes included) and the unsaved store emptied, the likes kept; an empty history; a write failure that keeps the rows
 // - the AI is sent only the last 10 messages of a longer stored conversation
 // - the key never reaches the database or the log
 //
@@ -26,11 +29,14 @@ import { migrate, type MigrateOutcome } from "../../src/db/migrations.ts";
 import type { AiHistoryEntry } from "../../src/domain/aiHistory.ts";
 import type { AiReply } from "../../src/domain/aiReply.ts";
 import type { SearchSong } from "../../src/domain/search.ts";
+import { createHttpClient } from "../../src/http/client.ts";
+import { createAiService } from "../../src/services/ai.ts";
 import { createAiChatService, type AiChatMessage } from "../../src/services/aiChat.ts";
 import { createAiHistoryService } from "../../src/services/aiHistory.ts";
 import { AI_SELECTION_KEY } from "../../src/services/aiKey.ts";
 import { createAiUnsavedPlaylists } from "../../src/services/aiUnsavedPlaylists.ts";
 import { createFakeAiKeyStore } from "../fakes/aiKeyStore.ts";
+import { createFakeAuth } from "../fakes/auth.ts";
 import { createFakeDb } from "../fakes/db.ts";
 import { createFakeHttp } from "../fakes/http.ts";
 import { createFakeLog } from "../fakes/log.ts";
@@ -99,12 +105,17 @@ async function store(
 }
 
 const user = (id: number, text: string): AiHistoryEntry => ({ id, role: "user", text });
+const userMsg = (id: number, text: string): Extract<AiHistoryEntry, { role: "user" }> => ({
+  id,
+  role: "user",
+  text,
+});
 const playlistEntry = (
   id: number,
   playlistId: string,
   prompt: string,
   resolution: Extract<AiHistoryEntry, { kind: "playlist" }>["resolution"],
-): AiHistoryEntry => ({
+): Extract<AiHistoryEntry, { kind: "playlist" }> => ({
   id,
   role: "ai",
   kind: "playlist",
@@ -112,6 +123,7 @@ const playlistEntry = (
   playlistId,
   origin: { prompt, provider: "claude", model: "claude-sonnet-5-5" },
   resolution,
+  vote: null,
 });
 
 describe("last", () => {
@@ -304,6 +316,305 @@ describe("append", () => {
   });
 });
 
+const aiRows = (db: Setup["db"], where = "1 = 1") =>
+  db.raw.prepare(`SELECT * FROM ai_messages WHERE ${where} ORDER BY seq`).all();
+
+async function entriesOfLast(history: Setup["history"]) {
+  const read = await history.last();
+  if (read.kind !== "success" || read.data === null) throw new Error("no conversation");
+  return read.data;
+}
+
+describe("reserve", () => {
+  it("stores the question and reserves its answer's place, read back as unanswered with Retry", async () => {
+    const { history } = await setup();
+    const id = await newConversation(history);
+    expect(await history.reserve(id, userMsg(0, "hi"), { seq: 1, forSeq: 0 })).toEqual({
+      kind: "success",
+      data: null,
+    });
+    const read = await entriesOfLast(history);
+    expect(read.entries).toEqual([
+      { id: 0, role: "user", text: "hi" },
+      { id: 1, role: "ai", kind: "unanswered", forId: 0 },
+    ]);
+    expect(read.history).toEqual([]);
+  });
+
+  it("a retry reserves only the answer's place", async () => {
+    const { history, db } = await setup();
+    const id = await newConversation(history);
+    await store(history, id, user(0, "hi"), null);
+    expect(await history.reserve(id, null, { seq: 1, forSeq: 0 })).toEqual({
+      kind: "success",
+      data: null,
+    });
+    expect(aiRows(db)).toHaveLength(2);
+    expect((await entriesOfLast(history)).entries[1]).toEqual({
+      id: 1,
+      role: "ai",
+      kind: "unanswered",
+      forId: 0,
+    });
+  });
+
+  it("returns a write failure and stores neither row when the transaction rejects", async () => {
+    const { history, db } = await setup();
+    const id = await newConversation(history);
+    db.fail("transaction");
+    expect(await history.reserve(id, userMsg(0, "hi"), { seq: 1, forSeq: 0 })).toEqual({
+      kind: "storage_failure",
+      cause: "write",
+    });
+    expect(aiRows(db)).toHaveLength(0);
+  });
+
+  it("returns a write failure when the place is already taken", async () => {
+    const { history, db } = await setup();
+    const id = await newConversation(history);
+    await history.reserve(id, userMsg(0, "hi"), { seq: 1, forSeq: 0 });
+    const before = aiRows(db);
+    expect(await history.reserve(id, userMsg(2, "again"), { seq: 1, forSeq: 2 })).toEqual({
+      kind: "storage_failure",
+      cause: "write",
+    });
+    expect(aiRows(db)).toEqual(before);
+  });
+});
+
+const lateAnswers: [string, Exclude<AiHistoryEntry, { role: "user" }>][] = [
+  ["answer", { id: 1, role: "ai", kind: "answer", reply: answer }],
+  [
+    "playlist resolved",
+    playlistEntry(1, "ai-1000-1", "hi", {
+      state: "resolved",
+      found: [song("t1")],
+      notFound: 9,
+    }),
+  ],
+  ["playlist failed", playlistEntry(1, "ai-1000-1", "hi", { state: "failed" })],
+  ["playlist rate limited", playlistEntry(1, "ai-1000-1", "hi", { state: "rate_limited" })],
+  ["refusal", { id: 1, role: "ai", kind: "refusal", forId: 0 }],
+  ["invalid", { id: 1, role: "ai", kind: "invalid", forId: 0 }],
+  ["key_rejected", { id: 1, role: "ai", kind: "key_rejected", forId: 0 }],
+  ["unanswered", { id: 1, role: "ai", kind: "unanswered", forId: 0 }],
+];
+
+describe("fill", () => {
+  async function reserved() {
+    const ctx = await setup();
+    const id = await newConversation(ctx.history);
+    await ctx.history.reserve(id, userMsg(0, "hi"), { seq: 1, forSeq: 0 });
+    return { ...ctx, id };
+  }
+
+  it.each(lateAnswers)(
+    "fills the reserved place with %s and reads it back identical",
+    async (_name, entry) => {
+      const { history, id } = await reserved();
+      const hasReply = "reply" in entry || entry.kind === "refusal";
+      expect(await history.fill(id, entry, 0, hasReply ? BY : null)).toEqual({
+        kind: "success",
+        data: true,
+      });
+      const read = await entriesOfLast(history);
+      expect(read.entries).toEqual([{ id: 0, role: "user", text: "hi" }, entry]);
+      expect(read.history.length).toBe(hasReply ? 2 : 0);
+      if (hasReply) {
+        expect(read.provider).toBe(BY.provider);
+        expect(read.model).toBe(BY.model);
+      }
+    },
+  );
+
+  it("an answer that lands after the next message was sent fills its own place and leaves the next message untouched", async () => {
+    const { history, db, id } = await reserved();
+    await history.reserve(id, userMsg(2, "next"), { seq: 3, forSeq: 2 });
+    const before = aiRows(db, "seq IN (2, 3)");
+    expect(
+      await history.fill(id, { id: 1, role: "ai", kind: "answer", reply: answer }, 0, BY),
+    ).toEqual({ kind: "success", data: true });
+    expect((await entriesOfLast(history)).entries).toEqual([
+      { id: 0, role: "user", text: "hi" },
+      { id: 1, role: "ai", kind: "answer", reply: answer },
+      { id: 2, role: "user", text: "next" },
+      { id: 3, role: "ai", kind: "unanswered", forId: 2 },
+    ]);
+    expect(aiRows(db, "seq IN (2, 3)")).toEqual(before);
+  });
+
+  it("a later opening continues after the reserved place", async () => {
+    const { history, db, log, unsaved } = await reserved();
+    const reopened = createAiHistoryService({
+      db: db.port,
+      log: log.port,
+      migrated: Promise.resolve({ kind: "success" }),
+      unsaved,
+    });
+    const read = await entriesOfLast(reopened);
+    expect(Math.max(...read.entries.map((entry) => entry.id))).toBe(1);
+    expect(history).toBeDefined();
+  });
+
+  it("the app closed in the middle: the reserved place stays unanswered after a restart", async () => {
+    const { db, log } = await reserved();
+    const unsaved = createAiUnsavedPlaylists({
+      db: db.port,
+      log: log.port,
+      migrated: Promise.resolve({ kind: "success" }),
+    });
+    const restarted = createAiHistoryService({
+      db: db.port,
+      log: log.port,
+      migrated: Promise.resolve({ kind: "success" }),
+      unsaved,
+    });
+    const read = await entriesOfLast(restarted);
+    expect(read.entries).toEqual([
+      { id: 0, role: "user", text: "hi" },
+      { id: 1, role: "ai", kind: "unanswered", forId: 0 },
+    ]);
+    expect(read.history).toEqual([]);
+  });
+
+  it("a place removed by a retry is not filled: false and nothing written", async () => {
+    const { history, db, id } = await reserved();
+    await history.removeAnswers(id, 0);
+    expect(
+      await history.fill(id, { id: 1, role: "ai", kind: "answer", reply: answer }, 0, BY),
+    ).toEqual({ kind: "success", data: false });
+    expect(aiRows(db, "role = 'ai'")).toHaveLength(0);
+  });
+
+  it("a place deleted by clear is not filled: false and no row comes back", async () => {
+    const { history, db, id } = await reserved();
+    await history.clear();
+    expect(
+      await history.fill(id, { id: 1, role: "ai", kind: "answer", reply: answer }, 0, BY),
+    ).toEqual({ kind: "success", data: false });
+    for (const table of ["ai_conversations", "ai_messages", "ai_playlists"]) {
+      expect(db.raw.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()).toEqual({ n: 0 });
+    }
+  });
+
+  it("a place already filled is not filled again", async () => {
+    const { history, id } = await reserved();
+    const first = { id: 1, role: "ai", kind: "answer", reply: answer } as const;
+    await history.fill(id, first, 0, BY);
+    expect(
+      await history.fill(
+        id,
+        { id: 1, role: "ai", kind: "answer", reply: { type: "answer", text: "Other" } },
+        0,
+        BY,
+      ),
+    ).toEqual({ kind: "success", data: false });
+    expect((await entriesOfLast(history)).entries[1]).toEqual(first);
+  });
+
+  it("returns a write failure when the database rejects", async () => {
+    const { history, db, id } = await reserved();
+    db.fail("transaction");
+    expect(
+      await history.fill(id, { id: 1, role: "ai", kind: "answer", reply: answer }, 0, BY),
+    ).toEqual({ kind: "storage_failure", cause: "write" });
+  });
+});
+
+describe("setVote", () => {
+  async function withPlaylist() {
+    const ctx = await setup();
+    const id = await newConversation(ctx.history);
+    await store(ctx.history, id, user(0, "hi"), null);
+    await store(ctx.history, id, playlistEntry(1, "ai-1000-1", "hi", { state: "failed" }), 0);
+    return { ...ctx, id };
+  }
+  const playlistOf = async (history: Setup["history"]) => (await entriesOfLast(history)).entries[1];
+
+  it("a playlist message reads back with no vote until one is stored", async () => {
+    const { history } = await withPlaylist();
+    expect(await playlistOf(history)).toMatchObject({ kind: "playlist", vote: null });
+  });
+
+  it.each([
+    [{ vote: "up" }],
+    [{ vote: "down", reason: "not_what_i_asked" }],
+    [{ vote: "down", reason: "missing_songs" }],
+    [{ vote: "down", reason: "wrong_songs" }],
+    [{ vote: "down", reason: "other" }],
+  ] as const)("stores %j on the playlist message and reads it back", async (vote) => {
+    const { history, id } = await withPlaylist();
+    expect(await history.setVote(id, 1, vote)).toEqual({ kind: "success", data: null });
+    expect(await playlistOf(history)).toMatchObject({ kind: "playlist", vote });
+  });
+
+  it("a stored vote is never replaced by a second one", async () => {
+    const { history, id } = await withPlaylist();
+    await history.setVote(id, 1, { vote: "up" });
+    await history.setVote(id, 1, { vote: "down", reason: "other" });
+    expect(await playlistOf(history)).toMatchObject({ vote: { vote: "up" } });
+  });
+
+  it("a vote on a message that is not a playlist changes nothing", async () => {
+    const { history, db, id } = await withPlaylist();
+    await store(history, id, { id: 2, role: "ai", kind: "answer", reply: answer }, 0);
+    expect(await history.setVote(id, 2, { vote: "up" })).toEqual({ kind: "success", data: null });
+    expect(
+      db.raw.prepare("SELECT COUNT(*) AS n FROM ai_messages WHERE vote IS NOT NULL").get(),
+    ).toEqual({ n: 0 });
+    expect((await history.last()).kind).toBe("success");
+  });
+
+  it.each([
+    ["a transport failure", () => Promise.reject(new Error("offline"))],
+    ["rate_limited", () => ({ status: 429, body: { ok: false, reason: "rate_limited" } })],
+  ])(
+    "the vote stays stored when sending it to the backend fails with %s",
+    async (_name, handler) => {
+      const { history, id } = await withPlaylist();
+      await history.setVote(id, 1, { vote: "up" });
+      const http = createFakeHttp({ "POST /ai/feedback": handler }, "test://api");
+      const client = createHttpClient({
+        http: http.port,
+        auth: createFakeAuth().port,
+        log: createFakeLog().port,
+        baseUrl: "test://api",
+      });
+      const service = createAiService({ client, log: createFakeLog().port });
+      const outcome = await service.sendFeedback({
+        kind: "playlist",
+        vote: "up",
+        provider: "claude",
+        model: "claude-sonnet-5-5",
+      });
+      expect(outcome.kind).not.toBe("success");
+      expect(http.requests).toHaveLength(1);
+      expect(await playlistOf(history)).toMatchObject({ vote: { vote: "up" } });
+    },
+  );
+
+  it("returns a write failure when the database rejects", async () => {
+    const { history, db, id } = await withPlaylist();
+    db.fail("run");
+    expect(await history.setVote(id, 1, { vote: "up" })).toEqual({
+      kind: "storage_failure",
+      cause: "write",
+    });
+  });
+
+  it("a stored down vote with no reason fails the read with the cause schema", async () => {
+    const { history, db } = await withPlaylist();
+    db.raw.exec("UPDATE ai_messages SET vote = 'down' WHERE kind = 'playlist'");
+    expect(await history.last()).toEqual({ kind: "storage_failure", cause: "schema" });
+  });
+
+  it("a vote value that is not up or down fails the read with the cause schema", async () => {
+    const { history, db } = await withPlaylist();
+    db.raw.exec("UPDATE ai_messages SET vote = 'sideways' WHERE kind = 'playlist'");
+    expect(await history.last()).toEqual({ kind: "storage_failure", cause: "schema" });
+  });
+});
+
 describe("removeAnswers and setResolution", () => {
   it("removeAnswers deletes only the failed answers of that user message", async () => {
     const { history } = await setup();
@@ -392,6 +703,18 @@ describe("usage", () => {
     expect(storedBytes(db)).toBeGreaterThan(0);
   });
 
+  it("counts the bytes of a stored vote", async () => {
+    const { history, db } = await setup();
+    const id = await newConversation(history);
+    await store(history, id, playlistEntry(1, "ai-1-1", "x", { state: "failed" }), 0, true);
+    const before = await history.usage();
+    await history.setVote(id, 1, { vote: "down", reason: "missing_songs" });
+    const after = await history.usage();
+    if (before.kind !== "success" || after.kind !== "success") throw new Error("usage failed");
+    expect(after.data.bytes - before.data.bytes).toBe("down".length + "missing_songs".length);
+    expect(after.data.bytes).toBe(storedBytes(db));
+  });
+
   it("counts a multibyte character by its bytes", async () => {
     const { history } = await setup();
     const id = await newConversation(history);
@@ -458,6 +781,18 @@ describe("clear", () => {
     expect(await history.last()).toEqual({ kind: "success", data: null });
   });
 
+  it("deletes the stored votes", async () => {
+    const { history, db } = await setup();
+    const id = await newConversation(history);
+    await store(history, id, playlistEntry(1, "ai-1-1", "x", { state: "failed" }), 0, true);
+    await history.setVote(id, 1, { vote: "up" });
+    await history.clear();
+    expect(
+      db.raw.prepare("SELECT COUNT(*) AS n FROM ai_messages WHERE vote IS NOT NULL").get(),
+    ).toEqual({ n: 0 });
+    expect(await history.last()).toEqual({ kind: "success", data: null });
+  });
+
   it("signing out's clear leaves no AI row and keeps the likes", async () => {
     const { history, db } = await setup();
     db.raw.exec(
@@ -465,6 +800,8 @@ describe("clear", () => {
     );
     const id = await newConversation(history);
     await store(history, id, user(0, "hi"), null);
+    await store(history, id, playlistEntry(1, "ai-1-1", "x", { state: "failed" }), 0, true);
+    await history.setVote(id, 1, { vote: "up" });
     await history.clear();
     expect(db.raw.prepare("SELECT COUNT(*) AS n FROM likes").get()).toEqual({ n: 1 });
     expect(db.raw.prepare("SELECT COUNT(*) AS n FROM ai_messages").get()).toEqual({ n: 0 });

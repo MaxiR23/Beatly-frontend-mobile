@@ -15,7 +15,8 @@
 // - retry resending the same message without drawing it twice and dropping the failed entry
 // - a blank message and a message sent while another is pending ignored
 // - the stored conversation: read when the hook mounts (loading, then ready; a failed read drawn as failed and read again by reload), continued when the hook mounts again with the same entries and the stored history sent with the next message; the first message starts a conversation and stores the user entry and the reply with their AI and model; startNew starts an empty conversation while the previous stays stored, and is ignored with no entries or while an answer is on its way; retry removes the failed answer from the history; resolveAgain stores the new resolution; the playlist id is ai-<created_at>-<seq>; a failed write still draws the answer
-// - a send after a failed read starting a new conversation (load becomes ready); an answer landing after the hook unmounted dropped (nothing stored, no seq collision with the next openings), the reopened question drawn with its unanswered message and retry
+// - a send after a failed read starting a new conversation (load becomes ready); the question and its answer's place stored when it is sent (reserve) and the answer stored in that place when it lands (fill), also after the hook unmounted (each kind of answer, a late playlist put in the unsaved store only when its place was still there, never after Delete history or a retry in a later opening), no seq collision with the next openings, the place read as unanswered when the answer never landed
+// - vote marking the playlist entry and storing it once; a second vote and a vote on an entry that is not a playlist ignored
 // - no message, reply or key in the query cache or the mutation cache (the chat never goes through TanStack Query)
 // - Not applicable: the cache time from Cache-Control, because nothing of the chat is cached and no Beatly route is read
 //
@@ -32,7 +33,7 @@ import type {
   ResolveTracksResult,
   StoragePort,
 } from "@beatly/core";
-import { describe, expect, it } from "@jest/globals";
+import { describe, expect, it, jest } from "@jest/globals";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
@@ -532,70 +533,199 @@ describe("useAiChatSession", () => {
         ["x", "answer"],
       );
       expect(aiHistory.start).toHaveBeenCalledTimes(1);
-      expect(aiHistory.append).toHaveBeenCalledTimes(2);
+      expect(aiHistory.reserve).toHaveBeenCalledTimes(1);
+      expect(aiHistory.fill).toHaveBeenCalledTimes(1);
     });
 
-    it("drops an answer that lands after the chat closed, and the next openings read unique seqs and can ask again", async () => {
-      const finishers: ((outcome: AiAskOutcome) => void)[] = [];
-      const ctx = makeCore({
-        aiAsk: () =>
-          new Promise<AiAskOutcome>((resolve) => {
-            finishers.push(resolve);
-          }),
+    describe("an answer that lands after the chat closed", () => {
+      async function openLate(resolve: HttpOutcome<ResolveTracksResult> = resolved(songs(2))) {
+        const finishers: ((outcome: AiAskOutcome) => void)[] = [];
+        const ctx = makeCore({
+          aiAsk: () =>
+            new Promise<AiAskOutcome>((done) => {
+              finishers.push(done);
+            }),
+          resolveTracks: () => Promise.resolve(resolve),
+        });
+        const wrapper = ({ children }: { children: ReactNode }) => (
+          <Wrapper core={ctx.core}>{children}</Wrapper>
+        );
+        const mount = async () => {
+          const view = await renderHook(() => useAiChatSession(null), { wrapper });
+          await waitFor(() => {
+            expect(view.result.current.load).toBe("ready");
+          });
+          return view;
+        };
+        const first = await mount();
+        await act(() => {
+          first.result.current.send("one");
+        });
+        await waitFor(() => {
+          expect(ctx.aiAsk).toHaveBeenCalledTimes(1);
+        });
+        await first.unmount();
+        return { ctx, finishers, mount };
+      }
+
+      // Lands one answer and waits until its write settled.
+      async function land(
+        ctx: Awaited<ReturnType<typeof openLate>>["ctx"],
+        finishers: Awaited<ReturnType<typeof openLate>>["finishers"],
+        outcome: AiAskOutcome,
+        // Which finisher lands, and the fill call that follows it.
+        index = 0,
+        n = 1,
+      ) {
+        await act(() => {
+          finishers[index]?.(outcome);
+        });
+        await waitFor(() => {
+          expect(ctx.aiHistory.fill).toHaveBeenCalledTimes(n);
+        });
+        await act(async () => {
+          await ctx.aiHistory.fill.mock.results[n - 1]?.value;
+        });
+      }
+
+      const labelOf = (entry: { role: string; kind?: string; text?: string }) =>
+        entry.role === "user" ? entry.text : entry.kind;
+
+      it("stores an answer that lands after the chat closed in its reserved place, and the next message never collides with it", async () => {
+        const { ctx, finishers, mount } = await openLate();
+        const second = await mount();
+        // The reserved place reads as unanswered until the answer lands.
+        expect(second.result.current.entries).toMatchObject([
+          { id: 0, role: "user", text: "one" },
+          { id: 1, role: "ai", kind: "unanswered", forId: 0 },
+        ]);
+        await land(ctx, finishers, answerOf("late"));
+        await act(() => {
+          second.result.current.send("two");
+        });
+        await waitFor(() => {
+          expect(ctx.aiAsk).toHaveBeenCalledTimes(2);
+        });
+        await act(() => {
+          finishers[1]?.(answerOf("on time"));
+        });
+        await waitFor(() => {
+          expect(second.result.current.pending).toBe(false);
+        });
+        await second.unmount();
+        const third = await mount();
+        const ids = third.result.current.entries.map((entry) => entry.id);
+        expect(ids).toEqual([0, 1, 2, 3]);
+        expect(third.result.current.entries.map(labelOf)).toEqual([
+          "one",
+          "answer",
+          "two",
+          "answer",
+        ]);
+        const stored = await ctx.aiHistory.last();
+        expect(stored.kind === "success" ? stored.data?.history : null).toEqual([
+          { role: "user", text: "one" },
+          { role: "assistant", reply: { type: "answer", text: "late" } },
+          { role: "user", text: "two" },
+          { role: "assistant", reply: { type: "answer", text: "on time" } },
+        ]);
       });
-      const wrapper = ({ children }: { children: ReactNode }) => (
-        <Wrapper core={ctx.core}>{children}</Wrapper>
+
+      it.each<[string, AiAskOutcome, HttpOutcome<ResolveTracksResult>, string]>([
+        ["answer", answerOf("late"), resolved(songs(2)), "answer"],
+        ["playlist resolved", playlistOutcome("Night"), resolved(songs(2)), "playlist"],
+        [
+          "playlist rate limited",
+          playlistOutcome("Night"),
+          { kind: "api_failure", reason: "rate_limited" },
+          "playlist",
+        ],
+        [
+          "playlist failed resolve",
+          playlistOutcome("Night"),
+          { kind: "transport_failure", cause: "network" },
+          "playlist",
+        ],
+        ["refusal", refusalOutcome, resolved(songs(2)), "refusal"],
+        ["invalid", { kind: "invalid" }, resolved(songs(2)), "invalid"],
+        ["key rejected", { kind: "key_rejected" }, resolved(songs(2)), "key_rejected"],
+        ["failed", { kind: "failed", cause: "network" }, resolved(songs(2)), "unanswered"],
+      ])(
+        "a late %s lands after close and is stored in its place",
+        async (_name, outcome, resolve, kind) => {
+          const { ctx, finishers, mount } = await openLate(resolve);
+          await land(ctx, finishers, outcome);
+          const again = await mount();
+          const entry = again.result.current.entries[1];
+          expect(entry).toMatchObject({ id: 1, role: "ai", kind });
+          if (entry?.role === "ai" && entry.kind === "playlist") {
+            expect(entry.resolution).toEqual(
+              resolve.kind === "success"
+                ? { state: "resolved", found: songs(2), notFound: 0 }
+                : resolve.kind === "api_failure"
+                  ? { state: "rate_limited" }
+                  : { state: "failed" },
+            );
+            expect(entry.vote).toBeNull();
+          }
+        },
       );
-      const first = await renderHook(() => useAiChatSession(null), { wrapper });
-      await waitFor(() => {
-        expect(first.result.current.load).toBe("ready");
+
+      it("a late playlist with songs is put in the unsaved store under ai-<created_at>-1", async () => {
+        const { ctx, finishers } = await openLate();
+        await land(ctx, finishers, playlistOutcome("Night"));
+        const stored = await ctx.aiHistory.last();
+        const createdAt = stored.kind === "success" ? (stored.data?.createdAt ?? -1) : -1;
+        expect(ctx.aiUnsavedPlaylists.get(`ai-${String(createdAt)}-1`)?.songs).toEqual(songs(2));
       });
-      await act(() => {
-        first.result.current.send("one");
+
+      it("a late playlist after Delete history is neither stored nor put", async () => {
+        const { ctx, finishers } = await openLate();
+        const put = jest.spyOn(ctx.aiUnsavedPlaylists, "put");
+        await ctx.aiHistory.clear();
+        await land(ctx, finishers, playlistOutcome("Night"));
+        const stored = await ctx.aiHistory.last();
+        expect(stored).toEqual({ kind: "success", data: null });
+        expect(put).not.toHaveBeenCalled();
       });
-      await waitFor(() => {
-        expect(ctx.aiAsk).toHaveBeenCalledTimes(1);
+
+      it("a late answer after a retry in a later opening is dropped", async () => {
+        const { ctx, finishers, mount } = await openLate();
+        const put = jest.spyOn(ctx.aiUnsavedPlaylists, "put");
+        const second = await mount();
+        await act(() => {
+          second.result.current.retry(0);
+        });
+        await waitFor(() => {
+          expect(ctx.aiAsk).toHaveBeenCalledTimes(2);
+        });
+        await act(() => {
+          finishers[1]?.(answerOf("retry answer"));
+        });
+        await waitFor(() => {
+          expect(second.result.current.pending).toBe(false);
+        });
+        await second.unmount();
+        await land(ctx, finishers, playlistOutcome("Night"), 0, 2);
+        const stored = await ctx.aiHistory.last();
+        expect(stored.kind === "success" ? stored.data?.history : null).toEqual([
+          { role: "user", text: "one" },
+          { role: "assistant", reply: { type: "answer", text: "retry answer" } },
+        ]);
+        expect(put).not.toHaveBeenCalled();
       });
-      await first.unmount();
-      const second = await renderHook(() => useAiChatSession(null), { wrapper });
-      await waitFor(() => {
-        expect(second.result.current.load).toBe("ready");
+
+      it("the app closed in the middle: a new mount reads the reserved place as unanswered with forId", async () => {
+        const { mount } = await openLate();
+        const again = await mount();
+        expect(again.result.current.entries[1]).toEqual({
+          id: 1,
+          role: "ai",
+          kind: "unanswered",
+          forId: 0,
+        });
+        expect(again.result.current.openedAt).toBe(2);
       });
-      // The question stays, drawn with the unanswered message and its retry.
-      expect(second.result.current.entries).toMatchObject([
-        { id: 0, role: "user", text: "one" },
-        { role: "ai", kind: "unanswered", forId: 0 },
-      ]);
-      await act(() => {
-        finishers[0]?.(answerOf("late"));
-      });
-      await act(() => {
-        second.result.current.send("two");
-      });
-      await waitFor(() => {
-        expect(ctx.aiAsk).toHaveBeenCalledTimes(2);
-      });
-      await act(() => {
-        finishers[1]?.(answerOf("on time"));
-      });
-      await waitFor(() => {
-        expect(second.result.current.pending).toBe(false);
-      });
-      await second.unmount();
-      const third = await renderHook(() => useAiChatSession(null), { wrapper });
-      await waitFor(() => {
-        expect(third.result.current.load).toBe("ready");
-      });
-      const ids = third.result.current.entries.map((entry) => entry.id);
-      expect(new Set(ids).size).toBe(ids.length);
-      expect(
-        third.result.current.entries.map((e) => (e.role === "user" ? e.text : e.kind)),
-      ).toEqual(["one", "two", "answer"]);
-      const stored = await ctx.aiHistory.last();
-      expect(stored.kind === "success" ? stored.data?.history : null).toEqual([
-        { role: "user", text: "two" },
-        { role: "assistant", reply: { type: "answer", text: "on time" } },
-      ]);
     });
 
     it("continues the stored conversation when the hook mounts again", async () => {
@@ -637,17 +767,14 @@ describe("useAiChatSession", () => {
       const stored = await aiHistory.last();
       const conversation = stored.kind === "success" ? (stored.data?.id ?? -1) : -1;
       await waitFor(() => {
-        expect(aiHistory.append).toHaveBeenCalledTimes(2);
+        expect(aiHistory.fill).toHaveBeenCalledTimes(1);
       });
-      expect(aiHistory.append).toHaveBeenNthCalledWith(
-        1,
+      expect(aiHistory.reserve).toHaveBeenCalledWith(
         conversation,
         { id: 0, role: "user", text: "What is it?" },
-        null,
-        null,
+        { seq: 1, forSeq: 0 },
       );
-      expect(aiHistory.append).toHaveBeenNthCalledWith(
-        2,
+      expect(aiHistory.fill).toHaveBeenCalledWith(
         conversation,
         { id: 1, role: "ai", kind: "answer", reply: { type: "answer", text: "It is a ballad." } },
         0,
@@ -662,10 +789,9 @@ describe("useAiChatSession", () => {
       const { view, aiHistory } = await setup([{ kind: "invalid" }]);
       await sendAndWait(view, "Hello");
       await waitFor(() => {
-        expect(aiHistory.append).toHaveBeenCalledTimes(2);
+        expect(aiHistory.fill).toHaveBeenCalledTimes(1);
       });
-      expect(aiHistory.append).toHaveBeenNthCalledWith(
-        2,
+      expect(aiHistory.fill).toHaveBeenCalledWith(
         expect.any(Number),
         { id: 1, role: "ai", kind: "invalid", forId: 0 },
         0,
@@ -777,13 +903,58 @@ describe("useAiChatSession", () => {
 
     it("a failed write still draws the answer", async () => {
       const { view } = await setup([answerOf("It is a ballad.")], true, [], {
-        append: () => Promise.resolve({ kind: "storage_failure", cause: "write" }),
+        reserve: () => Promise.resolve({ kind: "storage_failure", cause: "write" }),
+        fill: () => Promise.resolve({ kind: "storage_failure", cause: "write" }),
       });
       await sendAndWait(view, "What is it?");
       expect(view.result.current.entries.map((e) => (e.role === "user" ? e.text : e.kind))).toEqual(
         ["What is it?", "answer"],
       );
       expect(view.result.current.hadReply).toBe(true);
+    });
+
+    it("vote marks the playlist entry and stores it once", async () => {
+      const { view, aiHistory } = await setup([playlistOutcome("Night")], true, [
+        resolved(songs(2)),
+      ]);
+      await sendAndWait(view, "make it");
+      await act(() => {
+        view.result.current.vote(1, { vote: "down", reason: "wrong_songs" });
+      });
+      expect(view.result.current.entries[1]).toMatchObject({
+        kind: "playlist",
+        vote: { vote: "down", reason: "wrong_songs" },
+      });
+      expect(aiHistory.setVote).toHaveBeenCalledTimes(1);
+      expect(aiHistory.setVote).toHaveBeenCalledWith(expect.any(Number), 1, {
+        vote: "down",
+        reason: "wrong_songs",
+      });
+    });
+
+    it("a second vote on the same entry is ignored", async () => {
+      const { view, aiHistory } = await setup([playlistOutcome("Night")], true, [
+        resolved(songs(2)),
+      ]);
+      await sendAndWait(view, "make it");
+      await act(() => {
+        view.result.current.vote(1, { vote: "up" });
+      });
+      await act(() => {
+        view.result.current.vote(1, { vote: "down", reason: "other" });
+      });
+      expect(view.result.current.entries[1]).toMatchObject({ vote: { vote: "up" } });
+      expect(aiHistory.setVote).toHaveBeenCalledTimes(1);
+    });
+
+    it("a vote on an entry that is not a playlist is ignored", async () => {
+      const { view, aiHistory } = await setup([answerOf("Hi")]);
+      await sendAndWait(view, "x");
+      await act(() => {
+        view.result.current.vote(1, { vote: "up" });
+      });
+      expect(view.result.current.entries[1]).toMatchObject({ kind: "answer" });
+      expect(aiHistory.setVote).not.toHaveBeenCalled();
     });
 
     it("goes on unstored when the conversation could not be started", async () => {

@@ -15,6 +15,7 @@
 // - a refusal, an invalid reply with its retry, an unanswered one with its retry (the same message sent again), a rejected key
 // - a playlist request: the card with its cover, title, "Beatly · 10 songs", Play and Save; Play plays the found songs as one source (the ai one) and does not restart it while it plays, resuming it when paused; the card opens the unsaved playlist from its intro or its summary (not from Play or Save, nor the disabled Saved), the saved one after saving and nothing while the save is pending, and none of that asks the feedback sheet; the card's cover animates on creation and marks the card seen in the store; Save creates the playlist once and reads Saved, disabled; a failed save shows the generic error and Save again; none found draws its line and no card; rate limited draws its line and no retry; a failed resolve draws could not answer and its retry resolves again without asking the AI
 // - the session feedback: closing after at least one AI answer asks the sheet first, once a local day (a second close the same day, with the same storage, closes at once), with no answer it closes at once; Send disabled until a mood is chosen; the comment stops at 500; Not now closes without sending; Send posts the mood, comment, AI, model, request and the last playlist's amounts, draws Thanks and then closes; a failed send still draws Thanks and no error
+// - the playlist vote stored with its message: a card read back with a stored vote draws the thanks without the thumbs and sends nothing; voting stores it and sends it once, and the reopened card draws the thanks with no second send, also when the send failed
 // - the field's limit of 500 characters and the line under it
 //
 // Run with: pnpm --filter @beatly/mobile test -- AiChatScreen
@@ -785,6 +786,7 @@ describe("the stored conversation", () => {
     playlistId: "ai-5-1",
     origin: { prompt: "make it", provider: "claude", model: "claude-sonnet-5-5" },
     resolution: { state: "resolved", found: songs(3), notFound: 0 },
+    vote: null,
   } as const;
 
   async function seedConversation(ctx: ReturnType<typeof makeCore>, saved: boolean) {
@@ -899,5 +901,54 @@ describe("the stored conversation", () => {
     expect(
       await screen.findByRole("button", { name: resources.en.aiChat.playlist.save }),
     ).toBeTruthy();
+  });
+
+  it("a card read back with a stored vote draws the thanks without the thumbs and sends nothing", async () => {
+    const ctx = await setup({
+      seed: async (c) => {
+        await seedConversation(c, false);
+        await c.aiHistory.setVote(1, 1, { vote: "up" });
+      },
+    });
+    expect(await screen.findByText(en.feedback.thanks)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: en.feedback.up })).toBeNull();
+    expect(screen.queryByRole("button", { name: en.feedback.down })).toBeNull();
+    expect(ctx.sendFeedback).not.toHaveBeenCalled();
+  });
+
+  const reopen = async (ctx: ReturnType<typeof makeCore>) => {
+    await screen.unmount();
+    await render(
+      <Wrapper core={ctx.core}>
+        <Insets>
+          <AiChatScreen track={null} onRequestClose={jest.fn()} onOpenPlaylist={jest.fn()} />
+        </Insets>
+      </Wrapper>,
+    );
+  };
+
+  it("voting stores the vote and sends it once; reopened, the card draws the thanks without thumbs and sends no second vote", async () => {
+    const ctx = await setup({ seed: (c) => seedConversation(c, false) });
+    await fireEvent.press(await screen.findByRole("button", { name: en.feedback.up }));
+    expect(await screen.findByText(en.feedback.thanks)).toBeTruthy();
+    expect(ctx.sendFeedback).toHaveBeenCalledTimes(1);
+    expect(ctx.aiHistory.setVote).toHaveBeenCalledWith(1, 1, { vote: "up" });
+    await reopen(ctx);
+    expect(await screen.findByText(en.feedback.thanks)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: en.feedback.up })).toBeNull();
+    expect(ctx.sendFeedback).toHaveBeenCalledTimes(1);
+  });
+
+  it("a vote whose send fails is stored: reopened, the thanks and no thumbs", async () => {
+    const ctx = await setup({
+      seed: (c) => seedConversation(c, false),
+      sendFeedback: () => Promise.resolve({ kind: "api_failure", reason: "rate_limited" }),
+    });
+    await fireEvent.press(await screen.findByRole("button", { name: en.feedback.up }));
+    expect(await screen.findByText(en.feedback.thanks)).toBeTruthy();
+    await reopen(ctx);
+    expect(await screen.findByText(en.feedback.thanks)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: en.feedback.up })).toBeNull();
+    expect(ctx.sendFeedback).toHaveBeenCalledTimes(1);
   });
 });

@@ -21,6 +21,7 @@ export interface Migration {
 // "not_found":n}, {"state":"failed"} or {"state":"rate_limited"}. ai_conversations.provider and model are
 // those of its last reply. ai_playlists: the unsaved playlists, cover and songs as JSON, seen_card and
 // seen_header 0/1, saved_id the saved playlist's id once saved. Nothing of the key or the account is stored.
+// Migration 3: ai_messages.vote is up or down, the user's vote on a playlist row, null until voted; vote_reason the reason of a down vote (one of AI_FEEDBACK_REASONS), null otherwise.
 export const MIGRATIONS: readonly Migration[] = [
   {
     version: 1,
@@ -74,6 +75,13 @@ export const MIGRATIONS: readonly Migration[] = [
           seen_header INTEGER NOT NULL,
           saved_id TEXT
         )`,
+    ],
+  },
+  {
+    version: 3,
+    statements: [
+      "ALTER TABLE ai_messages ADD COLUMN vote TEXT",
+      "ALTER TABLE ai_messages ADD COLUMN vote_reason TEXT",
     ],
   },
 ];
