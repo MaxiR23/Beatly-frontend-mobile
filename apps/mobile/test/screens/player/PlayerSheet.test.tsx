@@ -11,6 +11,7 @@
 // - the system back and the accessibility escape closing the sheet first and the player next, no back handler while it is closed
 // - the song row closing it, the cache per track across a close and a reopen
 // - up next: the rest of the queue then the suggestions without the current track, the divider between the rest and the suggestions with autoplay on and none when either is empty, with autoplay off only the rest without the suggestions' loading or error and the expected empty state, a press jumping in the queue or playing the suggestions (under the source's first track after the source advanced), loading, error with retry, expected empty
+// - up next: a track skipped as unavailable on this device (the core store) dimmed, not a button, without menu and announced, also when marked while drawn, a suggestion press starting the suggestions without it
 // - lyrics: the playing line following the progress and centered, a press seeking, plain lyrics, null lyrics, loading, error with retry
 // - related: songs, artists and albums, an empty section hidden, three empty lists, a song playing, an album or artist opening in the current tab, loading, error with retry
 // - a more button on each up next and related row
@@ -608,6 +609,38 @@ describe("up next", () => {
     expect(state.queue.map((t) => t.trackId)).toEqual(["u2", "u3"]);
     expect(state.current?.trackId).toBe("u3");
     expect(state.source).toEqual({ kind: "track", id: "t1", name: "Song t1" });
+  });
+
+  it("dims, disables and announces a track skipped as unavailable on this device, without menu", async () => {
+    const ctx = await setup();
+    await openSheet();
+    await screen.findByText("Up u2");
+    const menus = screen.getAllByRole("button", { name: en.trackMenu.more }).length;
+    await act(() => {
+      ctx.unavailableTracks.mark("t3");
+      ctx.unavailableTracks.mark("u2");
+    });
+    for (const title of ["Song t3", "Up u2"]) {
+      expect(screen.getByText(title)).toHaveStyle({ color: color.text.disabled });
+      expect(screen.queryByRole("button", { name: title })).toBeNull();
+      expect(
+        screen.getByLabelText(en.player.sheet.trackUnavailable.replace("{{title}}", title)),
+      ).toBeTruthy();
+    }
+    expect(screen.getAllByRole("button", { name: en.trackMenu.more })).toHaveLength(menus - 2);
+  });
+
+  it("plays the suggestions without a skipped one when another suggestion is pressed", async () => {
+    const ctx = await setup();
+    await openSheet();
+    await screen.findByText("Up u3");
+    await act(() => {
+      ctx.unavailableTracks.mark("u2");
+    });
+    await fireEvent.press(screen.getByRole("button", { name: "Up u3" }));
+    const state = ctx.playback.getState();
+    expect(state.queue.map((t) => t.trackId)).toEqual(["u3"]);
+    expect(state.current?.trackId).toBe("u3");
   });
 
   it("plays the suggestions under the source's first track after the source advanced", async () => {

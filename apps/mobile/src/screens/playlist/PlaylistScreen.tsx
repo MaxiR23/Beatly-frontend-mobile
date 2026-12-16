@@ -1,4 +1,4 @@
-// INFO: a playlist, own, liked or genre by its source param: the detail base with its cover, title, creator, description, meta line and tracks paged by infinite scroll for own and liked (skeleton rows under the last track while the next page loads); a genre playlist's header and tracks come in one request; unavailable for playlist_not_found; every track has a menu button, with remove from this playlist inside an own playlist; a row under the header plays the whole list from its first track or shuffled from a random one (two pills on the liked playlist), shuffle disabled under two tracks by the backend's count (total_count for own and liked, track_count for genre), loading every remaining page of an own or liked playlist first (leaving the screen before they arrive cancels the start), and a genre playlist can be saved to the library; an unsaved AI playlist (route playlist-ai, read from core's in-memory store with no API call: the AI cover, Beatly, the song count with no duration, the same rows, play and shuffle under the ai source, Guardar in the side slot, which saves it and replaces the route with the saved playlist, a failed save drawing the error notice, once saved, from any screen of it, it draws the saved playlist; unavailable only when it was dropped from the store), an own AI playlist (source ai) shows Beatly as its creator and its family cover as the hero, which plays its entrance only the first time on this device (the screen waits for that read before drawing) and registers its recent with Beatly as the subtitle; the play button pauses and resumes the playlist while it is the playback source and the current track's rows are marked; a list plays under the source kind of its playlist kind (own, genre or liked); starting a list registers it as a recent; an own playlist's action row ends with an options button that opens a sheet on both platforms to edit its title and description in a sheet, open the edit mode of its tracks, or delete it after a native confirmation, which goes back; a failed delete shows the error notice and playback is never touched.
+// INFO: a playlist, own, liked or genre by its source param: the detail base with its cover, title, creator, description, meta line and tracks paged by infinite scroll for own and liked (skeleton rows under the last track while the next page loads); a genre playlist's header and tracks come in one request; unavailable for playlist_not_found; every track has a menu button, with remove from this playlist inside an own playlist; a row under the header plays the whole list from its first track or shuffled from a random one (two pills on the liked playlist), shuffle disabled under two tracks by the backend's count (total_count for own and liked, track_count for genre), loading every remaining page of an own or liked playlist first (leaving the screen before they arrive cancels the start), and a genre playlist can be saved to the library; an unsaved AI playlist (route playlist-ai, read from core's in-memory store with no API call: the AI cover, Beatly, the song count with no duration, the same rows, play and shuffle under the ai source, Guardar in the side slot, which saves it and replaces the route with the saved playlist, a failed save drawing the error notice, once saved, from any screen of it, it draws the saved playlist; unavailable only when it was dropped from the store), an own AI playlist (source ai) shows Beatly as its creator and its family cover as the hero, which plays its entrance only the first time on this device (the screen waits for that read before drawing) and registers its recent with Beatly as the subtitle; the play button pauses and resumes the playlist while it is the playback source and the current track's rows are marked; a list plays under the source kind of its playlist kind (own, genre or liked); starting a list registers it as a recent; a track skipped as unavailable on this device is dimmed, unpressable, without menu and announced as not available, and play and shuffle skip it; an own playlist's action row ends with an options button that opens a sheet on both platforms to edit its title and description in a sheet, open the edit mode of its tracks, or delete it after a native confirmation, which goes back; a failed delete shows the error notice and playback is never touched.
 import {
   genrePlaylistLibraryInputOf,
   profileName,
@@ -56,6 +56,7 @@ import { useFailureCopy } from "../failure/useFailureCopy.ts";
 import { toQueue, wholeQueue } from "../player/queue.ts";
 import { useListPlayback, useNowPlaying } from "../player/useNowPlaying.ts";
 import { usePlaybackActions } from "../player/usePlayback.ts";
+import { useUnavailableTracks } from "../player/useUnavailableTracks.ts";
 import { useTabBarClearance } from "../player/useTabBarClearance.ts";
 import { TrackMenuButton } from "../trackMenu/TrackMenuButton.tsx";
 import { TrackMenuHost } from "../trackMenu/TrackMenuHost.tsx";
@@ -91,6 +92,7 @@ export function PlaylistScreen({ source: forced }: { source?: "ai" } = {}) {
   const insets = useSafeAreaInsets();
   const tabBarClearance = useTabBarClearance();
   const playback = usePlaybackActions();
+  const unavailable = useUnavailableTracks();
   const registerRecent = useRegisterRecent();
   const online = useOnline();
   // The retry of a failed play all runs from an older render: it reads the connection as it is now.
@@ -334,6 +336,9 @@ export function PlaylistScreen({ source: forced }: { source?: "ai" } = {}) {
 
     // Own and liked lists page: the whole list is loaded first. A failed page puts the query in
     // error, which draws the error body; a screen that went away starts nothing.
+    // The track as playback sees it: null when it was skipped as unavailable on this device.
+    const playable = (track: PlaylistTrack | SearchSong) =>
+      unavailable.has(track.track_id) ? null : toPlayable(track);
     const startWhole = async (mode: "play" | "shuffle") => {
       // Offline, play all fails at once instead of waiting on a paused page (owner change 2).
       if (
@@ -356,32 +361,41 @@ export function PlaylistScreen({ source: forced }: { source?: "ai" } = {}) {
           : await tracks.loadAll(() => !mounted.current);
       if (mounted.current) setStarting(null);
       if (whole.kind !== "loaded") return;
-      start(wholeQueue(whole.items, toPlayable, mode === "play" ? "first" : "random"), mode);
+      start(wholeQueue(whole.items, playable, mode === "play" ? "first" : "random"), mode);
     };
 
-    const rows: DetailRow[] = list.map((track, position) => ({
-      key: `${track.track_id}:${String("position" in track ? track.position : position)}`,
-      element: (
-        <MediaRow
-          testID="playlist-track"
-          size="regular"
-          shape="square"
-          title={track.title}
-          subtitle={
-            track.artists.length > 0
-              ? track.artists.map((a) => a.name).join(t("artistSeparator"))
-              : undefined
-          }
-          images={track.image !== null ? [track.image] : []}
-          onPress={() => {
-            start(toQueue(list, position, toPlayable));
-          }}
-          nowPlaying={nowPlaying.of(track.track_id)}
-          reduceMotion={nowPlaying.reduceMotion}
-          trailing={<TrackMenuButton track={toPlayable(track)} />}
-        />
-      ),
-    }));
+    const rows: DetailRow[] = list.map((track, position) => {
+      const available = !unavailable.has(track.track_id);
+      return {
+        key: `${track.track_id}:${String("position" in track ? track.position : position)}`,
+        element: (
+          <MediaRow
+            testID="playlist-track"
+            size="regular"
+            shape="square"
+            title={track.title}
+            subtitle={
+              track.artists.length > 0
+                ? track.artists.map((a) => a.name).join(t("artistSeparator"))
+                : undefined
+            }
+            images={track.image !== null ? [track.image] : []}
+            available={available}
+            unavailableLabel={t("trackUnavailable", { title: track.title })}
+            onPress={
+              available
+                ? () => {
+                    start(toQueue(list, position, playable));
+                  }
+                : undefined
+            }
+            nowPlaying={nowPlaying.of(track.track_id)}
+            reduceMotion={nowPlaying.reduceMotion}
+            trailing={available ? <TrackMenuButton track={toPlayable(track)} /> : undefined}
+          />
+        ),
+      };
+    });
 
     body = {
       kind: "ready",

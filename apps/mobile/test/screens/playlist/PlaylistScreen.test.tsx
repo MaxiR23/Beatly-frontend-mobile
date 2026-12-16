@@ -15,6 +15,7 @@
 // - the empty message under the header, not found from the header or the tracks, the generic error with retry
 // - starting a list registers an own, a liked and a genre playlist as a recent with its kind
 // - the track menu: remove from an own playlist calls the service and refetches the tracks, none for the liked and genre playlists
+// - a track skipped as unavailable on this device (the core store) dimmed, not a button, without menu and announced, also when marked while drawn; play, shuffle and a row press starting a queue without it
 // - the liked playlist's play and shuffle pills
 // - the action row: play and shuffle of the whole list (after loading every page for own and liked), busy until the pages load, a failed page drawing the error, leaving the screen cancelling the start, registering the recent, turning shuffle off on play after another list was shuffled, shuffle disabled under two tracks by total_count (own, liked, whatever pages are loaded) or track_count (genre) while play is disabled only when empty, the play button idle, loading, playing, pausing and resuming, every row of the playing track marked
 // - save only on a genre playlist: its state, its body, rolling back, disabled while loading or failing, none on own and liked
@@ -36,7 +37,7 @@ import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { AccessibilityInfo, Alert, Animated, processColor } from "react-native";
 
-import { aiCover, layout, motion } from "@beatly/ui";
+import { aiCover, color, layout, motion } from "@beatly/ui";
 
 import { i18n } from "../../../src/adapters/i18n.ts";
 import { resources } from "../../../src/i18n/resources.ts";
@@ -1924,5 +1925,63 @@ describe("an unsaved AI playlist", () => {
     await setupAi();
     expect(await screen.findByRole("button", { name: es.playlist.play })).toBeTruthy();
     expect(screen.getByText("3 canciones")).toBeTruthy();
+  });
+});
+
+describe("PlaylistScreen tracks skipped as unavailable on this device", () => {
+  const withTracks = () => {
+    mockParams = { id: "gp1", source: "genre" };
+    return {
+      getGenrePlaylist: detail({ ...publicGenrePlaylistFixture, tracks: [first, second, third] }),
+    };
+  };
+
+  it("dims, disables and announces the track, without menu, also when marked while drawn", async () => {
+    const ctx = await setup(withTracks());
+    await screen.findByText("Second Song");
+    expect(screen.getAllByRole("button", { name: en.trackMenu.more })).toHaveLength(3);
+    await act(() => {
+      ctx.unavailableTracks.mark("t2");
+    });
+    expect(screen.getByText("Second Song")).toHaveStyle({ color: color.text.disabled });
+    expect(screen.queryByRole("button", { name: "Second Song" })).toBeNull();
+    expect(
+      screen.getByLabelText(en.playlist.trackUnavailable.replace("{{title}}", "Second Song")),
+    ).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: en.trackMenu.more })).toHaveLength(2);
+  });
+
+  const markSecond = async () => {
+    const ctx = await setup(withTracks());
+    await screen.findByText("Second Song");
+    await act(() => {
+      ctx.unavailableTracks.mark("t2");
+    });
+    return ctx;
+  };
+
+  it("starts the queue without it on a row press", async () => {
+    const ctx = await markSecond();
+    await fireEvent.press(screen.getByRole("button", { name: "Third Song" }));
+    expect(ids(ctx)).toEqual(["t1", "t3"]);
+    expect(ctx.playback.getState().current?.trackId).toBe("t3");
+  });
+
+  it("plays the whole list without it", async () => {
+    const ctx = await markSecond();
+    await fireEvent.press(screen.getByRole("button", { name: en.playlist.play }));
+    await waitFor(() => {
+      expect(ids(ctx)).toEqual(["t1", "t3"]);
+    });
+    expect(ctx.playback.getState().current?.trackId).toBe("t1");
+  });
+
+  it("shuffles the whole list without it", async () => {
+    const ctx = await markSecond();
+    await fireEvent.press(screen.getByRole("button", { name: en.playlist.shuffle }));
+    await waitFor(() => {
+      expect(ctx.playback.getState().shuffle).toBe(true);
+    });
+    expect(new Set(ids(ctx))).toEqual(new Set(["t1", "t3"]));
   });
 });

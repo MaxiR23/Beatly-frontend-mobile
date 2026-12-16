@@ -85,6 +85,7 @@ function setup(
     player: player.port,
     streams: streams.resolver,
     log: log.port,
+    unavailable: { mark: vi.fn<(trackId: string) => void>() },
   });
   const logPlay = vi.fn<ActivityService["logPlay"]>(() => Promise.resolve(answer));
   const off = createListeningCounter({

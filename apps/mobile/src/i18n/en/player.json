@@ -26,6 +26,7 @@
       "related": "Related"
     },
     "upNextEmpty": "Nothing up next.",
+    "trackUnavailable": "{{title}}, not available",
     "autoplay": "Autoplay",
     "autoplayHelper": "When the queue ends, keep playing suggested songs.",
     "lyricsEmpty": "This song has no lyrics.",

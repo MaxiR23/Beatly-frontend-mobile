@@ -1,8 +1,9 @@
-// INFO: the playback controller: the queue, the play order (shuffle), repeat one, the current track, a jump to a position of the queue, a rename or a swap of the current source, the seed of the source with its suggestions, autoplay at the end of the queue and on next at the last track, whether the source's suggestions are wanted (its last track started or the up next tab asked) and the status over the player port; the effective duration of the current track (the stream's, else the backend's, else the engine's) and the end of a track at it, once, whichever of the position or the engine's ended comes first; the lock screen info after each load with the effective duration, cleared when nothing plays; the lock screen's next and previous as the buttons'; the engine paused, not unloaded, between tracks; an immutable snapshot plus subscribe.
+// INFO: the playback controller: the queue, the play order (shuffle), repeat one, the current track, a jump to a position of the queue, a rename or a swap of the current source, the seed of the source with its suggestions, autoplay at the end of the queue and on next at the last track, whether the source's suggestions are wanted (its last track started or the up next tab asked) and the status over the player port; the effective duration of the current track (the stream's, else the backend's, else the engine's) and the end of a track at it, once, whichever of the position or the engine's ended comes first; the lock screen info after each load with the effective duration, cleared when nothing plays; the lock screen's next and previous as the buttons'; the engine paused, not unloaded, between tracks; an unavailable track (the resolver's `UNAVAILABLE_REASON`) reported as failed, remembered in the unavailable store and skipped to the next track or the end of the queue; an immutable snapshot plus subscribe.
 import type { ImageTiers } from "../domain/image.ts";
 import type { TrackArtistRef } from "../domain/search.ts";
 import type { LogPort } from "../ports/log.ts";
 import type { NowPlaying, PlayerEvent, PlayerPort } from "../ports/player.ts";
+import type { UnavailableTracks } from "./unavailableTracks.ts";
 
 export interface PlayableTrack {
   readonly trackId: string;
@@ -33,6 +34,9 @@ export type StreamFailureCause = "unplayable" | "timeout" | "network" | "invalid
 // Why a stream answer is unplayable, defined by the app: never the provider's status text.
 export type UnplayableReason = "login_required" | "not_playable" | "no_format";
 
+// The unplayable reason after which the controller skips the track and remembers it as unavailable on this device; every other failure stays failed with retry.
+export const UNAVAILABLE_REASON: UnplayableReason = "login_required";
+
 export type StreamResolution =
   | {
       readonly kind: "resolved";
@@ -45,7 +49,7 @@ export type StreamResolution =
       readonly cause: StreamFailureCause;
       // Only an unplayable failure for a non-2xx answer carries it.
       readonly httpStatus?: number;
-      // Only an unplayable failure for a 2xx answer carries it: login refused twice, refused without stream data, or no format for the platform.
+      // Only an unplayable failure for a 2xx answer carries it: refused twice, refused without stream data, or no format for the platform.
       readonly unplayableReason?: UnplayableReason;
     };
 
@@ -158,6 +162,7 @@ export function createPlaybackController(deps: {
   player: PlayerPort;
   streams: StreamResolver;
   log: LogPort;
+  unavailable: Pick<UnavailableTracks, "mark">;
   // Injected so shuffle is deterministic in tests.
   random?: () => number;
 }): PlaybackController {
@@ -206,6 +211,20 @@ export function createPlaybackController(deps: {
     return [first, ...rest];
   };
 
+  // The end of the queue: with autoplay on and the source's suggestions loaded, they start as a new source under the seed's track source; else the list ends paused at position 0. Shared by a track's end and the skip of an unavailable last track; its first state update runs before any await.
+  const finishQueue = async (): Promise<void> => {
+    const seed = state.seed;
+    if (autoplay && suggestions.length > 0 && seed !== null) {
+      await start(suggestions, 0, { kind: "track", id: seed.trackId, name: seed.title });
+      return;
+    }
+    endedGeneration = generation;
+    player.pause();
+    player.setNowPlaying(null);
+    update({ status: "paused", positionSeconds: 0, listen: nextListen() });
+    await player.seek(0);
+  };
+
   const startAt = async (position: number): Promise<void> => {
     const track = trackAt(position);
     if (track === null) return;
@@ -243,6 +262,12 @@ export function createPlaybackController(deps: {
         failureHttpStatus: resolution.httpStatus ?? null,
         failureUnplayableReason: resolution.unplayableReason ?? null,
       });
+      if (resolution.unplayableReason === UNAVAILABLE_REASON) {
+        log.info("playback.unavailable_skip", { trackId: track.trackId });
+        deps.unavailable.mark(track.trackId);
+        // The failed state above was published, so the reporter reported it; moving on in the same turn keeps it off screen.
+        void (state.index < state.queue.length - 1 ? startAt(state.index + 1) : finishQueue());
+      }
       return;
     }
     knownDuration = positive(resolution.durationSeconds) ?? knownDuration;
@@ -307,11 +332,7 @@ export function createPlaybackController(deps: {
       await startAt(state.index + 1);
       return;
     }
-    if (await autoplayFromLast()) return;
-    player.pause();
-    player.setNowPlaying(null);
-    update({ status: "paused", positionSeconds: 0, listen: nextListen() });
-    await player.seek(0);
+    await finishQueue();
   };
 
   const next = async (): Promise<void> => {
@@ -395,11 +416,11 @@ export function createPlaybackController(deps: {
         }
         update({ status: "paused" });
       } else if (state.status === "paused") {
-        if (!loaded) {
-          await restart();
-        } else if (endedGeneration === generation) {
+        if (endedGeneration === generation) {
           // Playing after the list ended: it restarts from position 0 of the current play order.
           await startAt(0);
+        } else if (!loaded) {
+          await restart();
         } else {
           player.play();
           update({ status: "playing" });

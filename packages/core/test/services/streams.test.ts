@@ -8,9 +8,9 @@
 // - audioPlaylistOf over HLS master playlists
 //
 // What is covered:
-// - with data, the typed unplayable failure where the contract has an empty (no stream data, no format for the platform) with its app-defined reason (login refused twice, refused without stream data, no format for the platform), an error status (carrying that status and no reason), timeout, network, a body that is not JSON and a body that fails the schema
+// - with data, the typed unplayable failure where the contract has an empty (no stream data, no format for the platform) with its app-defined reason (refused twice, refused without stream data, no format for the platform), an error status (carrying that status and no reason), timeout, network, a body that is not JSON and a body that fails the schema
 // - the chosen format's duration in seconds, absent when the answer has none or a malformed one
-// - the locale fields; the stored identifier sent on every request and the one the endpoint returns kept; one login-required retry with a fresh identifier or none, never a second; a store that cannot be read or written
+// - the locale fields; the stored identifier sent on every request and the one the endpoint returns kept; one retry with a fresh identifier or none, never a second; a store that cannot be read or written
 // - the per-platform container table, the bitrate choice and fallback, never by response order or format number
 // - the audio playlist of the HLS master on iOS, the master itself when it cannot be read (status, network, timeout, no audio), the direct url on Android
 // - the audio group of the highest-bandwidth variant, its default or first rendition, relative and absolute URIs, no audio
@@ -23,6 +23,7 @@
 import { z } from "zod";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { UNAVAILABLE_REASON } from "../../src/services/playback.ts";
 import {
   audioPlaylistOf,
   chooseStreamFormat,
@@ -400,7 +401,7 @@ describe("createStreamResolver", () => {
     ).toBe(true);
   });
 
-  it("retries once with the fresh identifier a login-required answer carries", async () => {
+  it("retries once with the fresh identifier a refused answer carries", async () => {
     const { http, log, resolver, storage } = setup(
       inTurn(refusal("test-id-fresh"), answer([mp4High])),
       { stored: "test-id-stale" },
@@ -437,12 +438,12 @@ describe("createStreamResolver", () => {
     expect(storage.values.get(STREAM_IDENTIFIER_KEY)).toBe("test-id-fresh");
   });
 
-  it("fails as unplayable after a second login-required answer, without a third request", async () => {
+  it("fails as unplayable after a second refused answer, without a third request", async () => {
     const { http, log, resolver } = setup(inTurn(refusal("test-id-fresh")));
     expect(await resolver.resolve("t1")).toEqual({
       kind: "failure",
       cause: "unplayable",
-      unplayableReason: "login_required",
+      unplayableReason: UNAVAILABLE_REASON,
     });
     expect(http.requests.length).toBe(2);
     expect(log.entries).toContainEqual({
@@ -452,7 +453,7 @@ describe("createStreamResolver", () => {
     });
   });
 
-  it("plays a login-required answer that still carries stream data, without retrying", async () => {
+  it("plays a refused answer that still carries stream data, without retrying", async () => {
     const { http, resolver } = setup(() => ({
       body: {
         playabilityStatus: { status: "LOGIN_REQUIRED" },
@@ -501,7 +502,7 @@ describe("createStreamResolver over an HLS master", () => {
     expect(log.entries.some((e) => e.level === "warn")).toBe(false);
   });
 
-  it("resolves the audio playlist after a login-required retry too", async () => {
+  it("resolves the audio playlist after a retry too", async () => {
     const { resolver } = setup(inTurn(refusal("test-id-fresh"), answerWithHls([mp4High])), {
       master: () => ({ body: master }),
     });

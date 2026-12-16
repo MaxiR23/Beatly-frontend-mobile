@@ -1,4 +1,4 @@
-// INFO: the search tab: recent queries kept on the device while the field is empty, and the top artist, songs (each with a menu button) and albums of GET /search once it has text; the current track's song row is marked.
+// INFO: the search tab: recent queries kept on the device while the field is empty, and the top artist, songs (each with a menu button) and albums of GET /search once it has text; the current track's song row is marked; a song skipped as unavailable on this device is dimmed, unpressable, without menu and announced as not available, and a press on another song starts a queue without it.
 import type { CarouselItem } from "@beatly/ui/native";
 import type { PlayableTrack, SearchAlbum, SearchArtistRef, SearchSong } from "@beatly/core";
 import { color, layout, spacing } from "@beatly/ui";
@@ -35,6 +35,7 @@ import { useDebouncedValue } from "./useDebouncedValue.ts";
 import { toQueue } from "../player/queue.ts";
 import { useNowPlaying } from "../player/useNowPlaying.ts";
 import { usePlaybackActions } from "../player/usePlayback.ts";
+import { useUnavailableTracks } from "../player/useUnavailableTracks.ts";
 import { useTabBarClearance } from "../player/useTabBarClearance.ts";
 import { TrackMenuButton } from "../trackMenu/TrackMenuButton.tsx";
 import { TrackMenuHost } from "../trackMenu/TrackMenuHost.tsx";
@@ -59,6 +60,7 @@ export function SearchScreen() {
   const router = useRouter();
   const tabBarClearance = useTabBarClearance();
   const playback = usePlaybackActions();
+  const unavailable = useUnavailableTracks();
   const nowPlaying = useNowPlaying();
   const [text, setText] = useState("");
   const trimmed = text.trim();
@@ -186,7 +188,9 @@ export function SearchScreen() {
   } else {
     const { artist, songs, albums } = results.data;
     const playSong = (tapped: number) => {
-      const queue = toQueue(songs, tapped, toPlayable);
+      const queue = toQueue(songs, tapped, (song) =>
+        unavailable.has(song.track_id) ? null : toPlayable(song),
+      );
       if (queue !== null) {
         void playback.playList(queue.tracks, queue.index, {
           kind: "search",
@@ -216,21 +220,30 @@ export function SearchScreen() {
         ) : null}
         {songs.length > 0 ? (
           <RowSection title={t("songs")} testID="search-songs">
-            {songs.map((song, index) => (
-              <MediaRow
-                key={song.track_id}
-                shape="square"
-                images={song.image !== null ? [song.image] : []}
-                title={song.title}
-                subtitle={songMeta(song)}
-                nowPlaying={nowPlaying.of(song.track_id)}
-                reduceMotion={nowPlaying.reduceMotion}
-                onPress={() => {
-                  playSong(index);
-                }}
-                trailing={<TrackMenuButton track={toPlayable(song)} />}
-              />
-            ))}
+            {songs.map((song, index) => {
+              const available = !unavailable.has(song.track_id);
+              return (
+                <MediaRow
+                  key={song.track_id}
+                  shape="square"
+                  images={song.image !== null ? [song.image] : []}
+                  title={song.title}
+                  subtitle={songMeta(song)}
+                  nowPlaying={nowPlaying.of(song.track_id)}
+                  reduceMotion={nowPlaying.reduceMotion}
+                  available={available}
+                  unavailableLabel={t("trackUnavailable", { title: song.title })}
+                  onPress={
+                    available
+                      ? () => {
+                          playSong(index);
+                        }
+                      : undefined
+                  }
+                  trailing={available ? <TrackMenuButton track={toPlayable(song)} /> : undefined}
+                />
+              );
+            })}
           </RowSection>
         ) : null}
         {albums.length > 0 ? (

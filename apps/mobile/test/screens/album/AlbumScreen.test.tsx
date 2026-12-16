@@ -15,6 +15,7 @@
 // - starting a list registers the album as a recent and keeps playing when that fails
 // - a more button on each playable track and none on an unavailable one
 // - an unavailable track (no track id, or is_available false) dimmed, not a button, without menu and announced; next, previous and shuffle never reach it
+// - a track skipped as unavailable on this device (the core store) dimmed, not a button, without menu and announced, also when marked while drawn; play and shuffle skip it; dimmed the moment playback skips it and moves on to the next track
 // - the action row: the play button idle, loading, playing, pausing and resuming, idle while another list plays, the playing track's row marked; play from the first playable track with the whole album, shuffle from a random one, play after shuffle, both registering the recent, play disabled with no playable track, shuffle with fewer than two (unavailable tracks not counted)
 // - save: the saved state, saving with its body, removing, rolling back, library_item_not_found, disabled while loading or failing
 // - the generic error with retry for upstream_error and a transport failure, back and its fallback, es
@@ -23,7 +24,7 @@
 //
 // SEE: apps/mobile/src/screens/album/AlbumScreen.tsx
 
-import type { Album, HttpOutcome } from "@beatly/core";
+import { UNAVAILABLE_REASON, type Album, type HttpOutcome } from "@beatly/core";
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { Animated, processColor, type ViewStyle } from "react-native";
@@ -395,6 +396,71 @@ describe("AlbumScreen", () => {
     }
     expect(screen.getAllByRole("button", { name: en.trackMenu.more })).toHaveLength(1);
     expect(ctx.playback.getState().queue).toEqual([]);
+  });
+
+  describe("a track skipped as unavailable on this device", () => {
+    const base = { artists: [], duration_seconds: 100, is_available: true };
+    const threeTracks = albumOf({
+      ...albumFixture,
+      tracks: [
+        { ...base, track_id: "t1", title: "First Song", track_number: 1 },
+        { ...base, track_id: "t2", title: "Second Song", track_number: 2 },
+        { ...base, track_id: "t3", title: "Third Song", track_number: 3 },
+      ],
+    });
+    const mark = async (ctx: Awaited<ReturnType<typeof setup>>, id: string) => {
+      await act(() => {
+        ctx.unavailableTracks.mark(id);
+      });
+    };
+
+    it("dims, disables and announces it, without menu, also when marked while drawn", async () => {
+      const ctx = await setup({ getAlbum: threeTracks });
+      await screen.findByText("Second Song");
+      expect(screen.getAllByRole("button", { name: en.trackMenu.more })).toHaveLength(3);
+      await mark(ctx, "t2");
+      expect(screen.getByText("Second Song")).toHaveStyle({ color: color.text.disabled });
+      expect(screen.queryByRole("button", { name: "Second Song" })).toBeNull();
+      expect(
+        screen.getByLabelText(en.album.trackUnavailable.replace("{{title}}", "Second Song")),
+      ).toBeTruthy();
+      expect(screen.getAllByRole("button", { name: en.trackMenu.more })).toHaveLength(2);
+      expect(ctx.playback.getState().queue).toEqual([]);
+    });
+
+    it("is skipped by play and by shuffle", async () => {
+      const ctx = await setup({ getAlbum: threeTracks });
+      await screen.findByText("Second Song");
+      await mark(ctx, "t1");
+      await fireEvent.press(screen.getByRole("button", { name: en.album.play }));
+      expect(ctx.playback.getState().queue.map((t) => t.trackId)).toEqual(["t2", "t3"]);
+      await fireEvent.press(screen.getByRole("button", { name: en.album.shuffle }));
+      expect(new Set(ctx.playback.getState().queue.map((t) => t.trackId))).toEqual(
+        new Set(["t2", "t3"]),
+      );
+    });
+
+    it("dims the track the moment playback skips it and plays the next one", async () => {
+      const ctx = await setup({
+        getAlbum: threeTracks,
+        resolve: (id) =>
+          Promise.resolve(
+            id === "t1"
+              ? { kind: "failure", cause: "unplayable", unplayableReason: UNAVAILABLE_REASON }
+              : { kind: "resolved", url: `test://audio/${id}` },
+          ),
+      });
+      await screen.findByText("First Song");
+      await fireEvent.press(screen.getByRole("button", { name: "First Song" }));
+      await waitFor(() => {
+        expect(ctx.playback.getState().current?.trackId).toBe("t2");
+      });
+      expect(ctx.unavailableTracks.has("t1")).toBe(true);
+      expect(
+        screen.getByLabelText(en.album.trackUnavailable.replace("{{title}}", "First Song")),
+      ).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "First Song" })).toBeNull();
+    });
   });
 
   it("never reaches an unavailable track with next, previous or shuffle", async () => {

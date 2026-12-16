@@ -1,4 +1,4 @@
-// INFO: the stream resolver: asks the external provider's endpoint for a track's formats and picks one per platform by bitrate and returns the chosen format's duration when the answer carries it; every failure is a typed value, never a throw, sending the identifier the endpoint issued and retrying once with a fresh one when it asks for a login (ADR 021), an unplayable answer carrying an app-defined reason (login refused twice, refused, no format); on iOS the URL is the audio playlist of the answer's HLS master, or the master itself when the playlist cannot be read (ADR 041).
+// INFO: the stream resolver: asks the external provider's endpoint for a track's formats and picks one per platform by bitrate and returns the chosen format's duration when the answer carries it; every failure is a typed value, never a throw, sending the identifier the endpoint issued and retrying once with a fresh one when the first answer is refused (ADR 021), an unplayable answer carrying an app-defined reason (refused twice, refused, no format); on iOS the URL is the audio playlist of the answer's HLS master, or the master itself when the playlist cannot be read (ADR 041).
 import { z } from "zod";
 
 import { DEFAULT_TIMEOUT_MS } from "../http/client.ts";
@@ -43,7 +43,7 @@ const STREAM_LANGUAGE = "en";
 const STREAM_REGION = "US";
 
 // The playability status of a refusal that a fresh identifier can lift.
-const LOGIN_REQUIRED = "LOGIN_REQUIRED";
+const RETRY_STATUS = "LOGIN_REQUIRED";
 
 type StreamAnswer = z.infer<typeof streamAnswerSchema>;
 
@@ -250,9 +250,9 @@ export function createStreamResolver(deps: {
     const { playabilityStatus, streamingData } = answer;
     if (streamingData === undefined) {
       log.warn("stream.unplayable", { status: playabilityStatus?.status ?? null });
-      // A login refusal reaches here only after the retry (resolve() retries the first one), so it is the second.
+      // A refusal reaches here only after the retry (resolve() retries the first one), so it is the second.
       const unplayableReason: UnplayableReason =
-        playabilityStatus?.status === LOGIN_REQUIRED ? "login_required" : "not_playable";
+        playabilityStatus?.status === RETRY_STATUS ? "login_required" : "not_playable";
       return { kind: "failure", cause: "unplayable", unplayableReason };
     }
     const chosen = chooseStreamFormat(streamingData.adaptiveFormats, platform);
@@ -316,7 +316,7 @@ export function createStreamResolver(deps: {
 
     if (
       first.answer.streamingData === undefined &&
-      first.answer.playabilityStatus?.status === LOGIN_REQUIRED
+      first.answer.playabilityStatus?.status === RETRY_STATUS
     ) {
       const issued = first.answer.responseContext?.visitorData;
       const fresh = issued !== undefined && issued !== "" && issued !== stored ? issued : null;
