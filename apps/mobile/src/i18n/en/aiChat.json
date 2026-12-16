@@ -96,5 +96,56 @@
     "close": "Close"
   },
   "newConversation": "New conversation",
-  "historyUnavailable": "I couldn't load your previous conversation."
+  "historyUnavailable": "I couldn't load your previous conversation.",
+  "history": {
+    "open": "History",
+    "recents": "Recent",
+    "seeAll": "See all",
+    "title": "Conversations",
+    "back": "Back",
+    "empty": "No conversations yet.",
+    "groups": {
+      "pinned": "Pinned",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "thisWeek": "This week",
+      "before": "Earlier"
+    },
+    "kind": {
+      "playlist": "Playlist",
+      "question": "Question"
+    },
+    "date": "{{date, datetime}}",
+    "today": "Today · {{time}}",
+    "yesterday": "Yesterday · {{time}}",
+    "meta": "{{when}} · {{kind}}",
+    "rowLabel": "{{title}}, {{meta}}",
+    "rowLabelPinned": "{{title}}, {{meta}}, pinned",
+    "more": "More options",
+    "actions": {
+      "pin": "Pin",
+      "unpin": "Unpin",
+      "rename": "Rename",
+      "delete": "Delete"
+    },
+    "rename": {
+      "title": "Rename",
+      "field": "Name",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saved": "Saved"
+    },
+    "selection": {
+      "none": "Select",
+      "count_one": "{{count}} selected",
+      "count_other": "{{count}} selected",
+      "done": "Done",
+      "select": "Select",
+      "delete": "Delete",
+      "deleteCount": "Delete {{count}}"
+    },
+    "deleted_one": "Conversation deleted",
+    "deleted_other": "{{count}} conversations deleted",
+    "undo": "Undo"
+  }
 }

@@ -7,17 +7,31 @@
 //
 // What is covered:
 // - apps/mobile/test/screens/aiChat, apps/mobile/test/queries/useAiChat.test.tsx and apps/mobile/test/app/(tabs)/_layout.test.tsx (fake keys only)
+// - setup: the chat screen over a fake core with the AI answers, the resolves, the stored conversations and the reduce motion setting of a test; field, sendButton and ask: the message field, its send button and one message sent
 //
 import type {
   AiAskOutcome,
+  AiHistoryService,
   AiReply,
+  AiService,
   HttpOutcome,
   PlayableTrack,
+  PlaylistsService,
   ResolveTracksResult,
   SearchSong,
+  StoragePort,
 } from "@beatly/core";
+import { expect, jest } from "@jest/globals";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { AccessibilityInfo } from "react-native";
 
-import { memoryAiKeyStore, memoryStorage, tiers } from "../../helpers/core.tsx";
+import { resources } from "../../../src/i18n/resources.ts";
+import { usePlaylists } from "../../../src/queries/usePlaylists.ts";
+import { AiChatScreen } from "../../../src/screens/aiChat/AiChatScreen.tsx";
+import { makeCore, memoryAiKeyStore, memoryStorage, tiers, Wrapper } from "../../helpers/core.tsx";
+import { Insets } from "../../helpers/insets.tsx";
+
+const en = resources.en.aiChat;
 
 export const FAKE_KEY = "sk-ant-FAKE-not-a-real-key-0000";
 
@@ -94,3 +108,156 @@ export const resolved = (found: SearchSong[], notFound = 0): HttpOutcome<Resolve
   data: { found, not_found: notFound },
   maxAgeSeconds: 0,
 });
+
+function PlaylistsProbe() {
+  usePlaylists();
+  return null;
+}
+
+export async function setup(
+  options: {
+    outcomes?: readonly AiAskOutcome[];
+    resolves?: readonly HttpOutcome<ResolveTracksResult>[];
+    createAiPlaylist?: PlaylistsService["createAiPlaylist"];
+    sendFeedback?: AiService["sendFeedback"];
+    storage?: StoragePort;
+    withTrack?: boolean;
+    hold?: boolean;
+    // Holds every resolve the queue of resolves does not answer, until releaseResolve.
+    holdResolve?: boolean;
+    // The system asks for reduced motion.
+    reduceMotion?: boolean;
+    // Keeps the playlists list active, so a save's invalidations wait for its refetch.
+    listPlaylists?: PlaylistsService["listPlaylists"];
+    // The song the chat was opened about from the track menu.
+    fixed?: PlayableTrack;
+    // Overrides of the AI history (a read that is pending or fails).
+    aiHistory?: Partial<AiHistoryService>;
+    // Runs before the screen renders: stored conversations and playlists of an earlier opening.
+    seed?: (ctx: ReturnType<typeof makeCore>) => Promise<void>;
+  } = {},
+) {
+  const queue = [...(options.outcomes ?? [])];
+  const resolves = [...(options.resolves ?? [])];
+  const release: { current: (outcome: AiAskOutcome) => void } = { current: () => undefined };
+  const releaseResolve: { current: (outcome: HttpOutcome<ResolveTracksResult>) => void } = {
+    current: () => undefined,
+  };
+  if (options.reduceMotion === true) {
+    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
+  }
+  const ctx = makeCore({
+    resolveTracks: () => {
+      const next = resolves.shift();
+      if (next === undefined && options.holdResolve === true) {
+        return new Promise<HttpOutcome<ResolveTracksResult>>((resolve) => {
+          releaseResolve.current = resolve;
+        });
+      }
+      return Promise.resolve(next ?? ({ kind: "transport_failure", cause: "network" } as const));
+    },
+    ...(options.createAiPlaylist !== undefined
+      ? { createAiPlaylist: options.createAiPlaylist }
+      : {}),
+    ...(options.listPlaylists !== undefined ? { listPlaylists: options.listPlaylists } : {}),
+    ...(options.sendFeedback !== undefined ? { sendFeedback: options.sendFeedback } : {}),
+    ...(options.storage !== undefined ? { storage: options.storage } : {}),
+    ...(options.aiHistory !== undefined ? { aiHistory: options.aiHistory } : {}),
+    aiAsk: () =>
+      options.hold === true
+        ? new Promise<AiAskOutcome>((resolve) => {
+            release.current = resolve;
+          })
+        : Promise.resolve(queue.shift() ?? ({ kind: "failed", cause: "network" } as const)),
+  });
+  if (options.withTrack === true) {
+    await act(async () => {
+      await ctx.playback.playList([track], 0, { kind: "album", id: "a1", name: "Blue Album" });
+    });
+  }
+  await options.seed?.(ctx);
+  const onRequestClose = jest.fn();
+  const onOpenPlaylist = jest.fn();
+  await render(
+    <Wrapper core={ctx.core}>
+      {options.listPlaylists !== undefined ? <PlaylistsProbe /> : null}
+      <Insets>
+        <AiChatScreen
+          track={options.fixed ?? null}
+          onRequestClose={onRequestClose}
+          onOpenPlaylist={onOpenPlaylist}
+        />
+      </Insets>
+    </Wrapper>,
+  );
+  if (options.reduceMotion === true) {
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
+  return { ...ctx, onRequestClose, onOpenPlaylist, release, releaseResolve };
+}
+
+export const field = () => screen.getByLabelText(en.fieldLabel);
+export const sendButton = () => screen.getByRole("button", { name: en.send });
+// The sent text leaves the field first, so the message is sent once the field is empty again.
+export const ask = async (text: string) => {
+  await fireEvent.changeText(field(), text);
+  await fireEvent.press(sendButton());
+  await waitFor(() => {
+    expect(field().props.value).toBe("");
+  });
+};
+
+interface SeedSpec {
+  text: string;
+  // Milliseconds since the epoch of its last update.
+  at: number;
+  kind?: "playlist" | "question";
+  pinned?: boolean;
+}
+
+// Stores conversations in the fake history, oldest first (its clock only moves forward), each with a question and its answer; returns their ids in the same order.
+export async function seedConversations(
+  ctx: ReturnType<typeof makeCore>,
+  specs: readonly SeedSpec[],
+): Promise<number[]> {
+  const ids: number[] = [];
+  const now = jest.spyOn(Date, "now");
+  try {
+    for (const spec of specs) {
+      now.mockReturnValue(spec.at);
+      const started = await ctx.aiHistory.start();
+      if (started.kind !== "success") throw new Error("seed");
+      const { id } = started.data;
+      ids.push(id);
+      await ctx.aiHistory.append(id, { id: 0, role: "user", text: spec.text }, null, null);
+      await ctx.aiHistory.append(
+        id,
+        spec.kind === "playlist"
+          ? {
+              id: 1,
+              role: "ai",
+              kind: "playlist",
+              reply: playlistReply("Seeded"),
+              playlistId: `ai-${String(id)}-1`,
+              origin: { prompt: spec.text, ...base },
+              resolution: { state: "failed" },
+              vote: null,
+            }
+          : {
+              id: 1,
+              role: "ai",
+              kind: "answer",
+              reply: { type: "answer", text: `re: ${spec.text}` },
+            },
+        0,
+        null,
+      );
+      if (spec.pinned === true) await ctx.aiHistory.pin([id]);
+    }
+  } finally {
+    now.mockRestore();
+  }
+  return ids;
+}

@@ -1,4 +1,4 @@
-// INFO: drawn through the swiftUI loader: the iOS system menu opened by a three-dots button in a fixed layout.controlHeight square with the ellipsis centered and the whole square as the trigger (the label carries the same frame and a rectangle content shape, since only the glyph is hit-tested otherwise), one button per item. It is drawn only where isNativeMenuAvailable() is true (iOS with the ExpoUI module built in); everywhere else the caller draws its own sheet. The library is loaded lazily, once the native module is known to exist.
+// INFO: drawn through the swiftUI loader: the iOS system menu opened by a three-dots button in a fixed layout.controlHeight square with the ellipsis centered and the whole square as the trigger (the label carries the same frame and a rectangle content shape, since only the glyph is hit-tested otherwise), one button per item (narrow makes the trigger layout.iconButtonNarrow wide, as IconButton narrow). It is drawn only where isNativeMenuAvailable() is true (iOS with the ExpoUI module built in); everywhere else the caller draws its own sheet. The library is loaded lazily, once the native module is known to exist.
 import type { ComponentProps } from "react";
 
 import { color } from "../tokens/color.ts";
@@ -20,6 +20,8 @@ export interface NativeMenuItem {
 interface NativeMenuProps {
   accessibilityLabel: string;
   items: readonly NativeMenuItem[];
+  // A layout.iconButtonNarrow wide trigger (the height stays layout.controlHeight), as IconButton narrow.
+  narrow?: boolean;
   testID?: string;
 }
 
@@ -33,13 +35,17 @@ const sfSymbol: Partial<Record<IconName, SFSymbol>> = {
   flag: "flag",
   x: "minus.circle",
   sparkles: "sparkles",
+  pin: "pin",
+  pencil: "pencil",
+  trash: "trash",
 };
 
 export function isNativeMenuAvailable(): boolean {
   return isSwiftUIAvailable();
 }
 
-export function NativeMenu({ accessibilityLabel, items, testID }: NativeMenuProps) {
+export function NativeMenu({ accessibilityLabel, items, narrow = false, testID }: NativeMenuProps) {
+  const width = narrow ? layout.iconButtonNarrow : layout.controlHeight;
   const { views, modifiers } = loadSwiftUI();
   const { Host, Menu, Button, Image } = views;
   const { accessibilityLabel: labelModifier, frame, contentShape, shapes } = modifiers;
@@ -49,7 +55,7 @@ export function NativeMenu({ accessibilityLabel, items, testID }: NativeMenuProp
       alignment="center"
       // The Host tints its content with the system accent otherwise; same color as the rest of the icons.
       seedColor={color.text.primary}
-      style={{ width: layout.controlHeight, height: layout.controlHeight }}
+      style={{ width, height: layout.controlHeight }}
       {...(testID !== undefined ? { testID } : {})}
     >
       <Menu
@@ -60,7 +66,7 @@ export function NativeMenu({ accessibilityLabel, items, testID }: NativeMenuProp
             size={icon.size.lg}
             // Only the glyph is hit-tested otherwise: the frame and the rectangle make the whole control-height square open the menu.
             modifiers={[
-              frame({ width: layout.controlHeight, height: layout.controlHeight }),
+              frame({ width, height: layout.controlHeight }),
               contentShape(shapes.rectangle()),
             ]}
           />

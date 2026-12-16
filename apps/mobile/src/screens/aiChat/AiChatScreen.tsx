@@ -1,6 +1,6 @@
-// INFO: the AI chat, full screen: a header (the close arrow in a left slot, the AI's mark and "Early Beta" centered, and a right slot of the same width that holds the "+" button and has room for a second one, so the title never moves), the song as context (the one now playing when one is loaded, or the one the track menu opened it about, with its bars only while it is the loaded one), a list that sits at the bottom with its empty state (a heading, a subheading and four labelled suggestions, the set of a song or the general one, entering like the detail cascade) or the conversation, the AI's working line while an answer is on its way, and the message field (tone ai) with its line under it. The user's messages are bubbles on color.surface.bubble; the AI's text is plain text on the background with no bubble (never links, markup or a selectable run), and every AI message (a refusal, a failure, the history message) is plain text too. What is new in this opening (an entry whose id is the opening's first id or later) enters: the user's bubble grows (Crece), the AI's answer fades in word by word, and the other new AI entries and the empty state enter like the detail cascade; what was read back from the stored conversation never plays the words, Crece or the halo and keeps entering like the cascade. The working line has the phrases of the task: the question's, or the playlist's when the suggestion asked for a playlist or the reply is being resolved (a retry that resolves again too), and it is keyed so a new task starts its phrases again. The send button plays Despega, and the text leaves the field before the bubble grows. A failed answer is an AI message, with its retry when the message can be sent again. The conversation is stored on the phone and continued on the next opening (core.aiHistory): while it is read the list draws the loading state and the field is disabled, a failed read is an AI message with its retry (the field stays usable: a send then starts a new conversation), and the "+" button makes the conversation leave (fade and rise) and then starts a new one, the empty state entering after it (disabled with no messages and while an answer is on its way; the previous one stays stored; the field is disabled while it leaves). A playlist reply is resolved first and then draws, by its resolution, the result card with its cover, Play and Save (its halo plays once with the cover's first entrance), an AI message when none of its songs was found, one when the request was rate limited, or the could not answer message with a retry that resolves again without asking the AI; a card whose vote is stored draws its thanks. Closing (the arrow or the Android back) after at least one AI answer asks the session feedback sheet first, at most once a local day, and closes when it is done; with no answer, or already asked today, it closes at once.
+// INFO: the AI chat, full screen: a header (the close arrow in a left slot, the AI's mark and "Early Beta" centered, and a right slot of the same width that holds the history clock and the "+" button, so the title never moves), the song as context (the one now playing when one is loaded, or the one the track menu opened it about, with its bars only while it is the loaded one), a list that sits at the bottom with its empty state (a heading, a subheading and four labelled suggestions, the set of a song or the general one, entering like the detail cascade) or the conversation, the AI's working line while an answer is on its way, and the message field (tone ai) with its line under it. The user's messages are bubbles on color.surface.bubble; the AI's text is plain text on the background with no bubble (never links, markup or a selectable run), and every AI message (a refusal, a failure, the history message) is plain text too. What is new in this opening (an entry whose id is the opening's first id or later) enters: the user's bubble grows (Crece), the AI's answer fades in word by word, and the other new AI entries and the empty state enter like the detail cascade; what was read back from the stored conversation never plays the words, Crece or the halo and keeps entering like the cascade. The working line has the phrases of the task: the question's, or the playlist's when the suggestion asked for a playlist or the reply is being resolved (a retry that resolves again too), and it is keyed so a new task starts its phrases again. The send button plays Despega, and the text leaves the field before the bubble grows. A failed answer is an AI message, with its retry when the message can be sent again. The conversation is stored on the phone and continued on the next opening (core.aiHistory): while it is read the list draws the loading state and the field is disabled, a failed read is an AI message with its retry (the field stays usable: a send then starts a new conversation), and the "+" button makes the conversation leave (fade and rise) and then starts a new one, the empty state entering after it (disabled with no messages and while an answer is on its way; the previous one stays stored; the field is disabled while it leaves). A playlist reply is resolved first and then draws, by its resolution, the result card with its cover, Play and Save (its halo plays once with the cover's first entrance), an AI message when none of its songs was found, one when the request was rate limited, or the could not answer message with a retry that resolves again without asking the AI; a card whose vote is stored draws its thanks. The clock opens the history: the Recientes sheet (the four most recently updated conversations and "Ver todas"), and Conversaciones, which slides in from the right inside the chat (grouped, with the open one marked, an options button per row, long press for the selection and its bar), the options (the system menu on iOS, a sheet on Android: pin, rename, delete), the rename sheet and the delete with its 4 second undo snackbar; choosing a conversation closes what lists it and then shows that conversation, entering like a read-back one, and sending continues it; deleting the open one leaves the chat empty. The Android back leaves the selection, then Conversaciones, then closes the chat (an open sheet takes it first). Closing (the arrow or the Android back) after at least one AI answer asks the session feedback sheet first, at most once a local day, and closes when it is done; with no answer, or already asked today, it closes at once.
 import { AI_MAX_MESSAGE_CHARS, type AiTrackContext, type PlayableTrack } from "@beatly/core";
-import { border, color, layout, radius, spacing } from "@beatly/ui";
+import { border, color, layout, motion, radius, spacing } from "@beatly/ui";
 import {
   AiMark,
   AiWorking,
@@ -13,6 +13,9 @@ import {
   LoadingState,
   MessageField,
   NowPlayingBars,
+  Notice,
+  SlidePanel,
+  Snackbar,
   SuggestionRow,
   Text,
   WordReveal,
@@ -28,6 +31,7 @@ import {
   View,
 } from "react-native";
 
+import type { AiConversationListItem } from "@beatly/core";
 import { useT } from "../../adapters/i18n.ts";
 import { useAiChatSession, type ChatEntry } from "../../queries/useAiChat.ts";
 import { useWindowInsets } from "../../providers/WindowInsetsProvider.tsx";
@@ -35,6 +39,12 @@ import { usePlayback } from "../player/usePlayback.ts";
 import { useReduceMotion } from "../player/useReduceMotion.ts";
 import { useSessionFeedbackDue } from "../../queries/useAiFeedback.ts";
 import { AiPlaylistEntry, type AiPlaylistHref } from "./AiPlaylistEntry.tsx";
+import { ConversationOptionsSheet } from "./ConversationOptionsSheet.tsx";
+import type { ConversationOptionKey } from "./conversationOptions.ts";
+import { ConversationsScreen } from "./ConversationsScreen.tsx";
+import { RecentsSheet } from "./RecentsSheet.tsx";
+import { RenameSheet } from "./RenameSheet.tsx";
+import { useConversationHistory } from "./useConversationHistory.ts";
 import { SessionFeedbackSheet } from "./SessionFeedbackSheet.tsx";
 import { generalSuggestions, songSuggestions } from "./suggestions.ts";
 import { workingPhrases, type WorkingTask } from "./workingPhrases.ts";
@@ -70,6 +80,7 @@ export function AiChatScreen({
   const context: AiTrackContext | null =
     track === null ? null : { title: track.title, artist, album: track.album };
   const session = useAiChatSession(context);
+  const history = useConversationHistory(session);
   const feedback = useSessionFeedbackDue();
   const [sheetOpen, setSheetOpen] = useState(false);
   const withSong = track !== null;
@@ -108,15 +119,34 @@ export function AiChatScreen({
     });
   };
 
+  // The back handler is registered once and calls the latest one, so it never reads stale state: selection mode, then Conversaciones, then the chat.
+  const latestBack = useRef<() => void>(close);
+  useEffect(() => {
+    latestBack.current = () => {
+      if (!history.back()) onRequestClose();
+    };
+  });
   useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      onRequestClose();
+      latestBack.current();
       return true;
     });
     return () => {
       subscription.remove();
     };
-  }, [onRequestClose]);
+  }, []);
+
+  // A choice in a conversation's options (the system menu or the sheet).
+  const choose = (key: ConversationOptionKey, item: AiConversationListItem) => {
+    if (key === "rename") {
+      history.showRename(item);
+      return;
+    }
+    history.sheet.hide();
+    if (key === "delete") history.remove([item.id]);
+    else history.setPinned([item.id], key === "pin");
+  };
+  const shown = history.sheet.current;
 
   const send = (message: string, kind: WorkingTask) => {
     setTask(kind);
@@ -203,6 +233,12 @@ export function AiChatScreen({
         </View>
         <View style={[styles.side, styles.actions]} testID="ai-chat-header-actions">
           <IconButton
+            icon="clock"
+            accessibilityLabel={t("history.open")}
+            disabled={leaving}
+            onPress={history.openRecents}
+          />
+          <IconButton
             icon="plus"
             accessibilityLabel={t("newConversation")}
             disabled={!session.canStartNew}
@@ -284,6 +320,7 @@ export function AiChatScreen({
           </Cascade>
         ) : (
           <LeaveUp
+            key={session.opening}
             leaving={leaving}
             reduceMotion={reduceMotion}
             style={styles.conversation}
@@ -332,6 +369,81 @@ export function AiChatScreen({
           {t("musicOnly")}
         </Text>
       </View>
+
+      {shown?.sheet === "recents" ? (
+        <RecentsSheet
+          visible={history.sheet.visible}
+          currentId={session.currentId}
+          pendingIds={history.hiddenIds}
+          onClose={history.sheet.hide}
+          onClosed={history.sheetClosed}
+          onPick={(id) => {
+            history.pick(id, "sheet");
+          }}
+          onSeeAll={history.seeAll}
+        />
+      ) : null}
+      {shown?.sheet === "options" ? (
+        <ConversationOptionsSheet
+          visible={history.sheet.visible}
+          item={shown.item}
+          onClose={history.sheet.hide}
+          onClosed={history.sheetClosed}
+          onSelect={choose}
+        />
+      ) : null}
+      {shown?.sheet === "rename" ? (
+        <RenameSheet
+          key={shown.item.id}
+          visible={history.sheet.visible}
+          item={shown.item}
+          onClose={history.sheet.hide}
+          onClosed={history.sheetClosed}
+          onSaved={history.renamedDone}
+        />
+      ) : null}
+      {history.listOpen ? (
+        <SlidePanel
+          open={history.listShown}
+          reduceMotion={reduceMotion}
+          onClosed={history.listClosed}
+        >
+          <ConversationsScreen
+            currentId={session.currentId}
+            pendingIds={history.hiddenIds}
+            selection={history.selection}
+            flashes={history.flashes}
+            onBack={history.closeList}
+            onPick={(id) => {
+              history.pick(id, "list");
+            }}
+            onStartSelection={history.startSelection}
+            onToggleSelection={history.toggleSelection}
+            onEndSelection={history.endSelection}
+            onOption={choose}
+            onOpenOptions={history.showOptions}
+            onSetPinned={history.setPinned}
+            onRemove={history.remove}
+          />
+        </SlidePanel>
+      ) : null}
+      {history.undo !== null || history.notice ? (
+        <View
+          pointerEvents="box-none"
+          style={[styles.floating, { bottom: insets.bottom + spacing.xl }]}
+        >
+          {history.undo !== null ? (
+            <Snackbar
+              key={history.undo.batch}
+              message={t("history.deleted", { count: history.undo.ids.length })}
+              action={{ label: t("history.undo"), onPress: history.undoDelete }}
+              duration={motion.aiHistory.undo}
+              reduceMotion={reduceMotion}
+            />
+          ) : null}
+          {history.notice ? <Notice tone="error" floating message={tc("error.generic")} /> : null}
+        </View>
+      ) : null}
 
       {session.lastOrigin !== null ? (
         <SessionFeedbackSheet
@@ -384,6 +496,7 @@ const styles = StyleSheet.create({
     padding: layout.gutter,
   },
   conversation: { gap: spacing.md },
+  floating: { position: "absolute", start: spacing.md, end: spacing.md, gap: spacing.sm },
   intro: { gap: spacing.sm, paddingBottom: spacing.sm },
   suggestions: { gap: spacing.sm },
   retry: { gap: spacing.xs },

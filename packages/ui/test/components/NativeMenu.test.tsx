@@ -11,6 +11,8 @@
 // - one button per item that calls onSelect, a destructive item marked with its role
 // - the Host seed color is the primary text color, not the system accent
 // - the label carries the controlHeight frame and the rectangle content shape, so the whole square opens the menu
+// - narrow: the Host and the trigger frame are layout.iconButtonNarrow wide at the control height; without it the square is unchanged
+// - the pin, pencil and trash items carry their SF Symbols
 // - the Host keeps its layout.controlHeight square (no matchContents, so it never shrinks to the ellipsis) and centers its content
 //
 // Run with: pnpm --filter @beatly/ui test -- NativeMenu
@@ -61,8 +63,23 @@ jest.mock("@expo/ui/swift-ui", () => {
       mockImage.modifiers = props.modifiers;
       return null;
     },
-    Button: ({ label, role, onPress }: { label: string; role: string; onPress: () => void }) => (
-      <Pressable accessibilityRole="button" accessibilityHint={role} onPress={onPress}>
+    Button: ({
+      label,
+      role,
+      systemImage,
+      onPress,
+    }: {
+      label: string;
+      role: string;
+      systemImage?: string;
+      onPress: () => void;
+    }) => (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityHint={role}
+        testID={systemImage}
+        onPress={onPress}
+      >
         <Text>{label}</Text>
       </Pressable>
     ),
@@ -176,5 +193,39 @@ describe("NativeMenu", () => {
       "destructive",
     );
     expect(screen.getByRole("button", { name: "Like" }).props.accessibilityHint).toBe("default");
+  });
+
+  it("narrows the Host and the trigger frame to layout.iconButtonNarrow", async () => {
+    await render(
+      <NativeMenu
+        narrow
+        accessibilityLabel="More"
+        items={[{ key: "like", label: "Like", icon: "heart", onSelect: jest.fn() }]}
+      />,
+    );
+    expect(StyleSheet.flatten(mockHost.props.style as object)).toEqual({
+      width: layout.iconButtonNarrow,
+      height: layout.controlHeight,
+    });
+    expect(mockImage.modifiers).toEqual([
+      { type: "frame", width: layout.iconButtonNarrow, height: layout.controlHeight },
+      { type: "contentShape", shape: { type: "rectangle" } },
+    ]);
+  });
+
+  it("draws the pin, pencil and trash items with their SF Symbols", async () => {
+    await render(
+      <NativeMenu
+        accessibilityLabel="More"
+        items={[
+          { key: "pin", label: "Pin", icon: "pin", onSelect: jest.fn() },
+          { key: "rename", label: "Rename", icon: "pencil", onSelect: jest.fn() },
+          { key: "delete", label: "Delete", icon: "trash", destructive: true, onSelect: jest.fn() },
+        ]}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Pin" }).props.testID).toBe("pin");
+    expect(screen.getByRole("button", { name: "Rename" }).props.testID).toBe("pencil");
+    expect(screen.getByRole("button", { name: "Delete" }).props.testID).toBe("trash");
   });
 });

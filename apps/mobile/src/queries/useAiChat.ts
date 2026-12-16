@@ -1,4 +1,4 @@
-// INFO: one chat session over the AI chat service. The conversation is stored in the local database through core.aiHistory (ADR 039 (i)): on mount the hook reads the newest one and continues it, the question and the place of its answer are stored when the question is sent (the answer's place reads as unanswered until the answer fills it), and the answer is stored in that place whenever it lands, and "New conversation" starts an empty one while the previous stays stored; this hook's state holds what is drawn: the messages, whether an answer is on its way and whether a playlist reply is being resolved, whether the conversation is being read or failed to read, and whether the AI has answered at all in this opening and where the last answer came from (the user's request, the AI and the model, for the session feedback). Nothing goes through TanStack Query (a query or a mutation keeps its data and variables in its cache past the screen) and nothing is logged here; a failed write is logged by the service and never blocks the chat. An answer that lands after the chat was closed is still resolved (a playlist) and stored in its place, never drawn, and a late playlist goes to the unsaved store only when its place was still there (a retry, Delete history or sign out remove it). The playlist vote is stored with its message and marked on the drawn entry. A found playlist's title, cover and songs also go to core's store of unsaved AI playlists (ADR 039 (h)). The history sent to the AI holds only the exchanges that got a reply (a playlist reply included, whatever its resolve answered), read back from the database on a reopening; a request that failed is not part of it. A playlist reply is resolved against the Beatly API before it is drawn, and a failed resolve is retried without asking the AI again; the resolve is not a query because its answer is no-store. An outcome of the service is drawn as an AI entry, never its message.
+// INFO: one chat session over the AI chat service. The conversation is stored in the local database through core.aiHistory (ADR 039 (i)): on mount the hook reads the newest one and continues it (open(id) reads another one the same way, and the next send continues it; leave(id), for the open conversation being deleted, empties the chat and starts a new conversation as "New conversation" does, and restore(id) reads it again for an undo, only while nothing was sent since; a counter of switches means an answer that lands after the user opened another conversation or left this one is stored in its own reserved place and never drawn in the one now open, the same path as an answer after closing), the question and the place of its answer are stored when the question is sent (the answer's place reads as unanswered until the answer fills it), and the answer is stored in that place whenever it lands, and "New conversation" starts an empty one while the previous stays stored; this hook's state holds what is drawn: the messages, whether an answer is on its way and whether a playlist reply is being resolved, whether the conversation is being read or failed to read (a failed read leaves the chat empty, nothing of the conversation before it stays drawn or in the history sent), and whether the AI has answered at all in this opening and where the last answer came from (the user's request, the AI and the model, for the session feedback). Nothing goes through TanStack Query (a query or a mutation keeps its data and variables in its cache past the screen) and nothing is logged here; a failed write is logged by the service and never blocks the chat. An answer that lands after the chat was closed is still resolved (a playlist) and stored in its place, never drawn, and a late playlist goes to the unsaved store only when its place was still there (a retry, Delete history or sign out remove it). The playlist vote is stored with its message and marked on the drawn entry. A found playlist's title, cover and songs also go to core's store of unsaved AI playlists (ADR 039 (h)). The history sent to the AI holds only the exchanges that got a reply (a playlist reply included, whatever its resolve answered), read back from the database on a reopening; a request that failed is not part of it. A playlist reply is resolved against the Beatly API before it is drawn, and a failed resolve is retried without asking the AI again; the resolve is not a query because its answer is no-store. An outcome of the service is drawn as an AI entry, never its message.
 import type {
   AiAskOutcome,
   AiChatMessage,
@@ -64,6 +64,12 @@ export function useAiChatSession(context: AiTrackContext | null) {
   // The first id of this opening: what the session feedback counts starts here.
   const [openedAt, setOpenedAt] = useState(0);
   const [reads, setReads] = useState(0);
+  // The conversation to read: null reads the newest, an id reads that one.
+  const [target, setTarget] = useState<number | null>(null);
+  // The id of the conversation being continued, null until one is started or read.
+  const [currentId, setCurrentId] = useState<number | null>(null);
+  // Counts the reads that landed: the screen keys the conversation by it, so an opened one enters again.
+  const [opening, setOpening] = useState(0);
   // Set synchronously, so a second send in the same render is ignored; state alone would still read false.
   const inFlight = useRef(false);
   const nextId = useRef(0);
@@ -71,6 +77,10 @@ export function useAiChatSession(context: AiTrackContext | null) {
   const unmounted = useRef(false);
   // A call, not a read of the ref, so the type does not narrow it across the awaits.
   const isClosed = () => unmounted.current;
+  // Bumped when another conversation is opened or the open one is left: what an answer on its way was asked in is no longer what is drawn.
+  const generation = useRef(0);
+  // The conversation the user left by deleting it, until something else is sent or opened: its undo reads it again.
+  const leftFrom = useRef<number | null>(null);
   // The stored conversation being continued; null until the first message starts one.
   const conversation = useRef<AiConversationRef | null>(null);
   // Part of the id of an unsaved AI playlist when no conversation could be stored, so no two openings share one.
@@ -83,21 +93,36 @@ export function useAiChatSession(context: AiTrackContext | null) {
     };
   }, []);
 
+  // The stored conversation being continued, and its id for the screen.
+  function setConversation(ref: AiConversationRef | null) {
+    conversation.current = ref;
+    setCurrentId(ref === null ? null : ref.id);
+  }
+
   useEffect(() => {
     let cancelled = false;
-    void aiHistory.last().then((outcome) => {
+    const read = target === null ? aiHistory.last() : aiHistory.open(target);
+    void read.then((outcome) => {
       if (cancelled) return;
       if (outcome.kind !== "success") {
+        // What was drawn belongs to the conversation that was left: a failed read leaves the chat empty, so a send never continues it.
+        setConversation(null);
+        nextId.current = 0;
+        setOpenedAt(0);
+        setEntries([]);
+        setHistory([]);
         setLoad("failed");
         return;
       }
       const stored = outcome.data;
       if (stored === null) {
-        conversation.current = null;
+        setConversation(null);
         nextId.current = 0;
         setOpenedAt(0);
+        setEntries([]);
+        setHistory([]);
       } else {
-        conversation.current = { id: stored.id, createdAt: stored.createdAt };
+        setConversation({ id: stored.id, createdAt: stored.createdAt });
         let next = stored.entries.reduce((max, entry) => Math.max(max, entry.id + 1), 0);
         const lastEntry = stored.entries.at(-1);
         // A question with no AI row (a conversation stored before migration 3, or a retry whose reservation failed) draws as an unanswered message with its retry; this entry is drawn only, never stored.
@@ -113,12 +138,13 @@ export function useAiChatSession(context: AiTrackContext | null) {
         setEntries(drawn);
         setHistory(stored.history);
       }
+      setOpening((current) => current + 1);
       setLoad("ready");
     });
     return () => {
       cancelled = true;
     };
-  }, [aiHistory, reads]);
+  }, [aiHistory, reads, target]);
 
   // Reads the stored conversation again after a failed read.
   function reload() {
@@ -138,20 +164,24 @@ export function useAiChatSession(context: AiTrackContext | null) {
   }
 
   // The conversation to write to: the one being continued, or a new one; null when it could not be stored (the chat goes on unstored).
-  async function ensureConversation(): Promise<AiConversationRef | null> {
+  // A conversation started after the user switched is used by that ask alone: it is not the one now open.
+  async function ensureConversation(mine: number): Promise<AiConversationRef | null> {
     if (conversation.current !== null) return conversation.current;
     const started = await aiHistory.start();
     if (started.kind !== "success") return null;
-    conversation.current = started.data;
+    if (generation.current === mine) setConversation(started.data);
     return started.data;
   }
 
   async function ask(userId: number, text: string, userEntry: ChatEntry | null) {
     inFlight.current = true;
     setPending(true);
+    // What this answer belongs to: if the user opens another conversation or leaves this one meanwhile, it is stored and never drawn.
+    const mine = generation.current;
+    const gone = () => unmounted.current || generation.current !== mine;
     // The answer's id is taken before any await, so the next message never takes it.
     const answerId = nextId.current++;
-    const stored = await ensureConversation();
+    const stored = await ensureConversation(mine);
     const reserved =
       stored !== null &&
       (
@@ -161,8 +191,8 @@ export function useAiChatSession(context: AiTrackContext | null) {
         })
       ).kind === "success";
     const outcome = await aiChat.ask({ history, message: text, context });
-    // The state below is set only while the chat is open; the writes happen either way.
-    let late = isClosed();
+    // The state below is set only while the chat is open on this conversation; the writes happen either way.
+    let late = gone();
     if (outcome.kind !== "reply") {
       const entry = entryFor(outcome, answerId, userId);
       if (!late) {
@@ -186,7 +216,7 @@ export function useAiChatSession(context: AiTrackContext | null) {
     if (reply.type === "playlist") {
       if (!late) setResolving(true);
       resolution = resolutionOf(await ai.resolveTracks(reply.tracks));
-      late = isClosed();
+      late = gone();
       if (!late) keep(playlistId, reply, resolution);
       entry = {
         id: answerId,
@@ -232,6 +262,7 @@ export function useAiChatSession(context: AiTrackContext | null) {
     if (text.length === 0 || inFlight.current || load === "loading") return;
     // Set before the first await, so a second send in the same tick is ignored.
     inFlight.current = true;
+    leftFrom.current = null;
     const id = nextId.current++;
     const entry: ChatEntry = { id, role: "user", text };
     // After a failed read the first send starts a new conversation: the drawn one is now this one, so the failed-read message and its retry go away.
@@ -259,16 +290,18 @@ export function useAiChatSession(context: AiTrackContext | null) {
   // A failed resolve again, with the same tracks: the reply was valid, only the lookup failed, so the AI is not asked again.
   async function resolveAgain(entryId: number) {
     if (inFlight.current) return;
-    const target = entries.find((entry) => entry.id === entryId);
-    if (target?.role !== "ai" || target.kind !== "playlist") return;
-    if (target.resolution.state !== "failed") return;
+    const found = entries.find((candidate) => candidate.id === entryId);
+    if (found?.role !== "ai" || found.kind !== "playlist") return;
+    if (found.resolution.state !== "failed") return;
     inFlight.current = true;
     setPending(true);
     setResolving(true);
-    const tracks: readonly AiTrack[] = target.reply.tracks;
+    const mine = generation.current;
+    const tracks: readonly AiTrack[] = found.reply.tracks;
     const resolution = resolutionOf(await ai.resolveTracks(tracks));
-    if (isClosed()) return;
-    keep(target.playlistId, target.reply, resolution);
+    // Closed, or another conversation is open now: nothing is drawn or stored into it.
+    if (isClosed() || generation.current !== mine) return;
+    keep(found.playlistId, found.reply, resolution);
     inFlight.current = false;
     setEntries((current) =>
       current.map((entry) =>
@@ -302,8 +335,9 @@ export function useAiChatSession(context: AiTrackContext | null) {
   async function startNew() {
     if (inFlight.current || load !== "ready" || entries.length === 0) return;
     inFlight.current = true;
+    leftFrom.current = null;
     const started = await aiHistory.start();
-    conversation.current = started.kind === "success" ? started.data : null;
+    setConversation(started.kind === "success" ? started.data : null);
     nextId.current = 0;
     setOpenedAt(0);
     setEntries([]);
@@ -311,10 +345,55 @@ export function useAiChatSession(context: AiTrackContext | null) {
     inFlight.current = false;
   }
 
+  // Reads another conversation and continues it from the next send. What was on its way in the one open is stored in its own place and never drawn here.
+  function open(id: number) {
+    if (id === currentId && load === "ready") return;
+    generation.current += 1;
+    inFlight.current = false;
+    setPending(false);
+    setResolving(false);
+    setConversation(null);
+    leftFrom.current = null;
+    setTarget(id);
+    setLoad("loading");
+    setReads((current) => current + 1);
+  }
+
+  // The open conversation was deleted: the chat is empty and a new conversation is started, as "New conversation" does, with no leaving animation (the chat is under the history).
+  function leave(id: number) {
+    if (id !== currentId) return;
+    generation.current += 1;
+    const mine = generation.current;
+    setPending(false);
+    setResolving(false);
+    setEntries([]);
+    setHistory([]);
+    nextId.current = 0;
+    setOpenedAt(0);
+    setLoad("ready");
+    leftFrom.current = id;
+    setConversation(null);
+    // Held while the new conversation is started, so a send cannot race it.
+    inFlight.current = true;
+    void aiHistory.start().then((started) => {
+      if (generation.current !== mine) return;
+      setConversation(started.kind === "success" ? started.data : null);
+      inFlight.current = false;
+    });
+  }
+
+  // The undo of a delete (or a delete that failed): reads the conversation again, only while nothing was sent or opened since.
+  function restore(id: number) {
+    if (leftFrom.current !== id) return;
+    open(id);
+  }
+
   const canStartNew = load !== "loading" && !pending && entries.length > 0;
 
   return {
     entries,
+    currentId,
+    opening,
     pending,
     resolving,
     hadReply,
@@ -323,6 +402,9 @@ export function useAiChatSession(context: AiTrackContext | null) {
     load,
     reload,
     startNew,
+    open,
+    leave,
+    restore,
     canStartNew,
     send,
     retry,

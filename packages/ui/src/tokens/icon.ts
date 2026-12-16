@@ -11,4 +11,6 @@ export const icon = {
     hero: 64,
   },
   stroke: 2,
+  // The drawn check of SaveButton, in StrokePath's 100 box (3 pt at icon.size.lg, the design's stroke 3 in its 24 box).
+  checkStroke: 12.5,
 } as const;

@@ -9,6 +9,7 @@
 // - onPress fires on a press, and does not fire while disabled or loading
 // - Loading swaps the label for a spinner but keeps the accessible name
 // - the destructive variant: error text and an error border; a loadingLabel drawn beside the spinner and used as the accessible name while loading
+// - the destructiveFill variant: an error fill with the inverse label, and the disabled look winning over it
 // - the optional glyph before the label, and fill taking its share of a row at the control height
 //
 // Run with: pnpm --filter @beatly/ui test -- Button
@@ -103,6 +104,24 @@ describe("Button", () => {
       borderColor: color.status.error,
     });
     expect(screen.getByText("Delete")).toHaveStyle({ color: color.status.error });
+  });
+
+  it("draws the destructiveFill variant with an error fill and an inverse label", async () => {
+    await render(<Button label="Delete 2" onPress={jest.fn()} variant="destructiveFill" />);
+    expect(screen.getByRole("button", { name: "Delete 2" })).toHaveStyle({
+      backgroundColor: color.status.error,
+    });
+    expect(screen.getByText("Delete 2")).toHaveStyle({ color: color.text.inverse });
+  });
+
+  it("draws a disabled destructiveFill with the disabled look and ignores presses", async () => {
+    const onPress = jest.fn();
+    await render(<Button label="Delete" onPress={onPress} variant="destructiveFill" disabled />);
+    const button = screen.getByRole("button", { name: "Delete" });
+    expect(button).toHaveStyle({ backgroundColor: color.surface.control });
+    expect(screen.getByText("Delete")).toHaveStyle({ color: color.text.disabled });
+    await fireEvent.press(button);
+    expect(onPress).not.toHaveBeenCalled();
   });
 
   it("draws the spinner beside the loading label and names the button by it", async () => {
