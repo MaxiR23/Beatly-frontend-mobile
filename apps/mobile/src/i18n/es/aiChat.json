@@ -96,5 +96,56 @@
     "close": "Cerrar"
   },
   "newConversation": "Nueva conversación",
-  "historyUnavailable": "No pude cargar tu conversación anterior."
+  "historyUnavailable": "No pude cargar tu conversación anterior.",
+  "history": {
+    "open": "Historial",
+    "recents": "Recientes",
+    "seeAll": "Ver todas",
+    "title": "Conversaciones",
+    "back": "Volver",
+    "empty": "Todavía no tenés conversaciones.",
+    "groups": {
+      "pinned": "Fijadas",
+      "today": "Hoy",
+      "yesterday": "Ayer",
+      "thisWeek": "Esta semana",
+      "before": "Antes"
+    },
+    "kind": {
+      "playlist": "Playlist",
+      "question": "Pregunta"
+    },
+    "date": "{{date, datetime}}",
+    "today": "Hoy · {{time}}",
+    "yesterday": "Ayer · {{time}}",
+    "meta": "{{when}} · {{kind}}",
+    "rowLabel": "{{title}}, {{meta}}",
+    "rowLabelPinned": "{{title}}, {{meta}}, fijada",
+    "more": "Más opciones",
+    "actions": {
+      "pin": "Fijar",
+      "unpin": "Desfijar",
+      "rename": "Editar nombre",
+      "delete": "Eliminar"
+    },
+    "rename": {
+      "title": "Editar nombre",
+      "field": "Nombre",
+      "cancel": "Cancelar",
+      "save": "Guardar",
+      "saved": "Guardado"
+    },
+    "selection": {
+      "none": "Elegí",
+      "count_one": "{{count}} elegida",
+      "count_other": "{{count}} elegidas",
+      "done": "Listo",
+      "select": "Elegir",
+      "delete": "Eliminar",
+      "deleteCount": "Eliminar {{count}}"
+    },
+    "deleted_one": "Conversación eliminada",
+    "deleted_other": "{{count}} conversaciones eliminadas",
+    "undo": "Deshacer"
+  }
 }

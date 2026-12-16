@@ -15,6 +15,7 @@
 // - the prefix is drawn before the entry and is not part of its value
 // - iOS: the single-line box is layout.fieldHeight (minHeight, and the entry's padding, line and border add up to it); Android: minHeight layout.fieldHeightAndroid; the entry's text is typography.field on both
 // - iOS: the label above, the box on the card surface, no outline overlay, no animation
+// - tone ai: iOS focus runs Animated.timing over motion.duration.fast off the native driver and the border ends at color.ai.focus (an error keeps its color), without the tone no run starts; Android: the focused outline is color.ai.focus; autoFocus passes through on both platforms
 // - iOS: the error is drawn by ErrorText, announced once when it appears or changes and again on a new errorAttempt, never on every render or when it goes away, and is the text entry's accessibilityHint; Android does not announce and keeps the alert role and polite live region
 // - Android: the outline with radius.xs corners and no fill; the label resting inside and raised onto the outline on focus or with text; Animated.timing on the native driver for motion.duration.fast; no animation under reduce motion; the focused outline in border.widthFocused and the accent; the error color on outline and label and the error under the field; the label as accessible name and the error announced; the eye, multiline and the prefix
 //
@@ -23,11 +24,12 @@
 // SEE: packages/ui/src/components/Input.tsx
 
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { fireEvent, render, screen, within } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import {
   AccessibilityInfo,
   Animated,
   Platform,
+  processColor,
   type StyleProp,
   type TextStyle,
   type ViewStyle,
@@ -389,6 +391,80 @@ describe("Input on Android", () => {
     await fireEvent(screen.getByLabelText("Name"), "focus");
     expect(screen.getByText("@")).toBeTruthy();
     expect(screen.getByLabelText("Name").props.value).toBe("");
+  });
+});
+
+describe("Input ai tone and autoFocus", () => {
+  const props = { reduceMotion: false, label: "Name", value: "", onChangeText: jest.fn() };
+  const box = () => screen.getByLabelText("Name").parent;
+  const borderOf = () => processColor(flatStyle(box()?.props.style).borderColor);
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.clearAllTimers();
+    jest.useRealTimers();
+  });
+
+  it("animates the iOS border to color.ai.focus on focus and back on blur", async () => {
+    await render(<Input {...props} tone="ai" />);
+    expect(borderOf()).toBe(processColor(color.surface.border));
+    await fireEvent(screen.getByLabelText("Name"), "focus");
+    expect(timing).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        toValue: 1,
+        duration: motion.duration.fast,
+        useNativeDriver: false,
+      }),
+    );
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(motion.duration.fast + 50);
+    });
+    expect(borderOf()).toBe(processColor(color.ai.focus));
+    await fireEvent(screen.getByLabelText("Name"), "blur");
+    expect(timing).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ toValue: 0, useNativeDriver: false }),
+    );
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(motion.duration.fast + 50);
+    });
+    expect(borderOf()).toBe(processColor(color.surface.border));
+  });
+
+  it("starts no run without the tone", async () => {
+    await render(<Input {...props} />);
+    await fireEvent(screen.getByLabelText("Name"), "focus");
+    expect(timing).not.toHaveBeenCalled();
+    expect(flatStyle(box()?.props.style).borderColor).toBe(color.surface.border);
+  });
+
+  it("keeps the error color on the iOS border while focused", async () => {
+    await render(<Input {...props} tone="ai" error="Too long" />);
+    await fireEvent(screen.getByLabelText("Name"), "focus");
+    expect(flatStyle(box()?.props.style).borderColor).toBe(color.status.error);
+  });
+
+  it("draws the Android focused outline in color.ai.focus with the tone", async () => {
+    Platform.OS = "android";
+    await render(<Input {...props} tone="ai" />);
+    await fireEvent(screen.getByLabelText("Name"), "focus");
+    expect(flat(screen.getByTestId("input-outline")).borderColor).toBe(color.ai.focus);
+    expect(flat(screen.getByTestId("input-outline")).borderWidth).toBe(border.widthFocused);
+  });
+
+  it.each(["ios", "android"] as const)("passes autoFocus to the entry on %s", async (platform) => {
+    Platform.OS = platform;
+    await render(<Input {...props} autoFocus />);
+    expect(screen.getByLabelText("Name").props.autoFocus).toBe(true);
+  });
+
+  it("does not set autoFocus unless asked", async () => {
+    await render(<Input {...props} />);
+    expect(screen.getByLabelText("Name").props.autoFocus).toBeUndefined();
   });
 });
 

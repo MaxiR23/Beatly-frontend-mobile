@@ -2,10 +2,10 @@
 // error, an optional multiline mode at text area height, and an optional eye
 // button that shows and hides a secure entry, an optional fixed prefix
 // drawn before the entry, outside its value, and optional autoCorrect and
-// textContentType passed to the entry, an optional maxLength that stops the entry at that many characters, an optional disabled state and an optional alert glyph before the error. On Android it is the Material 3
+// textContentType passed to the entry, an optional maxLength that stops the entry at that many characters, an optional disabled state, an optional autoFocus, an optional tone ai (the focus border in color.ai.focus; iOS animates it over motion.duration.fast on the JS driver) and an optional alert glyph before the error. On Android it is the Material 3
 // outlined text field (ADR 027): an outline with extra-small corners, the label
 // inside at rest rising onto the outline on focus or with text (without an
-// animation under reduce motion), a thicker accent outline on focus, the error
+// animation under reduce motion), a thicker accent outline on focus (color.ai.focus with tone ai), the error
 // color on error, the error under the field announced. The label's notch
 // assumes the field sits on color.surface.raised. On iOS the error is announced
 // (ErrorText) when it appears, changes or repeats on a new attempt, and it is
@@ -46,6 +46,10 @@ interface InputProps {
   errorIcon?: boolean;
   textContentType?: "none";
   prefix?: string;
+  // The focus look: "ai" turns the border (the outline on Android) to color.ai.focus on focus; iOS animates it over motion.duration.fast, as MessageField does.
+  tone?: "ai";
+  // Takes the focus when it mounts.
+  autoFocus?: boolean;
   // On Android: the label moves without an animation; iOS ignores it.
   reduceMotion: boolean;
 }
@@ -76,10 +80,25 @@ export function Input({
   disabled,
   errorIcon,
   prefix,
+  tone,
+  autoFocus,
   reduceMotion,
 }: InputProps) {
   const [revealed, setRevealed] = useState(false);
   const secure = reveal === undefined ? secureTextEntry : !revealed;
+  const [focus] = useState(() => new Animated.Value(0));
+  // The run in flight; read and written in the focus handlers only.
+  const running = useRef<Animated.CompositeAnimation | null>(null);
+  const moveFocus = (toValue: 0 | 1) => {
+    running.current?.stop();
+    const next = Animated.timing(focus, {
+      toValue,
+      duration: motion.duration.fast,
+      useNativeDriver: false,
+    });
+    running.current = next;
+    next.start();
+  };
 
   if (isAndroidVariant()) {
     return (
@@ -102,6 +121,8 @@ export function Input({
         disabled={disabled}
         errorIcon={errorIcon}
         prefix={prefix}
+        tone={tone}
+        autoFocus={autoFocus}
         reduceMotion={reduceMotion}
         secure={secure}
         revealed={revealed}
@@ -117,11 +138,20 @@ export function Input({
       <Text variant="label" tone="secondary">
         {label}
       </Text>
-      <View
+      <Animated.View
         style={[
           styles.field,
           multiline ? styles.fieldMultiline : undefined,
-          { borderColor: error ? color.status.error : color.surface.border },
+          {
+            borderColor: error
+              ? color.status.error
+              : tone === "ai"
+                ? focus.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [color.surface.border, color.ai.focus],
+                  })
+                : color.surface.border,
+          },
         ]}
       >
         {prefix !== undefined ? (
@@ -149,6 +179,17 @@ export function Input({
           autoCorrect={autoCorrect}
           textContentType={textContentType}
           editable={disabled === true ? false : undefined}
+          autoFocus={autoFocus}
+          {...(tone === "ai"
+            ? {
+                onFocus: () => {
+                  moveFocus(1);
+                },
+                onBlur: () => {
+                  moveFocus(0);
+                },
+              }
+            : {})}
           style={[
             styles.input,
             styles.inputIos,
@@ -169,7 +210,7 @@ export function Input({
             <Icon name={revealed ? "eyeOff" : "eye"} size="md" tone="tertiary" />
           </Pressable>
         ) : null}
-      </View>
+      </Animated.View>
       {error ? <ErrorText message={error} attempt={errorAttempt} icon={errorIcon} /> : null}
     </View>
   );
@@ -196,6 +237,8 @@ function AndroidInput({
   disabled,
   errorIcon,
   prefix,
+  tone,
+  autoFocus,
   reduceMotion,
   secure,
   revealed,
@@ -244,7 +287,9 @@ function AndroidInput({
               borderColor: error
                 ? color.status.error
                 : focused
-                  ? color.accent.primary
+                  ? tone === "ai"
+                    ? color.ai.focus
+                    : color.accent.primary
                   : color.surface.border,
             },
           ]}
@@ -273,6 +318,7 @@ function AndroidInput({
           autoCorrect={autoCorrect}
           textContentType={textContentType}
           editable={disabled === true ? false : undefined}
+          autoFocus={autoFocus}
           onFocus={() => {
             setFocused(true);
           }}

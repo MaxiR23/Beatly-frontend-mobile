@@ -22,24 +22,14 @@
 // - the send button: as tall as the field, off while empty and on with text, Despega on a send, no stop button while an answer is on its way; the field in the AI tone and at the field height
 // - the working line: the question's phrases for the field and a Song suggestion, the playlist's for a Playlist suggestion, for a playlist reply being resolved and for a resolve that is tried again
 // - the card's halo: plays once for a new card even though the cover marks it seen meanwhile, never for a card already seen, and once for a stored card never seen
-// - New conversation: the conversation leaves and then the empty state is drawn, a second press starts nothing more, the field is disabled meanwhile
+// - New conversation: the conversation leaves (the leave run held and then released, never raced against real time) and then the empty state is drawn, a second press starts nothing more, the field is disabled meanwhile
 // - reduce motion: the words fade as one block, the bubble only fades, no Despega, no halo, the conversation only fades and still ends in the empty state
-// - the header: the "+" slot holds exactly one button and is as wide as the close slot
+// - the header: the right slot holds History then New conversation and is as wide as the close slot
 //
 // Run with: pnpm --filter @beatly/mobile test -- AiChatScreen
 //
 // SEE: apps/mobile/src/screens/aiChat/AiChatScreen.tsx
 
-import type {
-  AiAskOutcome,
-  AiHistoryService,
-  AiService,
-  HttpOutcome,
-  PlayableTrack,
-  PlaylistsService,
-  ResolveTracksResult,
-  StoragePort,
-} from "@beatly/core";
 import { color, layout, motion, radius } from "@beatly/ui";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
@@ -47,17 +37,22 @@ import { AccessibilityInfo, Animated, BackHandler } from "react-native";
 
 import { i18n } from "../../../src/adapters/i18n.ts";
 import { resources } from "../../../src/i18n/resources.ts";
-import { usePlaylists } from "../../../src/queries/usePlaylists.ts";
 import { AiChatScreen } from "../../../src/screens/aiChat/AiChatScreen.tsx";
 import { flatStyle } from "../../helpers/flatStyle.ts";
-import { makeCore, memoryStorage, Wrapper } from "../../helpers/core.tsx";
+import type { makeCore } from "../../helpers/core.tsx";
+import { memoryStorage, Wrapper } from "../../helpers/core.tsx";
+import { holdTimings } from "../../helpers/heldMotion.ts";
 import { Insets } from "../../helpers/insets.tsx";
 import {
   answerOf,
   playlistOutcome,
   playlistReply as playlistReplyOf,
+  ask,
+  field,
   refusalOutcome,
   resolved,
+  sendButton,
+  setup,
   songs,
   track,
 } from "./aiChatHelpers.tsx";
@@ -82,106 +77,6 @@ afterEach(() => {
   // In jest-expo the method is already a jest.fn, so the restore leaves a mockResolvedValue(true) in place.
   reduce.mockResolvedValue(false);
 });
-
-function PlaylistsProbe() {
-  usePlaylists();
-  return null;
-}
-
-async function setup(
-  options: {
-    outcomes?: readonly AiAskOutcome[];
-    resolves?: readonly HttpOutcome<ResolveTracksResult>[];
-    createAiPlaylist?: PlaylistsService["createAiPlaylist"];
-    sendFeedback?: AiService["sendFeedback"];
-    storage?: StoragePort;
-    withTrack?: boolean;
-    hold?: boolean;
-    // Holds every resolve the queue of resolves does not answer, until releaseResolve.
-    holdResolve?: boolean;
-    // The system asks for reduced motion.
-    reduceMotion?: boolean;
-    // Keeps the playlists list active, so a save's invalidations wait for its refetch.
-    listPlaylists?: PlaylistsService["listPlaylists"];
-    // The song the chat was opened about from the track menu.
-    fixed?: PlayableTrack;
-    // Overrides of the AI history (a read that is pending or fails).
-    aiHistory?: Partial<AiHistoryService>;
-    // Runs before the screen renders: stored conversations and playlists of an earlier opening.
-    seed?: (ctx: ReturnType<typeof makeCore>) => Promise<void>;
-  } = {},
-) {
-  const queue = [...(options.outcomes ?? [])];
-  const resolves = [...(options.resolves ?? [])];
-  const release: { current: (outcome: AiAskOutcome) => void } = { current: () => undefined };
-  const releaseResolve: { current: (outcome: HttpOutcome<ResolveTracksResult>) => void } = {
-    current: () => undefined,
-  };
-  if (options.reduceMotion === true) {
-    reduce.mockResolvedValue(true);
-  }
-  const ctx = makeCore({
-    resolveTracks: () => {
-      const next = resolves.shift();
-      if (next === undefined && options.holdResolve === true) {
-        return new Promise<HttpOutcome<ResolveTracksResult>>((resolve) => {
-          releaseResolve.current = resolve;
-        });
-      }
-      return Promise.resolve(next ?? ({ kind: "transport_failure", cause: "network" } as const));
-    },
-    ...(options.createAiPlaylist !== undefined
-      ? { createAiPlaylist: options.createAiPlaylist }
-      : {}),
-    ...(options.listPlaylists !== undefined ? { listPlaylists: options.listPlaylists } : {}),
-    ...(options.sendFeedback !== undefined ? { sendFeedback: options.sendFeedback } : {}),
-    ...(options.storage !== undefined ? { storage: options.storage } : {}),
-    ...(options.aiHistory !== undefined ? { aiHistory: options.aiHistory } : {}),
-    aiAsk: () =>
-      options.hold === true
-        ? new Promise<AiAskOutcome>((resolve) => {
-            release.current = resolve;
-          })
-        : Promise.resolve(queue.shift() ?? ({ kind: "failed", cause: "network" } as const)),
-  });
-  if (options.withTrack === true) {
-    await act(async () => {
-      await ctx.playback.playList([track], 0, { kind: "album", id: "a1", name: "Blue Album" });
-    });
-  }
-  await options.seed?.(ctx);
-  const onRequestClose = jest.fn();
-  const onOpenPlaylist = jest.fn();
-  await render(
-    <Wrapper core={ctx.core}>
-      {options.listPlaylists !== undefined ? <PlaylistsProbe /> : null}
-      <Insets>
-        <AiChatScreen
-          track={options.fixed ?? null}
-          onRequestClose={onRequestClose}
-          onOpenPlaylist={onOpenPlaylist}
-        />
-      </Insets>
-    </Wrapper>,
-  );
-  if (options.reduceMotion === true) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-  return { ...ctx, onRequestClose, onOpenPlaylist, release, releaseResolve };
-}
-
-const field = () => screen.getByLabelText(en.fieldLabel);
-const sendButton = () => screen.getByRole("button", { name: en.send });
-// The sent text leaves the field first, so the message is sent once the field is empty again.
-const ask = async (text: string) => {
-  await fireEvent.changeText(field(), text);
-  await fireEvent.press(sendButton());
-  await waitFor(() => {
-    expect(field().props.value).toBe("");
-  });
-};
 
 describe("the AI chat screen header", () => {
   it("draws the title and closes with the arrow", async () => {
@@ -814,10 +709,18 @@ describe("the motion and the look of the chat", () => {
     await setup({ outcomes: [answerOf("hi")], seed: storedAnswer("an old answer") });
     await screen.findByText("an old question");
     expect(nativeRuns(motion.aiChat.grow.duration)).toHaveLength(0);
+    // The sent text's leaving is held, so the bubble cannot appear before the assertion below.
+    const textOut = holdTimings(
+      timing,
+      (config) =>
+        config.duration === motion.duration.fast && config.useNativeDriver && config.toValue === 1,
+    );
     await fireEvent.changeText(field(), "hello again");
     await fireEvent.press(sendButton());
+    expect(textOut.count()).toBe(1);
     expect(screen.queryByText("hello again")).toBeNull();
     expect(nativeRuns(motion.duration.fast).some(([, config]) => config.toValue === 1)).toBe(true);
+    await textOut.release();
     expect(await screen.findByText("hello again")).toBeTruthy();
     expect(nativeRuns(motion.aiChat.grow.duration)).toHaveLength(1);
   });
@@ -976,12 +879,17 @@ describe("the motion and the look of the chat", () => {
     const ctx = await setup({ outcomes: [answerOf("hi")] });
     await ask("hello");
     await screen.findByText("hi");
+    const leave = holdTimings(
+      timing,
+      (config) => config.duration === motion.aiChat.leave && config.useNativeDriver,
+    );
     await fireEvent.press(screen.getByRole("button", { name: en.newConversation }));
-    expect(nativeRuns(motion.aiChat.leave)).toHaveLength(1);
+    expect(leave.count()).toBe(1);
     expect(screen.getByText("hello")).toBeTruthy();
     expect(field().props.editable).toBe(false);
     await fireEvent.press(screen.getByRole("button", { name: en.newConversation }));
-    expect(nativeRuns(motion.aiChat.leave)).toHaveLength(1);
+    expect(leave.count()).toBe(1);
+    await leave.release();
     expect(await screen.findByText(en.general.heading)).toBeTruthy();
     expect(screen.queryByText("hello")).toBeNull();
     expect(ctx.aiHistory.start).toHaveBeenCalledTimes(2);
@@ -990,11 +898,14 @@ describe("the motion and the look of the chat", () => {
     });
   });
 
-  it("gives the header's right slot one button and the width of the left slot", async () => {
+  it("gives the header's right slot two buttons, History then New conversation, and the width of the left slot", async () => {
     await setup();
     const actions = screen.getByTestId("ai-chat-header-actions");
-    expect(within(actions).getAllByRole("button")).toHaveLength(1);
-    expect(within(actions).getByRole("button", { name: en.newConversation })).toBeTruthy();
+    expect(
+      within(actions)
+        .getAllByRole("button")
+        .map((button) => String(button.props.accessibilityLabel)),
+    ).toEqual([en.history.open, en.newConversation]);
     const side = flatStyle(actions.props.style);
     expect(side.width).toBe(2 * layout.controlHeight);
     const left = screen.getByRole("button", { name: en.close }).parent;

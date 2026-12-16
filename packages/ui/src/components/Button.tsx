@@ -1,4 +1,4 @@
-// INFO: pill or field-shaped button with primary, secondary, ghost and destructive (error text and border) variants, a loading
+// INFO: pill or field-shaped button with primary, secondary, ghost, destructive (error text and border) and destructiveFill (a color.status.error fill with the inverse label, for an irreversible action) variants, a loading
 // state that swaps the label for a spinner (or, with a loadingLabel, shows the spinner beside it), a disabled state, an optional glyph before the label, and an optional fill that takes its share of a row at the control height.
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 
@@ -14,7 +14,7 @@ import { pressFeedback } from "./pressFeedback.ts";
 interface ButtonProps {
   label: string;
   onPress: () => void;
-  variant?: "primary" | "secondary" | "ghost" | "destructive";
+  variant?: "primary" | "secondary" | "ghost" | "destructive" | "destructiveFill";
   shape?: "pill" | "field";
   loading?: boolean;
   // Drawn next to the spinner while loading, and the accessible name then.
@@ -40,13 +40,15 @@ export function Button({
   const inactive = disabled || loading;
   const labelTone: Tone = disabled
     ? "disabled"
-    : variant === "primary"
+    : variant === "primary" || variant === "destructiveFill"
       ? "inverse"
       : variant === "destructive"
         ? "error"
         : "primary";
 
-  const press = pressFeedback({ on: variant === "primary" ? "accent" : "surface" });
+  const press = pressFeedback({
+    on: variant === "primary" || variant === "destructiveFill" ? "accent" : "surface",
+  });
   return (
     <Pressable
       android_ripple={press.android_ripple}
@@ -107,6 +109,7 @@ const styles = StyleSheet.create({
     borderWidth: border.width,
     borderColor: color.status.error,
   },
+  destructiveFill: { backgroundColor: color.status.error },
   ghost: { backgroundColor: color.overlay.subtle },
   disabled: { backgroundColor: color.surface.control },
 });

@@ -9,6 +9,7 @@
 // - the platform glyphs of back and more on iOS and Android
 // - a plain glyph identical on both platforms
 // - size, stroke and tone unchanged on the platform glyphs
+// - the pin glyph
 //
 // Run with: pnpm --filter @beatly/ui test -- Icon.test
 //
@@ -84,5 +85,10 @@ describe("Icon", () => {
       strokeWidth: icon.stroke,
     });
     expect(JSON.stringify(root)).toContain(color.text.primary);
+  });
+
+  it("draws the pin glyph", async () => {
+    await render(<Icon name="pin" />);
+    expect(classes()).toContain("lucide-pin");
   });
 });
