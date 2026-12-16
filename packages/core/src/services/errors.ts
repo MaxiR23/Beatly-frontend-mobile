@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import type { HttpClient } from "../http/client.ts";
 import type { HttpOutcome } from "../http/outcome.ts";
+import type { UnplayableReason } from "./playback.ts";
 
 export type PlaybackErrorStage = "resolve" | "playback";
 
@@ -15,6 +16,7 @@ export interface PlaybackErrorReport {
   readonly error_code: string;
   readonly error_message: string;
   readonly http_status?: number;
+  readonly unplayable_reason?: UnplayableReason;
 }
 
 export interface ErrorsService {

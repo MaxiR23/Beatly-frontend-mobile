@@ -8,7 +8,7 @@
 // - audioPlaylistOf over HLS master playlists
 //
 // What is covered:
-// - with data, the typed unplayable failure where the contract has an empty (no stream data, no format for the platform), an error status (carrying that status), timeout, network, a body that is not JSON and a body that fails the schema
+// - with data, the typed unplayable failure where the contract has an empty (no stream data, no format for the platform) with its app-defined reason (login refused twice, refused without stream data, no format for the platform), an error status (carrying that status and no reason), timeout, network, a body that is not JSON and a body that fails the schema
 // - the chosen format's duration in seconds, absent when the answer has none or a malformed one
 // - the locale fields; the stored identifier sent on every request and the one the endpoint returns kept; one login-required retry with a fresh identifier or none, never a second; a store that cannot be read or written
 // - the per-platform container table, the bitrate choice and fallback, never by response order or format number
@@ -223,7 +223,11 @@ describe("createStreamResolver", () => {
     const { http, log, resolver } = setup(() => ({
       body: { playabilityStatus: { status: "unavailable" } },
     }));
-    expect(await resolver.resolve("t1")).toEqual({ kind: "failure", cause: "unplayable" });
+    expect(await resolver.resolve("t1")).toEqual({
+      kind: "failure",
+      cause: "unplayable",
+      unplayableReason: "not_playable",
+    });
     expect(http.requests.length).toBe(1);
     expect(log.entries).toContainEqual({
       level: "warn",
@@ -235,25 +239,69 @@ describe("createStreamResolver", () => {
   it("carries no http status for an unplayable answer with a 2xx status", async () => {
     const { resolver } = setup(() => ({ body: { playabilityStatus: { status: "unavailable" } } }));
     const result = await resolver.resolve("t1");
-    expect(result).toEqual({ kind: "failure", cause: "unplayable" });
+    expect(result).toEqual({
+      kind: "failure",
+      cause: "unplayable",
+      unplayableReason: "not_playable",
+    });
     expect("httpStatus" in result).toBe(false);
   });
 
   it("fails as unplayable when no format suits the platform", async () => {
     const { log, resolver } = setup(() => answer([webmHigh]), { platform: "ios" });
-    expect(await resolver.resolve("t1")).toEqual({ kind: "failure", cause: "unplayable" });
+    expect(await resolver.resolve("t1")).toEqual({
+      kind: "failure",
+      cause: "unplayable",
+      unplayableReason: "no_format",
+    });
     expect(log.entries.some((e) => e.level === "warn" && e.message === "stream.no_format")).toBe(
       true,
     );
   });
 
+  it("fails as no_format on iOS over an HLS master too, without reading the master", async () => {
+    const { http, resolver } = setup(() => answerWithHls([webmHigh]), { platform: "ios" });
+    expect(await resolver.resolve("t1")).toEqual({
+      kind: "failure",
+      cause: "unplayable",
+      unplayableReason: "no_format",
+    });
+    expect(http.requests.length).toBe(1);
+  });
+
+  it("fails as not_playable when the retry is refused without stream data for another cause", async () => {
+    const { http, resolver } = setup(
+      inTurn(refusal("test-id-fresh"), { body: { playabilityStatus: { status: "unavailable" } } }),
+    );
+    expect(await resolver.resolve("t1")).toEqual({
+      kind: "failure",
+      cause: "unplayable",
+      unplayableReason: "not_playable",
+    });
+    expect(http.requests.length).toBe(2);
+  });
+
+  it("fails as no_format when the retry answers without a format for the platform", async () => {
+    const { http, resolver } = setup(inTurn(refusal("test-id-fresh"), answer([webmHigh])), {
+      platform: "ios",
+    });
+    expect(await resolver.resolve("t1")).toEqual({
+      kind: "failure",
+      cause: "unplayable",
+      unplayableReason: "no_format",
+    });
+    expect(http.requests.length).toBe(2);
+  });
+
   it("fails as unplayable when the endpoint answers an error status", async () => {
     const { log, resolver } = setup(() => ({ status: 403, body: {} }));
-    expect(await resolver.resolve("t1")).toEqual({
+    const result = await resolver.resolve("t1");
+    expect(result).toEqual({
       kind: "failure",
       cause: "unplayable",
       httpStatus: 403,
     });
+    expect("unplayableReason" in result).toBe(false);
     expect(log.entries).toContainEqual({
       level: "warn",
       message: "stream.status",
@@ -391,7 +439,11 @@ describe("createStreamResolver", () => {
 
   it("fails as unplayable after a second login-required answer, without a third request", async () => {
     const { http, log, resolver } = setup(inTurn(refusal("test-id-fresh")));
-    expect(await resolver.resolve("t1")).toEqual({ kind: "failure", cause: "unplayable" });
+    expect(await resolver.resolve("t1")).toEqual({
+      kind: "failure",
+      cause: "unplayable",
+      unplayableReason: "login_required",
+    });
     expect(http.requests.length).toBe(2);
     expect(log.entries).toContainEqual({
       level: "warn",

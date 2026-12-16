@@ -3,7 +3,7 @@
 // Tests for the errors service.
 //
 // Tested:
-// - reportPlayback posts the report and returns a null success, also for a duplicate answer
+// - reportPlayback posts the report, with the http status and the unplayable reason when given, and returns a null success, also for a duplicate answer
 // - reportPlayback surfaces rate_limited; fails with a timeout, network or schema outcome
 //
 // What is covered:
@@ -73,6 +73,15 @@ describe("reportPlayback", () => {
     const { service, http } = setup(() => ({ body: { ok: true, data: null } }));
     await service.reportPlayback({ ...report, http_status: 403 });
     expect(JSON.parse(http.requests[0]?.body ?? "null")).toEqual({ ...report, http_status: 403 });
+  });
+
+  it("sends the unplayable reason when given", async () => {
+    const { service, http } = setup(() => ({ body: { ok: true, data: null } }));
+    await service.reportPlayback({ ...report, unplayable_reason: "login_required" });
+    expect(JSON.parse(http.requests[0]?.body ?? "null")).toEqual({
+      ...report,
+      unplayable_reason: "login_required",
+    });
   });
 
   it("treats a duplicate answer, data null, as the same success", async () => {

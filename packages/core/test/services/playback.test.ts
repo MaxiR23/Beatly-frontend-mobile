@@ -11,7 +11,7 @@
 // - toggle, next, previous with its restart rule, skipTo, seek, shuffle on and off, repeat one, ended at the end of the list, a stale resolution, stop
 // - renaming the current source in place, ignoring another source or an idle controller
 // - swapping the current source for another (an unsaved AI playlist that was saved) keeping the queue, the track, the status, the seed and sourceStart, ignoring another list or an idle controller
-// - the HTTP status of an unplayable answer in the state: kept on that failure, null on a player error and on a restart
+// - the HTTP status and the unplayable reason of an unplayable answer in the state: kept on that failure, null on any other failure, a player error and a restart
 // - the seed of a source, the sourceStart counter, autoplay at the end of the queue (shuffle, repeat one, no suggestions, stale suggestions) and next at the last track sharing that rule (autoplay off, no suggestions, repeat one, after the list ended, idle) and whether the suggestions are wanted (last track started, the tab asked, sticky, reset by a new source)
 // - the effective duration of the current track (the stream's, else the backend's, else the engine's), the end of a track at it, once, with an iOS-style engine (doubled duration, ended only at it) and an Android-style one (real duration, ended on time), and the seek clamped to it
 // - the lock screen info after each load with the effective duration (stream, backend, none), kept between tracks, cleared on stop, failure, player error, list end and a cancelled start; remote next and previous behaving as the buttons (autoplay, repeat one, the restart rule, while resolving, idle); the engine paused, not unloaded, between tracks
@@ -663,13 +663,14 @@ describe("replaceSource", () => {
   });
 });
 
-describe("failureHttpStatus", () => {
+describe("failure details", () => {
   it("carries the resolver's http status on an unplayable failure and null on any other failure or a restart", async () => {
     const { controller, player, streams } = setup();
     streams.answer("t1", { kind: "failure", cause: "unplayable", httpStatus: 403 });
     await controller.playList(list, 0, source);
     expect(controller.getState().status).toBe("failed");
     expect(controller.getState().failureHttpStatus).toBe(403);
+    expect(controller.getState().failureUnplayableReason).toBeNull();
 
     streams.answer("t1", { kind: "resolved", url: "test://audio/t1" });
     const retrying = controller.retry();
@@ -680,6 +681,36 @@ describe("failureHttpStatus", () => {
     player.emit({ type: "error", message: "boom" });
     expect(controller.getState().failure).toBe("playback");
     expect(controller.getState().failureHttpStatus).toBeNull();
+  });
+
+  it("carries the resolver's unplayable reason and clears it on a restart and on a player error", async () => {
+    const { controller, player, streams } = setup();
+    expect(controller.getState().failureUnplayableReason).toBeNull();
+    streams.answer("t1", {
+      kind: "failure",
+      cause: "unplayable",
+      unplayableReason: "login_required",
+    });
+    await controller.playList(list, 0, source);
+    expect(controller.getState().failureUnplayableReason).toBe("login_required");
+    expect(controller.getState().failureHttpStatus).toBeNull();
+
+    streams.answer("t1", { kind: "resolved", url: "test://audio/t1" });
+    const retrying = controller.retry();
+    expect(controller.getState().failureUnplayableReason).toBeNull();
+    await retrying;
+
+    player.emit({ type: "error", message: "boom" });
+    expect(controller.getState().failure).toBe("playback");
+    expect(controller.getState().failureUnplayableReason).toBeNull();
+  });
+
+  it("has no unplayable reason for a failure without one", async () => {
+    const { controller, streams } = setup();
+    streams.answer("t1", { kind: "failure", cause: "timeout" });
+    await controller.playList(list, 0, source);
+    expect(controller.getState().failure).toBe("timeout");
+    expect(controller.getState().failureUnplayableReason).toBeNull();
   });
 });
 
