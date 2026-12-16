@@ -5,12 +5,15 @@
 // Tested:
 // - createStreamResolver over a fake http port, a config literal, a fake storage and a fake log
 // - chooseStreamFormat per platform
+// - audioPlaylistOf over HLS master playlists
 //
 // What is covered:
 // - with data, the typed unplayable failure where the contract has an empty (no stream data, no format for the platform), an error status (carrying that status), timeout, network, a body that is not JSON and a body that fails the schema
 // - the chosen format's duration in seconds, absent when the answer has none or a malformed one
 // - the locale fields; the stored identifier sent on every request and the one the endpoint returns kept; one login-required retry with a fresh identifier or none, never a second; a store that cannot be read or written
 // - the per-platform container table, the bitrate choice and fallback, never by response order or format number
+// - the audio playlist of the HLS master on iOS, the master itself when it cannot be read (status, network, timeout, no audio), the direct url on Android
+// - the audio group of the highest-bandwidth variant, its default or first rendition, relative and absolute URIs, no audio
 // - Not applicable: ok:false reasons and the cursor case, because the endpoint is not the Beatly API and is not paginated
 //
 // Run with: pnpm --filter @beatly/core test -- streams
@@ -21,6 +24,7 @@ import { z } from "zod";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  audioPlaylistOf,
   chooseStreamFormat,
   createStreamResolver,
   STREAM_IDENTIFIER_KEY,
@@ -64,6 +68,30 @@ function answer(formats: readonly StreamFormat[]): FakeResponse {
   };
 }
 
+const MASTER_URL = "https://media.example/hls/master.m3u8";
+
+const master = [
+  "#EXTM3U",
+  '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="low",NAME="Default",DEFAULT=YES,URI="low/audio.m3u8"',
+  '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="high",NAME="Other, dubbed",DEFAULT=NO,URI="high/other.m3u8"',
+  '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="high",NAME="Default",DEFAULT=YES,URI="high/audio.m3u8"',
+  '#EXT-X-STREAM-INF:BANDWIDTH=200000,CODECS="x,y",AUDIO="low"',
+  "video/low.m3u8",
+  '#EXT-X-STREAM-INF:AVERAGE-BANDWIDTH=100,BANDWIDTH=900000,CODECS="x,y",AUDIO="high"',
+  "video/high.m3u8",
+  '#EXT-X-STREAM-INF:AVERAGE-BANDWIDTH=990000,BANDWIDTH=400000,CODECS="x,y",AUDIO="low"',
+  "video/mid.m3u8",
+].join("\n");
+
+function answerWithHls(formats: readonly StreamFormat[]): FakeResponse {
+  return {
+    body: {
+      playabilityStatus: { status: "ok" },
+      streamingData: { adaptiveFormats: formats, hlsManifestUrl: MASTER_URL },
+    },
+  };
+}
+
 function refusal(visitorData?: string): FakeResponse {
   return {
     body: {
@@ -101,9 +129,20 @@ function sentClient(http: { requests: readonly { body?: string }[] }, i: number)
 
 function setup(
   handler: Handler,
-  options: { platform?: StreamPlatform; timeoutMs?: number; stored?: string } = {},
+  options: {
+    platform?: StreamPlatform;
+    timeoutMs?: number;
+    stored?: string;
+    master?: Handler;
+  } = {},
 ) {
-  const http = createFakeHttp({ "POST /resolve": handler }, "test://stream");
+  const http = createFakeHttp(
+    {
+      "POST /resolve": handler,
+      ...(options.master !== undefined ? { [`GET ${MASTER_URL}`]: options.master } : {}),
+    },
+    "test://stream",
+  );
   const log = createFakeLog();
   const storage = createFakeStorage(
     options.stored !== undefined ? { [STREAM_IDENTIFIER_KEY]: options.stored } : {},
@@ -391,6 +430,115 @@ describe("createStreamResolver", () => {
     expect(http.requests.length).toBe(2);
     expect(http.requests[1]?.signal.aborted).toBe(true);
     expect(log.entries.some((e) => e.message === "stream.timeout")).toBe(true);
+  });
+});
+
+describe("createStreamResolver over an HLS master", () => {
+  it("resolves the audio playlist on iOS, keeping the chosen format's duration", async () => {
+    const { http, log, resolver } = setup(
+      () => answerWithHls([{ ...mp4High, approxDurationMs: "136906" }]),
+      { master: () => ({ body: master }) },
+    );
+    expect(await resolver.resolve("t1")).toEqual({
+      kind: "resolved",
+      url: "https://media.example/hls/high/audio.m3u8",
+      durationSeconds: 136.906,
+    });
+    expect(http.requests[1]).toMatchObject({ method: "GET", url: MASTER_URL });
+    expect(http.requests[1]?.headers.authorization).toBeUndefined();
+    expect(log.entries.some((e) => e.level === "warn")).toBe(false);
+  });
+
+  it("resolves the audio playlist after a login-required retry too", async () => {
+    const { resolver } = setup(inTurn(refusal("test-id-fresh"), answerWithHls([mp4High])), {
+      master: () => ({ body: master }),
+    });
+    expect(await resolver.resolve("t1")).toEqual({
+      kind: "resolved",
+      url: "https://media.example/hls/high/audio.m3u8",
+    });
+  });
+
+  it.each<[string, Handler | undefined, Record<string, string | number>]>([
+    [
+      "answers an error status",
+      () => ({ status: 403, body: "" }),
+      { cause: "status", status: 403 },
+    ],
+    ["cannot be reached", undefined, { cause: "network" }],
+    ["has no audio", () => ({ body: "#EXTM3U" }), { cause: "no_audio" }],
+  ])("falls back to the master when it %s", async (_name, handler, fields) => {
+    const { log, resolver } = setup(
+      () => answerWithHls([mp4High]),
+      handler !== undefined ? { master: handler } : {},
+    );
+    expect(await resolver.resolve("t1")).toEqual({ kind: "resolved", url: MASTER_URL });
+    expect(log.entries).toContainEqual({
+      level: "warn",
+      message: "stream.hls_audio_fallback",
+      fields,
+    });
+    expect(JSON.stringify(log.entries)).not.toContain("media.example");
+  });
+
+  it("falls back to the master when it does not answer in time", async () => {
+    vi.useFakeTimers();
+    const { http, log, resolver } = setup(() => answerWithHls([mp4High]), {
+      master: () => never(),
+      timeoutMs: 1000,
+    });
+    const pending = resolver.resolve("t1");
+    await vi.advanceTimersByTimeAsync(1001);
+    expect(await pending).toEqual({ kind: "resolved", url: MASTER_URL });
+    expect(http.requests[1]?.signal.aborted).toBe(true);
+    expect(log.entries).toContainEqual({
+      level: "warn",
+      message: "stream.hls_audio_fallback",
+      fields: { cause: "timeout" },
+    });
+  });
+
+  it("resolves the direct url on Android without reading the master", async () => {
+    const { http, resolver } = setup(() => answerWithHls([mp4High]), {
+      platform: "android",
+      master: () => ({ body: master }),
+    });
+    expect(await resolver.resolve("t1")).toEqual({
+      kind: "resolved",
+      url: "test://audio/mp4-high",
+    });
+    expect(http.requests.length).toBe(1);
+  });
+});
+
+describe("audioPlaylistOf", () => {
+  it("picks the default rendition of the highest-bandwidth variant's audio group", () => {
+    expect(audioPlaylistOf(master, MASTER_URL)).toBe("https://media.example/hls/high/audio.m3u8");
+  });
+
+  it("picks the first rendition of the group when none is the default", () => {
+    expect(audioPlaylistOf(master.replaceAll("DEFAULT=YES", "DEFAULT=NO"), MASTER_URL)).toBe(
+      "https://media.example/hls/high/other.m3u8",
+    );
+  });
+
+  it("keeps an absolute URI and reads CRLF lines", () => {
+    const absolute = master
+      .replace("high/audio.m3u8", "https://media.example/other/audio.m3u8?a=1,2")
+      .replaceAll("\n", "\r\n");
+    expect(audioPlaylistOf(absolute, MASTER_URL)).toBe(
+      "https://media.example/other/audio.m3u8?a=1,2",
+    );
+  });
+
+  it.each([
+    ["is empty", ""],
+    ["has no audio group on its best variant", master.replace(',AUDIO="high"', "")],
+    ["has no rendition for the group", master.replaceAll('GROUP-ID="high"', 'GROUP-ID="gone"')],
+    ["has a default rendition without a URI", master.replace(',URI="high/audio.m3u8"', "")],
+    ["has a URI that is not a URL", master.replace("high/audio.m3u8", "https://")],
+  ])("returns null when the master %s", (_name, text) => {
+    expect(audioPlaylistOf(text, MASTER_URL)).toBeNull();
   });
 });
 

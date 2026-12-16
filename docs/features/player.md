@@ -90,7 +90,7 @@ up next track is the requested one and is not drawn. The nudged tracks are kept 
 
 The stream URL is resolved on the device by `core`'s stream resolver (ADR 021): a POST to the
 endpoint in `EXPO_PUBLIC_STREAM_ENDPOINT` with a 15-second timeout, carrying fixed locale fields and the identifier the endpoint last issued (kept in storage), taking the highest-bitrate `audio/mp4` on iOS and
-`audio/mp4`, then `audio/webm`, on Android. A login-required refusal is retried once with a fresh identifier, or none; a second refusal is the error state. Nothing caches the URL; each start resolves again. The typed failure
+`audio/mp4`, then `audio/webm`, on Android. On iOS, when the answer carries an HLS master playlist, the URL played is its audio-only playlist, read with a second request under the same timeout, or the master itself when that fails; Android plays the chosen format's direct URL (ADR 041). A login-required refusal is retried once with a fresh identifier, or none; a second refusal is the error state. Nothing caches the URL; each start resolves again. The typed failure
 (`unplayable`, `timeout`, `network`, `invalid_response`, or `playback` from the engine) maps to a cause: `network` to offline, `timeout` to slow, the rest to server (`playbackFailureCause`). The player screen draws that cause with `FailureState`; for offline its body is `player:error.offline`, which asks for a tap on Retry, because a playback failure never retries by itself. Offline, any start fails at once with `network` (`resolveOnlyOnline` wraps the resolver in `createCore`), instead of waiting for the resolver's timeout. The queue is the tracks loaded when the row is tapped: a paginated playlist stops at its
 loaded pages.
 

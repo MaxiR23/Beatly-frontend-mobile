@@ -1,9 +1,9 @@
-// INFO: the stream resolver: asks the external provider's endpoint for a track's formats and picks one per platform by bitrate and returns the chosen format's duration when the answer carries it; every failure is a typed value, never a throw, sending the identifier the endpoint issued and retrying once with a fresh one when it asks for a login (ADR 021).
+// INFO: the stream resolver: asks the external provider's endpoint for a track's formats and picks one per platform by bitrate and returns the chosen format's duration when the answer carries it; every failure is a typed value, never a throw, sending the identifier the endpoint issued and retrying once with a fresh one when it asks for a login (ADR 021); on iOS the URL is the audio playlist of the answer's HLS master, or the master itself when the playlist cannot be read (ADR 041).
 import { z } from "zod";
 
 import { DEFAULT_TIMEOUT_MS } from "../http/client.ts";
 import type { ConfigPort } from "../ports/config.ts";
-import type { HttpPort } from "../ports/http.ts";
+import type { HttpPort, HttpRequest, HttpResponse } from "../ports/http.ts";
 import type { LogPort } from "../ports/log.ts";
 import type { StoragePort } from "../ports/storage.ts";
 import type { StreamResolution, StreamResolver } from "./playback.ts";
@@ -18,7 +18,13 @@ const streamFormatSchema = z.object({
 const streamAnswerSchema = z.object({
   responseContext: z.object({ visitorData: z.string().optional() }).optional(),
   playabilityStatus: z.object({ status: z.string() }).optional(),
-  streamingData: z.object({ adaptiveFormats: z.array(streamFormatSchema) }).optional(),
+  streamingData: z
+    .object({
+      adaptiveFormats: z.array(streamFormatSchema),
+      // The HLS master playlist; iOS plays its audio playlist (ADR 041).
+      hlsManifestUrl: z.string().optional(),
+    })
+    .optional(),
 });
 
 export type StreamPlatform = "ios" | "android";
@@ -77,6 +83,48 @@ export function chooseStreamFormat(
   return null;
 }
 
+// The attributes of one HLS tag line; a quoted value may hold commas and loses its quotes.
+function attributesOf(line: string): ReadonlyMap<string, string> {
+  const attributes = new Map<string, string>();
+  const list = line.slice(line.indexOf(":") + 1);
+  for (const [, name = "", value = ""] of list.matchAll(/([A-Z0-9-]+)=("[^"]*"|[^",]*)/g)) {
+    attributes.set(name, value.replace(/^"|"$/g, ""));
+  }
+  return attributes;
+}
+
+// The absolute URL of the audio-only playlist the highest-bandwidth variant of an HLS master uses; null when there is none.
+export function audioPlaylistOf(master: string, masterUrl: string): string | null {
+  const lines = master.split(/\r?\n/);
+
+  let bestBandwidth = -1;
+  let group: string | undefined;
+  for (const line of lines) {
+    if (!line.startsWith("#EXT-X-STREAM-INF:")) continue;
+    const variant = attributesOf(line);
+    const bandwidth = Number(variant.get("BANDWIDTH"));
+    if (bandwidth > bestBandwidth) {
+      bestBandwidth = bandwidth;
+      group = variant.get("AUDIO");
+    }
+  }
+  if (group === undefined) return null;
+
+  const renditions = lines
+    .filter((line) => line.startsWith("#EXT-X-MEDIA:"))
+    .map(attributesOf)
+    .filter((media) => media.get("TYPE") === "AUDIO" && media.get("GROUP-ID") === group);
+  const rendition = renditions.find((media) => media.get("DEFAULT") === "YES") ?? renditions[0];
+  const uri = rendition?.get("URI");
+  if (uri === undefined || uri === "") return null;
+  try {
+    return new URL(uri, masterUrl).href;
+  } catch {
+    // A URI that is not a URL is a playlist that cannot be used; the resolver logs the fallback.
+    return null;
+  }
+}
+
 export function createStreamResolver(deps: {
   http: HttpPort;
   config: ConfigPort;
@@ -87,6 +135,30 @@ export function createStreamResolver(deps: {
 }): StreamResolver {
   const { http, config, storage, log, platform } = deps;
   const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+
+  // Rejects only when the port does.
+  async function sendTimed(
+    request: Omit<HttpRequest, "signal">,
+  ): Promise<HttpResponse | typeof TIMED_OUT> {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<typeof TIMED_OUT>((resolveTimer) => {
+      timer = setTimeout(() => {
+        resolveTimer(TIMED_OUT);
+        controller.abort();
+      }, timeoutMs);
+    });
+    try {
+      const sent = http.send({ ...request, signal: controller.signal });
+      // The timer must win even if the port ignores the signal.
+      const raced = await Promise.race([sent, timeout]);
+      // A late rejection of the abandoned send must not surface as unhandled.
+      if (raced === TIMED_OUT) sent.catch(() => undefined);
+      return raced;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   async function readIdentifier(): Promise<string | null> {
     try {
@@ -121,18 +193,9 @@ export function createStreamResolver(deps: {
     trackId: string,
     identifier: string | null,
   ): Promise<StreamResolution | { kind: "answer"; answer: StreamAnswer }> {
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<typeof TIMED_OUT>((resolveTimer) => {
-      timer = setTimeout(() => {
-        resolveTimer(TIMED_OUT);
-        controller.abort();
-      }, timeoutMs);
-    });
-
     let response;
     try {
-      const sent = http.send({
+      const raced = await sendTimed({
         method: "POST",
         url: config.streamEndpoint,
         headers: { accept: "application/json", "content-type": "application/json" },
@@ -148,13 +211,8 @@ export function createStreamResolver(deps: {
             },
           },
         }),
-        signal: controller.signal,
       });
-      // The timer must win even if the port ignores the signal.
-      const raced = await Promise.race([sent, timeout]);
       if (raced === TIMED_OUT) {
-        // A late rejection of the abandoned send must not surface as unhandled.
-        sent.catch(() => undefined);
         log.warn("stream.timeout", { timeoutMs });
         return { kind: "failure", cause: "timeout" };
       }
@@ -162,8 +220,6 @@ export function createStreamResolver(deps: {
     } catch (error) {
       log.warn("stream.network", { message: errorMessage(error) });
       return { kind: "failure", cause: "network" };
-    } finally {
-      clearTimeout(timer);
     }
 
     if (response.status < 200 || response.status > 299) {
@@ -215,6 +271,40 @@ export function createStreamResolver(deps: {
     };
   }
 
+  // The master still plays, but it makes the player download video; it is the fallback, never a failure.
+  async function audioUrlOf(masterUrl: string): Promise<string> {
+    let response;
+    try {
+      response = await sendTimed({ method: "GET", url: masterUrl, headers: {} });
+    } catch {
+      // Never the error's message: it can carry the URL.
+      log.warn("stream.hls_audio_fallback", { cause: "network" });
+      return masterUrl;
+    }
+    if (response === TIMED_OUT) {
+      log.warn("stream.hls_audio_fallback", { cause: "timeout" });
+      return masterUrl;
+    }
+    if (response.status < 200 || response.status > 299) {
+      log.warn("stream.hls_audio_fallback", { cause: "status", status: response.status });
+      return masterUrl;
+    }
+    const audioUrl = audioPlaylistOf(response.body, masterUrl);
+    if (audioUrl === null) {
+      log.warn("stream.hls_audio_fallback", { cause: "no_audio" });
+      return masterUrl;
+    }
+    return audioUrl;
+  }
+
+  // The direct audio URLs can stop partway through on iOS; the HLS audio playlist plays reliably (ADR 041).
+  async function chooseForPlatform(answer: StreamAnswer): Promise<StreamResolution> {
+    const resolution = choose(answer);
+    const masterUrl = answer.streamingData?.hlsManifestUrl;
+    if (platform !== "ios" || resolution.kind !== "resolved" || !masterUrl) return resolution;
+    return { ...resolution, url: await audioUrlOf(masterUrl) };
+  }
+
   async function resolve(trackId: string): Promise<StreamResolution> {
     const stored = await readIdentifier();
     const first = await attempt(trackId, stored);
@@ -232,9 +322,9 @@ export function createStreamResolver(deps: {
       const second = await attempt(trackId, fresh);
       if (second.kind !== "answer") return second;
       await keepIdentifier(fresh, second.answer);
-      return choose(second.answer);
+      return chooseForPlatform(second.answer);
     }
-    return choose(first.answer);
+    return chooseForPlatform(first.answer);
   }
 
   return { resolve };
