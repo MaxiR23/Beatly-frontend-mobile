@@ -213,6 +213,7 @@ export type {
   StreamFailureCause,
   StreamResolution,
   StreamResolver,
+  UnplayableReason,
 } from "./services/playback.ts";
 export { AI_SELECTION_KEY, createAiKeyService } from "./services/aiKey.ts";
 export { CLAUDE_KEYS_PAGE_URL } from "./services/aiClaude.ts";

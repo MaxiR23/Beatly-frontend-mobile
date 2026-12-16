@@ -1,8 +1,8 @@
-// INFO: the playback error reporter: on every failure the playback controller enters, posts one report of the track, the device, the stage and a fixed message, detached; never while signed out, values cut to the backend's limits, and a failed report is dropped with a debug log.
+// INFO: the playback error reporter: on every failure the playback controller enters, posts one report of the track, the device, the stage and a fixed message and, when the resolver says so, why an unplayable answer was unplayable, detached; never while signed out, values cut to the backend's limits, and a failed report is dropped with a debug log.
 import type { AuthPort } from "../ports/auth.ts";
 import type { LogPort } from "../ports/log.ts";
 import type { ErrorsService, PlaybackErrorReport, PlaybackErrorStage } from "./errors.ts";
-import type { PlaybackController, PlaybackFailure } from "./playback.ts";
+import type { PlaybackController, PlaybackFailure, UnplayableReason } from "./playback.ts";
 
 export interface PlaybackDevice {
   readonly platform: "ios" | "android";
@@ -49,6 +49,7 @@ export function createPlaybackErrorReporter(deps: {
     trackId: string,
     failure: PlaybackFailure,
     httpStatus: number | null,
+    unplayableReason: UnplayableReason | null,
   ): Promise<void> => {
     const stage: PlaybackErrorStage = failure === "playback" ? "playback" : "resolve";
     const texts = {
@@ -74,6 +75,7 @@ export function createPlaybackErrorReporter(deps: {
       httpStatus <= MAX_HTTP_STATUS
         ? { http_status: httpStatus }
         : {}),
+      ...(unplayableReason !== null ? { unplayable_reason: unplayableReason } : {}),
     };
     let token: string | null;
     try {
@@ -109,7 +111,12 @@ export function createPlaybackErrorReporter(deps: {
       state.current !== null &&
       state.failure !== null
     ) {
-      void report(state.current.trackId, state.failure, state.failureHttpStatus);
+      void report(
+        state.current.trackId,
+        state.failure,
+        state.failureHttpStatus,
+        state.failureUnplayableReason,
+      );
     }
     previous = state.status;
   });

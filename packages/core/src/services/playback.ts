@@ -30,6 +30,9 @@ export interface PlaybackSource {
 
 export type StreamFailureCause = "unplayable" | "timeout" | "network" | "invalid_response";
 
+// Why a stream answer is unplayable, defined by the app: never the provider's status text.
+export type UnplayableReason = "login_required" | "not_playable" | "no_format";
+
 export type StreamResolution =
   | {
       readonly kind: "resolved";
@@ -42,6 +45,8 @@ export type StreamResolution =
       readonly cause: StreamFailureCause;
       // Only an unplayable failure for a non-2xx answer carries it.
       readonly httpStatus?: number;
+      // Only an unplayable failure for a 2xx answer carries it: login refused twice, refused without stream data, or no format for the platform.
+      readonly unplayableReason?: UnplayableReason;
     };
 
 export interface StreamResolver {
@@ -63,6 +68,8 @@ export interface PlaybackState {
   readonly failure: PlaybackFailure | null;
   // The HTTP status of an unplayable stream answer; null for every other failure and when not failed.
   readonly failureHttpStatus: number | null;
+  // Why the stream answer was unplayable; null for every other failure and when not failed.
+  readonly failureUnplayableReason: UnplayableReason | null;
   readonly positionSeconds: number;
   readonly durationSeconds: number | null;
   readonly shuffle: boolean;
@@ -136,6 +143,7 @@ const IDLE: PlaybackState = Object.freeze({
   status: "idle",
   failure: null,
   failureHttpStatus: null,
+  failureUnplayableReason: null,
   positionSeconds: 0,
   durationSeconds: null,
   shuffle: false,
@@ -214,6 +222,7 @@ export function createPlaybackController(deps: {
       status: "loading",
       failure: null,
       failureHttpStatus: null,
+      failureUnplayableReason: null,
       positionSeconds: 0,
       durationSeconds: knownDuration,
       listen: nextListen(),
@@ -232,6 +241,7 @@ export function createPlaybackController(deps: {
         status: "failed",
         failure: resolution.cause,
         failureHttpStatus: resolution.httpStatus ?? null,
+        failureUnplayableReason: resolution.unplayableReason ?? null,
       });
       return;
     }
@@ -347,7 +357,12 @@ export function createPlaybackController(deps: {
     } else if (event.type === "error") {
       log.warn("playback.player_error", { message: event.message });
       player.setNowPlaying(null);
-      update({ status: "failed", failure: "playback", failureHttpStatus: null });
+      update({
+        status: "failed",
+        failure: "playback",
+        failureHttpStatus: null,
+        failureUnplayableReason: null,
+      });
     } else {
       void onEnded();
     }

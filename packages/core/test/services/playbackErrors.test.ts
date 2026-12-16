@@ -5,6 +5,7 @@
 // Tested:
 // - reports a resolution failure (stage resolve, its cause as code) and a player failure (stage playback)
 // - sends the http status only for an unplayable non-2xx answer, and only when in 100-599
+// - sends the unplayable reason only when the failure carries one; never for a player failure or a non-2xx answer
 // - never puts a URL, a host, a token or the raw player error in the body
 // - leaves playback unchanged when the report fails (api failure, transport failure, pending)
 // - sends nothing while signed out or when the token cannot be read
@@ -112,8 +113,48 @@ describe("reporting", () => {
           error_message: PLAYBACK_ERROR_MESSAGES[cause],
         },
       ]);
+      expect(bodies(http)[0]).not.toHaveProperty("unplayable_reason");
     },
   );
+
+  it.each(["login_required", "not_playable", "no_format"] as const)(
+    "reports an unplayable failure with its reason %s",
+    async (unplayableReason) => {
+      const { streams, http, start } = setup();
+      streams.answer("t1", { kind: "failure", cause: "unplayable", unplayableReason });
+      await start();
+      await flush();
+      expect(bodies(http)).toEqual([
+        {
+          track_id: "t1",
+          platform: "ios",
+          os_version: "18.0",
+          app_version: "0.6.0",
+          stage: "resolve",
+          error_code: "unplayable",
+          error_message: PLAYBACK_ERROR_MESSAGES.unplayable,
+          unplayable_reason: unplayableReason,
+        },
+      ]);
+    },
+  );
+
+  it("drops the reason of a previous failure", async () => {
+    const { streams, player, controller, http, start } = setup();
+    streams.answer("t1", {
+      kind: "failure",
+      cause: "unplayable",
+      unplayableReason: "login_required",
+    });
+    await start();
+    await flush();
+    streams.answer("t1", { kind: "resolved", url: "test://audio/t1" });
+    await controller.retry();
+    player.emit({ type: "error", message: "a" });
+    await flush();
+    expect(bodies(http)[1]).toMatchObject({ error_code: "playback" });
+    expect(bodies(http)[1]).not.toHaveProperty("unplayable_reason");
+  });
 
   it("reports a player failure with stage playback and code playback", async () => {
     const { player, http, start } = setup();
@@ -139,6 +180,7 @@ describe("reporting", () => {
     await start();
     await flush();
     expect(bodies(http)[0]).toMatchObject({ error_code: "unplayable", http_status: 403 });
+    expect(bodies(http)[0]).not.toHaveProperty("unplayable_reason");
   });
 
   it.each([0, 600, 403.5])("omits an http status of %s", async (httpStatus) => {
