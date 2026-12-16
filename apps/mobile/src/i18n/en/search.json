@@ -10,6 +10,7 @@
   },
   "artist": "Artist",
   "songs": "Songs",
+  "trackUnavailable": "{{title}}, not available",
   "albums": "Albums",
   "song": {
     "meta": "{{artists}} · {{duration}}",

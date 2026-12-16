@@ -1,4 +1,4 @@
-// INFO: an artist: the detail base with a full-width image hero and the name over it, then popular songs (rows of the detail base under their title), albums, singles and EPs and similar artists (the carousels being the slot after the rows), each hidden when empty, every playable popular song with a menu button, a song without a track id dimmed, unpressable, without menu, and announced as not available; unavailable for an invalid id; the current track's row is marked; starting a list registers it as a recent; a star at the top right saves or removes the artist from the favorites, optimistic, with a brief added, removed or error notice.
+// INFO: an artist: the detail base with a full-width image hero and the name over it, then popular songs (rows of the detail base under their title), albums, singles and EPs and similar artists (the carousels being the slot after the rows), each hidden when empty, every playable popular song with a menu button, a song without a track id or skipped as unavailable on this device dimmed, unpressable, without menu, and announced as not available; unavailable for an invalid id; the current track's row is marked; starting a list registers it as a recent; a star at the top right saves or removes the artist from the favorites, optimistic, with a brief added, removed or error notice.
 import {
   artistLibraryInputOf,
   type AlbumRef,
@@ -34,6 +34,7 @@ import { useFailureCopy } from "../failure/useFailureCopy.ts";
 import { toQueue } from "../player/queue.ts";
 import { useNowPlaying } from "../player/useNowPlaying.ts";
 import { usePlaybackActions } from "../player/usePlayback.ts";
+import { useUnavailableTracks } from "../player/useUnavailableTracks.ts";
 import { useTabBarClearance } from "../player/useTabBarClearance.ts";
 import { TrackMenuButton } from "../trackMenu/TrackMenuButton.tsx";
 import { TrackMenuHost } from "../trackMenu/TrackMenuHost.tsx";
@@ -42,9 +43,9 @@ const imagesOf = (image: ImageTiers | null): ImageTiers[] => (image === null ? [
 
 type ArtistSong = Artist["songs"][number];
 
-// The song as playback and the menu see it: null when it has no track id.
-function toPlayable(song: ArtistSong): PlayableTrack | null {
-  if (song.track_id === null) return null;
+// The song as playback and the menu see it: null when it has no track id or was skipped as unavailable on this device.
+function toPlayable(song: ArtistSong, unavailable: ReadonlySet<string>): PlayableTrack | null {
+  if (song.track_id === null || unavailable.has(song.track_id)) return null;
   return {
     trackId: song.track_id,
     title: song.title,
@@ -65,6 +66,7 @@ export function ArtistScreen() {
   const insets = useSafeAreaInsets();
   const tabBarClearance = useTabBarClearance();
   const playback = usePlaybackActions();
+  const unavailable = useUnavailableTracks();
   const registerRecent = useRegisterRecent();
   const { id = "" } = useLocalSearchParams<{ id?: string }>();
   const artist = useArtist(id);
@@ -108,7 +110,7 @@ export function ArtistScreen() {
     onPress: openAlbum(ref.id),
   });
 
-  const unavailable =
+  const notAvailable =
     artist.error instanceof OutcomeError &&
     artist.error.outcome.kind === "api_failure" &&
     artist.error.outcome.reason === "invalid_request";
@@ -117,7 +119,7 @@ export function ArtistScreen() {
 
   let body: DetailBody;
   let toggle: DetailToggle | undefined;
-  if (unavailable) {
+  if (notAvailable) {
     body = { kind: "unavailable", message: t("notAvailable") };
   } else if (failure !== null) {
     body = {
@@ -131,7 +133,7 @@ export function ArtistScreen() {
   } else {
     const data = artist.data;
     const playSong = (tapped: number) => {
-      const queue = toQueue(data.songs, tapped, (song) => toPlayable(song));
+      const queue = toQueue(data.songs, tapped, (song) => toPlayable(song, unavailable));
       if (queue !== null) {
         void playback.playList(queue.tracks, queue.index, {
           kind: "artist",
@@ -170,7 +172,7 @@ export function ArtistScreen() {
       },
     };
     const rows: DetailRow[] = data.songs.map((song, index) => {
-      const playable = toPlayable(song);
+      const playable = toPlayable(song, unavailable);
       return {
         key: `${String(index)}:${song.track_id ?? song.title}`,
         element: (

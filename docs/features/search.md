@@ -24,7 +24,7 @@ API returns. An album card opens the album; pressing a song plays the songs from
 - Top artist (`MediaRow`, large): a round `Cover` of `layout.rowCoverLarge`, the name in
   `typography.subtitle`, "Artist" in `typography.meta` and `color.text.secondary`.
 - Song row (`MediaRow`): a `Cover` of `layout.rowCover` with `radius.sm`, the title in
-  `typography.rowTitle`, artists and duration in `typography.meta`; `spacing.xs` above and below.
+  `typography.rowTitle`, artists and duration in `typography.meta`; `spacing.xs` above and below. A song skipped as unavailable on this device (`player.md`) draws in `color.text.disabled`, is not pressable, has no menu button and is announced as one element by `search:trackUnavailable`; a press on another song starts a queue without it.
 - Sections: `spacing.xl` between them, the songs are a `RowSection` (its title with `spacing.md` under it) and there is no gap between rows; the
   albums are a `Carousel`.
 - Bottom: the list clears the tab bar with `useTabBarClearance` (the bar's clearance, plus the mini player's when a track is loaded).
@@ -37,12 +37,12 @@ The tab bar differs between iOS 26+ (native tabs) and elsewhere (a floating pill
 
 ## States
 
-| State            | What is drawn                                                                       | i18n keys                                                                                   |
-| ---------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Loading          | `LoadingState`, while the recents load, or while debouncing or fetching             | `common:loading`                                                                            |
-| With data        | recents newest first; or artist, songs, albums                                      | `search:recent.title`, `search:songs`, `search:albums`, `search:artist`, `search:song.meta` |
-| Expected empty   | no recents: `EmptyState`; no results: `EmptyState` with the query                   | `search:recent.empty`, `search:empty`                                                       |
-| Error with retry | `FailureState` (cause from `queryFailure`); retry reloads the recents or the search | `common:error.{offline,slow,server}.{title,body}`, `common:retry`                           |
+| State            | What is drawn                                                                       | i18n keys                                                                                                              |
+| ---------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Loading          | `LoadingState`, while the recents load, or while debouncing or fetching             | `common:loading`                                                                                                       |
+| With data        | recents newest first; or artist, songs, albums                                      | `search:recent.title`, `search:songs`, `search:albums`, `search:artist`, `search:song.meta`, `search:trackUnavailable` |
+| Expected empty   | no recents: `EmptyState`; no results: `EmptyState` with the query                   | `search:recent.empty`, `search:empty`                                                                                  |
+| Error with retry | `FailureState` (cause from `queryFailure`); retry reloads the recents or the search | `common:error.{offline,slow,server}.{title,body}`, `common:retry`                                                      |
 
 The song row of the current track (whoever started it) draws the now playing bars over its cover on a
 scrim, with no row background; the bars are frozen while paused and static under reduce motion.

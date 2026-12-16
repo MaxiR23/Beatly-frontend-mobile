@@ -10,6 +10,7 @@
   "durationMinutes": "{{minutes}} min",
   "durationHours": "{{hours}} h {{minutes}} min",
   "empty": "Esta playlist todavía no tiene canciones.",
+  "trackUnavailable": "{{title}}, no disponible",
   "notFound": "Playlist no encontrada",
   "play": "Reproducir",
   "pause": "Pausar",

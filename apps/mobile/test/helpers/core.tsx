@@ -7,7 +7,7 @@
 //
 // What is covered:
 // apps/mobile/test/screens, apps/mobile/test/queries, apps/mobile/test/providers, apps/mobile/test/app
-// (the AI history as an in-memory fake, the AI key service over an in-memory store and an inline http port, the AI chat as a recorded fake, the stateful likes mirror, credits, membership, add, create-with-track, remove and move fakes, the activity writes, a play and a recent, the playback controller over an inline player, the up next, lyrics and related fixtures and fakes, the profile and its update, recents, playlists, playlist detail, liked, genre header with its tracks, playlist track, library, library artist entry, library item, the saved read, add and remove, created playlist, genres, new releases, search album and artist fixtures and fakes, the in-memory storage, the AI covers seen over it, the unsaved AI playlists store (real, over a null db), the list of faked service calls (apiCalls), the autoplay setting, the onboarding mark over the in-memory storage, the onboarding artists, similar artists (empty by default), completion and finish fakes with the recommendations generate and the full recommendations fixture,  the bug reports fixtures and fakes (including the triage fixtures with a reporter, the list and the status update), and the page builder)
+// (the AI history as an in-memory fake, the AI key service over an in-memory store and an inline http port, the AI chat as a recorded fake, the stateful likes mirror, credits, membership, add, create-with-track, remove and move fakes, the activity writes, a play and a recent, the playback controller over an inline player, the up next, lyrics and related fixtures and fakes, the profile and its update, recents, playlists, playlist detail, liked, genre header with its tracks, playlist track, library, library artist entry, library item, the saved read, add and remove, created playlist, genres, new releases, search album and artist fixtures and fakes, the in-memory storage, the unavailable tracks store (real, over the in-memory storage), the AI covers seen over it, the unsaved AI playlists store (real, over a null db), the list of faked service calls (apiCalls), the autoplay setting, the onboarding mark over the in-memory storage, the onboarding artists, similar artists (empty by default), completion and finish fakes with the recommendations generate and the full recommendations fixture,  the bug reports fixtures and fakes (including the triage fixtures with a reporter, the list and the status update), and the page builder)
 //
 import type {
   ActivityService,
@@ -78,6 +78,7 @@ import type {
   AiUnsavedPlaylists,
   HttpPort,
   SheetNudgeService,
+  UnavailableTracks,
 } from "@beatly/core";
 import {
   AI_CONVERSATION_TITLE_MAX,
@@ -91,6 +92,7 @@ import {
   createOnboardingMarkService,
   createRecentSearchesService,
   createSheetNudgeService,
+  createUnavailableTracks,
 } from "@beatly/core";
 import { jest } from "@jest/globals";
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
@@ -1096,6 +1098,8 @@ export function makeCore(
     finishOnboarding?: OnboardingService["finish"];
     generateRecommendations?: RecommendationsService["generate"];
     storage?: StoragePort;
+    // The unavailable tracks store; the real one over the in-memory storage by default.
+    unavailableTracks?: UnavailableTracks;
     aiKeyStore?: AiKeyStorePort;
     aiKeyHttp?: HttpPort;
     // What the AI chat answers; fails with a network cause by default.
@@ -1346,10 +1350,12 @@ export function makeCore(
   const resolve = jest.fn<StreamResolver["resolve"]>(
     options.resolve ?? ((id) => Promise.resolve({ kind: "resolved", url: `test://audio/${id}` })),
   );
+  const unavailableTracks = options.unavailableTracks ?? createUnavailableTracks({ storage, log });
   const playback = createPlaybackController({
     player: player.port,
     streams: { resolve },
     log,
+    unavailable: unavailableTracks,
   });
   const aiUnsavedPlaylists = options.aiUnsavedPlaylists ?? makeUnsavedStore();
   const aiHistory = makeAiHistory(aiUnsavedPlaylists, options.aiHistory);
@@ -1409,6 +1415,7 @@ export function makeCore(
     search: { search },
     sheetNudge: options.sheetNudge ?? createSheetNudgeService(),
     tracks: { getUpNext, getLyrics, getRelated, getCredits },
+    unavailableTracks,
   };
   return {
     core,
@@ -1463,6 +1470,7 @@ export function makeCore(
     updatePlaylist,
     deletePlaylist,
     storage,
+    unavailableTracks,
     aiAsk,
     aiHistory: aiHistory.service,
     aiUnsavedPlaylists,

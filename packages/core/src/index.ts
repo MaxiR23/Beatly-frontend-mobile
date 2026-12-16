@@ -202,7 +202,17 @@ export type {
   RecentSearchesService,
   StorageFailure,
 } from "./services/recentSearches.ts";
-export { PREVIOUS_RESTARTS_AFTER_SECONDS, createPlaybackController } from "./services/playback.ts";
+export {
+  PREVIOUS_RESTARTS_AFTER_SECONDS,
+  UNAVAILABLE_REASON,
+  createPlaybackController,
+} from "./services/playback.ts";
+export {
+  UNAVAILABLE_TRACKS_KEY,
+  UNAVAILABLE_TRACKS_LIMIT,
+  createUnavailableTracks,
+} from "./services/unavailableTracks.ts";
+export type { UnavailableTracks } from "./services/unavailableTracks.ts";
 export type {
   PlayableTrack,
   PlaybackController,

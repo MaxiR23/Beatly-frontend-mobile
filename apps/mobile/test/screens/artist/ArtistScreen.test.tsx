@@ -11,6 +11,7 @@
 // - the popular songs as rows of the detail base under their title, spacing.md apart; the carousels in the slot after the rows, in order, spacing.xl after the last song and none without songs
 // - the year under an album, the kind and year under a single, each empty section hidden, only the hero when all are empty
 // - a song without track_id announced as not available; next, previous and shuffle never reach it
+// - a song skipped as unavailable on this device (the core store) dimmed, not a button, without menu and announced, also when marked while drawn, and a press on another song starting a queue without it
 // - starting the popular songs registers the artist as a recent
 // - the playing popular song's row marked with the now playing bars, never an unavailable song
 // - opening an album from the albums and singles carousels and a similar artist
@@ -134,6 +135,30 @@ describe("ArtistScreen", () => {
     expect(
       screen.getByLabelText(en.artist.trackUnavailable.replace("{{title}}", "Hidden Song")),
     ).toBeTruthy();
+  });
+
+  it("dims, disables and announces a song skipped as unavailable on this device, without menu", async () => {
+    const [first] = artistFixture.songs;
+    if (first === undefined) throw new Error("fixture songs");
+    const ctx = await setup({
+      getArtist: artistOf({
+        ...artistFixture,
+        songs: [first, { ...first, track_id: "t2", title: "Second Song" }],
+      }),
+    });
+    await screen.findByText("Second Song");
+    expect(screen.getAllByRole("button", { name: en.trackMenu.more })).toHaveLength(2);
+    await act(() => {
+      ctx.unavailableTracks.mark("t2");
+    });
+    expect(screen.getByText("Second Song")).toHaveStyle({ color: color.text.disabled });
+    expect(screen.queryByRole("button", { name: "Second Song" })).toBeNull();
+    expect(
+      screen.getByLabelText(en.artist.trackUnavailable.replace("{{title}}", "Second Song")),
+    ).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: en.trackMenu.more })).toHaveLength(1);
+    await fireEvent.press(screen.getByRole("button", { name: "Popular Song" }));
+    expect(ctx.playback.getState().queue.map((t) => t.trackId)).toEqual(["t1"]);
   });
 
   it("never reaches a song without a track id with next, previous or shuffle", async () => {

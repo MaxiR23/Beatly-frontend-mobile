@@ -26,7 +26,8 @@ import { createHttpClient } from "../../src/http/client.ts";
 import type { AuthPort } from "../../src/ports/auth.ts";
 import { createErrorsService } from "../../src/services/errors.ts";
 import type { PlayableTrack, PlaybackSource } from "../../src/services/playback.ts";
-import { createPlaybackController } from "../../src/services/playback.ts";
+import { UNAVAILABLE_REASON, createPlaybackController } from "../../src/services/playback.ts";
+import { createUnavailableTracks } from "../../src/services/unavailableTracks.ts";
 import {
   PLAYBACK_ERROR_LIMITS,
   PLAYBACK_ERROR_MESSAGES,
@@ -37,6 +38,7 @@ import { createFakeAuth } from "../fakes/auth.ts";
 import { createFakeHttp, never, type Handler } from "../fakes/http.ts";
 import { createFakeLog } from "../fakes/log.ts";
 import { createFakePlayer } from "../fakes/player.ts";
+import { createFakeStorage } from "../fakes/storage.ts";
 import { createFakeStreams } from "../fakes/streams.ts";
 
 const BASE_URL = "test://api";
@@ -79,6 +81,7 @@ function setup(
     player: player.port,
     streams: streams.resolver,
     log: createFakeLog().port,
+    unavailable: createUnavailableTracks({ storage: createFakeStorage().port, log: log.port }),
   });
   const off = createPlaybackErrorReporter({
     playback: controller,
@@ -117,7 +120,7 @@ describe("reporting", () => {
     },
   );
 
-  it.each(["login_required", "not_playable", "no_format"] as const)(
+  it.each([UNAVAILABLE_REASON, "not_playable", "no_format"] as const)(
     "reports an unplayable failure with its reason %s",
     async (unplayableReason) => {
       const { streams, http, start } = setup();
@@ -139,12 +142,32 @@ describe("reporting", () => {
     },
   );
 
+  it("still reports an unavailable track once while playback moves on", async () => {
+    const { streams, controller, player, http, start } = setup();
+    streams.answer("t1", {
+      kind: "failure",
+      cause: "unplayable",
+      unplayableReason: UNAVAILABLE_REASON,
+    });
+    await start();
+    await flush();
+    expect(bodies(http)).toHaveLength(1);
+    expect(bodies(http)[0]).toMatchObject({
+      track_id: "t1",
+      stage: "resolve",
+      unplayable_reason: UNAVAILABLE_REASON,
+    });
+    player.advance(1);
+    expect(controller.getState().current?.trackId).toBe("t2");
+    expect(controller.getState().status).toBe("playing");
+  });
+
   it("drops the reason of a previous failure", async () => {
     const { streams, player, controller, http, start } = setup();
     streams.answer("t1", {
       kind: "failure",
       cause: "unplayable",
-      unplayableReason: "login_required",
+      unplayableReason: "not_playable",
     });
     await start();
     await flush();

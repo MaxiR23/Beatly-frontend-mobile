@@ -6,7 +6,7 @@ An artist's popular songs, albums, singles and EPs, and similar artists, on the 
 
 Show an artist: a full-width image with the name over it, its popular songs, its albums, its
 singles and EPs, and similar artists. Albums and singles push the album; a similar artist pushes
-another artist in the same tab. Pressing a popular song with a `track_id` plays the popular songs from it (`player.md`); a song without one is unavailable: not pressable, without menu, announced as `artist:trackUnavailable`, and never enters the queue, so next, previous and shuffle skip it. Every playable popular song ends with a more button that opens the track menu (`track-menu.md`).
+another artist in the same tab. Pressing a popular song with a `track_id` plays the popular songs from it (`player.md`); a song without one is unavailable: not pressable, without menu, announced as `artist:trackUnavailable`, and never enters the queue, so next, previous and shuffle skip it; a song skipped as unavailable on this device (`player.md`) is drawn the same way. Every playable popular song ends with a more button that opens the track menu (`track-menu.md`).
 
 A star at the top right saves the artist as a favorite, or removes it (`POST /library` with `kind: "artist"`, `DELETE /library/artist/{id}`). It flips at once, with a brief notice (added, removed, or the generic error if the request fails, in which case the star rolls back). The saved artists show in the library (`library.md`).
 

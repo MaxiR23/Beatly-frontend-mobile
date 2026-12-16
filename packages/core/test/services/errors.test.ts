@@ -17,6 +17,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createHttpClient, DEFAULT_TIMEOUT_MS } from "../../src/http/client.ts";
+import { UNAVAILABLE_REASON } from "../../src/services/playback.ts";
 import { createErrorsService, type PlaybackErrorReport } from "../../src/services/errors.ts";
 import { createFakeAuth } from "../fakes/auth.ts";
 import { createFakeHttp, never, type Handler } from "../fakes/http.ts";
@@ -77,10 +78,10 @@ describe("reportPlayback", () => {
 
   it("sends the unplayable reason when given", async () => {
     const { service, http } = setup(() => ({ body: { ok: true, data: null } }));
-    await service.reportPlayback({ ...report, unplayable_reason: "login_required" });
+    await service.reportPlayback({ ...report, unplayable_reason: UNAVAILABLE_REASON });
     expect(JSON.parse(http.requests[0]?.body ?? "null")).toEqual({
       ...report,
-      unplayable_reason: "login_required",
+      unplayable_reason: UNAVAILABLE_REASON,
     });
   });
 

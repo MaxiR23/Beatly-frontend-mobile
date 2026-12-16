@@ -9,6 +9,7 @@
     "empty": "Buscá artistas, canciones y álbumes."
   },
   "artist": "Artista",
+  "trackUnavailable": "{{title}}, no disponible",
   "songs": "Canciones",
   "albums": "Álbumes",
   "song": {

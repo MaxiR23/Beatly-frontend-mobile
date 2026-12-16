@@ -33,6 +33,7 @@ import {
   createSheetNudgeService,
   createStreamResolver,
   createTracksService,
+  createUnavailableTracks,
   migrate,
 } from "@beatly/core";
 import type {
@@ -66,6 +67,7 @@ import type {
   SearchService,
   SheetNudgeService,
   TracksService,
+  UnavailableTracks,
 } from "@beatly/core";
 
 import { Platform } from "react-native";
@@ -115,6 +117,7 @@ export interface Core {
   readonly search: SearchService;
   readonly sheetNudge: SheetNudgeService;
   readonly tracks: TracksService;
+  readonly unavailableTracks: UnavailableTracks;
 }
 
 export function createCore(): Core {
@@ -136,6 +139,7 @@ export function createCore(): Core {
   });
   const activity = createActivityService(client);
   const recommendations = createRecommendationsService(client);
+  const unavailableTracks = createUnavailableTracks({ storage, log });
   const playback = createPlaybackController({
     player: createPlayerAdapter({ log, artistSeparator: () => i18n.t("player:artistSeparator") }),
     streams: resolveOnlyOnline(
@@ -148,6 +152,7 @@ export function createCore(): Core {
       }),
     ),
     log,
+    unavailable: unavailableTracks,
   });
   // Lives as long as the app: counts listening and registers plays; the unsubscribe is not kept.
   createListeningCounter({ playback, activity, log });
@@ -193,5 +198,6 @@ export function createCore(): Core {
     search: createSearchService(client),
     sheetNudge: createSheetNudgeService(),
     tracks: createTracksService(client),
+    unavailableTracks,
   };
 }

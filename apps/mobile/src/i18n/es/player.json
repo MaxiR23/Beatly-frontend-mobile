@@ -25,6 +25,7 @@
       "lyrics": "Letra",
       "related": "Relacionados"
     },
+    "trackUnavailable": "{{title}}, no disponible",
     "upNextEmpty": "No hay nada a continuación.",
     "autoplay": "Reproducción automática",
     "autoplayHelper": "Cuando termina la fila, siguen canciones sugeridas.",

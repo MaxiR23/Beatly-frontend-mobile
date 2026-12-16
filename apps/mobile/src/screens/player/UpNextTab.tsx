@@ -1,4 +1,4 @@
-// INFO: the up next tab of the player sheet: the rest of the queue (a press jumps inside it), then the suggestions of the source (the up next of the track it started on, with the source, requested once per source when this tab opens or the last track starts, and never refetched by the tab) without that first track, under the autoplay switch, with autoplay on a divider between the rest of the queue and the suggestions when both have rows, and with autoplay off only the rest, without the suggestions' loading or error (a press plays the suggestions from it under a track source of that track); the rest of the queue is local, so it is drawn while the suggestions load or fail; every row ends with the track menu button; a row of the current track (a later repeat in the rest of the queue) is marked.
+// INFO: the up next tab of the player sheet: the rest of the queue (a press jumps inside it), then the suggestions of the source (the up next of the track it started on, with the source, requested once per source when this tab opens or the last track starts, and never refetched by the tab) without that first track, under the autoplay switch, with autoplay on a divider between the rest of the queue and the suggestions when both have rows, and with autoplay off only the rest, without the suggestions' loading or error (a press plays the suggestions from it under a track source of that track); the rest of the queue is local, so it is drawn while the suggestions load or fail; every row ends with the track menu button; a row of the current track (a later repeat in the rest of the queue) is marked; a track skipped as unavailable on this device is dimmed, unpressable, without menu and announced as not available, and a press on a suggestion starts the suggestions without it.
 import type { PlayableTrack } from "@beatly/core";
 import { color, layout } from "@beatly/ui";
 import { EmptyState, LoadingState, MediaRow, border } from "@beatly/ui/native";
@@ -12,9 +12,10 @@ import { useUpNext } from "../../queries/useTracks.ts";
 import { FailureState } from "../failure/FailureState.tsx";
 import { TrackMenuButton } from "../trackMenu/TrackMenuButton.tsx";
 import { AutoplaySwitch } from "./AutoplaySwitch.tsx";
-import { suggestionsOf } from "./queue.ts";
+import { suggestionsOf, toQueue } from "./queue.ts";
 import { useNowPlaying } from "./useNowPlaying.ts";
 import { usePlayback, usePlaybackActions } from "./usePlayback.ts";
+import { useUnavailableTracks } from "./useUnavailableTracks.ts";
 
 interface UpNextTabProps {
   seed: PlayableTrack;
@@ -30,6 +31,7 @@ export function UpNextTab({ seed, onAtTopChange }: UpNextTabProps) {
   const tc = useT("common");
   const playback = usePlaybackActions();
   const nowPlaying = useNowPlaying();
+  const unavailable = useUnavailableTracks();
   const queue = usePlayback((s) => s.queue);
   const index = usePlayback((s) => s.index);
   const sourceStart = usePlayback((s) => s.sourceStart);
@@ -70,7 +72,11 @@ export function UpNextTab({ seed, onAtTopChange }: UpNextTabProps) {
     if (row.section === "rest") {
       void playback.skipTo(index + 1 + row.position);
     } else {
-      void playback.playList(suggestions, row.position, {
+      const started = toQueue(suggestions, row.position, (track) =>
+        unavailable.has(track.trackId) ? null : track,
+      );
+      if (started === null) return;
+      void playback.playList(started.tracks, started.index, {
         kind: "track",
         id: seed.trackId,
         name: seed.title,
@@ -97,24 +103,32 @@ export function UpNextTab({ seed, onAtTopChange }: UpNextTabProps) {
       }}
       ListHeaderComponent={<AutoplaySwitch reduceMotion={nowPlaying.reduceMotion} />}
       ListFooterComponent={footer}
-      renderItem={({ item }) =>
-        item.section === "divider" ? (
-          <View style={styles.divider} testID="player-sheet-upnext-divider" />
-        ) : (
+      renderItem={({ item }) => {
+        if (item.section === "divider") {
+          return <View style={styles.divider} testID="player-sheet-upnext-divider" />;
+        }
+        const available = !unavailable.has(item.track.trackId);
+        return (
           <MediaRow
             shape="square"
             images={item.track.image === null ? [] : [item.track.image]}
             title={item.track.title}
             subtitle={item.track.artists.map((artist) => artist.name).join(t("artistSeparator"))}
-            onPress={() => {
-              press(item);
-            }}
+            available={available}
+            unavailableLabel={t("sheet.trackUnavailable", { title: item.track.title })}
+            onPress={
+              available
+                ? () => {
+                    press(item);
+                  }
+                : undefined
+            }
             nowPlaying={nowPlaying.of(item.track.trackId)}
             reduceMotion={nowPlaying.reduceMotion}
-            trailing={<TrackMenuButton track={item.track} />}
+            trailing={available ? <TrackMenuButton track={item.track} /> : undefined}
           />
-        )
-      }
+        );
+      }}
       testID="player-sheet-upnext"
     />
   );

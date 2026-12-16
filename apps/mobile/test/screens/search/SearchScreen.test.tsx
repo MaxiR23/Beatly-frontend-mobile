@@ -11,6 +11,7 @@
 // - results in order (artist, songs, albums), no results, the generic error with retry, loading, the debounce, clear
 // - the top artist image, and the placeholder when it has none
 // - an album result opens the album, the top artist opens the artist
+// - a song skipped as unavailable on this device (the core store) dimmed, not a button, without menu and announced, also when marked while drawn, and a press on another song starting a queue without it
 // - the account sheet, en and es
 //
 // Run with: pnpm --filter @beatly/mobile test -- SearchScreen
@@ -21,6 +22,8 @@ import { RECENT_SEARCHES_KEY } from "@beatly/core";
 import type { HttpOutcome, SearchResult, StoragePort } from "@beatly/core";
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+
+import { color } from "@beatly/ui";
 
 import { i18n } from "../../../src/adapters/i18n.ts";
 import { resources } from "../../../src/i18n/resources.ts";
@@ -337,5 +340,53 @@ describe("SearchScreen track menu", () => {
     await fireEvent.changeText(input(), "test");
     await screen.findByText("Test Song");
     expect(screen.getAllByRole("button", { name: en.trackMenu.more })).toHaveLength(1);
+  });
+});
+
+describe("SearchScreen songs skipped as unavailable on this device", () => {
+  const songs: HttpOutcome<SearchResult> = {
+    kind: "success",
+    data: {
+      ...searchResultFixture,
+      songs: [
+        ...searchResultFixture.songs,
+        {
+          ...(searchResultFixture.songs[0] ??
+            (() => {
+              throw new Error("fixture song");
+            })()),
+          track_id: "t2",
+          title: "Second Song",
+        },
+      ],
+    },
+    maxAgeSeconds: 0,
+  };
+
+  it("dims, disables and announces the song, without menu, also when marked while drawn", async () => {
+    const ctx = await setup({ search: () => Promise.resolve(songs) });
+    await fireEvent.changeText(input(), "test");
+    await screen.findByText("Second Song");
+    expect(screen.getAllByRole("button", { name: en.trackMenu.more })).toHaveLength(2);
+    await act(() => {
+      ctx.unavailableTracks.mark("t2");
+    });
+    expect(screen.getByText("Second Song")).toHaveStyle({ color: color.text.disabled });
+    expect(screen.queryByRole("button", { name: "Second Song" })).toBeNull();
+    expect(
+      screen.getByLabelText(en.search.trackUnavailable.replace("{{title}}", "Second Song")),
+    ).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: en.trackMenu.more })).toHaveLength(1);
+  });
+
+  it("starts a queue without it when another song is pressed", async () => {
+    const ctx = await setup({ search: () => Promise.resolve(songs) });
+    await fireEvent.changeText(input(), "test");
+    await screen.findByText("Second Song");
+    await act(() => {
+      ctx.unavailableTracks.mark("t2");
+    });
+    await fireEvent.press(screen.getByRole("button", { name: "Test Song" }));
+    expect(ctx.playback.getState().queue.map((t) => t.trackId)).toEqual(["t1"]);
   });
 });

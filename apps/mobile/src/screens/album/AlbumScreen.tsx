@@ -1,4 +1,4 @@
-// INFO: an album: the detail base with its cover, title, artists, meta line, tracks and the carousels of other versions and recommended albums, the tracks being rows of the detail base and the carousels its slot after the rows; unavailable for an invalid id; every playable track has a menu button; a track without a track id or marked unavailable is dimmed, unpressable, without menu, and announced as not available; a row under the header plays the whole album from its first playable track or shuffled from a random one, shuffle disabled under two playable tracks, and saves it to the library; the play button pauses and resumes the album while it is the playback source and the current track's row is marked; starting a list registers it as a recent.
+// INFO: an album: the detail base with its cover, title, artists, meta line, tracks and the carousels of other versions and recommended albums, the tracks being rows of the detail base and the carousels its slot after the rows; unavailable for an invalid id; every playable track has a menu button; a track without a track id, marked unavailable or skipped as unavailable on this device is dimmed, unpressable, without menu, and announced as not available; a row under the header plays the whole album from its first playable track or shuffled from a random one, shuffle disabled under two playable tracks, and saves it to the library; the play button pauses and resumes the album while it is the playback source and the current track's row is marked; starting a list registers it as a recent.
 import {
   albumLibraryInputOf,
   type Album,
@@ -35,6 +35,7 @@ import { useFailureCopy } from "../failure/useFailureCopy.ts";
 import { toQueue, wholeQueue } from "../player/queue.ts";
 import { useListPlayback, useNowPlaying } from "../player/useNowPlaying.ts";
 import { usePlaybackActions } from "../player/usePlayback.ts";
+import { useUnavailableTracks } from "../player/useUnavailableTracks.ts";
 import { useTabBarClearance } from "../player/useTabBarClearance.ts";
 import { TrackMenuButton } from "../trackMenu/TrackMenuButton.tsx";
 import { TrackMenuHost } from "../trackMenu/TrackMenuHost.tsx";
@@ -42,8 +43,14 @@ import { TrackMenuHost } from "../trackMenu/TrackMenuHost.tsx";
 type AlbumTrack = Album["tracks"][number];
 
 // The track as playback and the menu see it: null when it cannot be played.
-function toPlayable(album: Album, track: AlbumTrack): PlayableTrack | null {
-  if (track.track_id === null || !track.is_available) return null;
+function toPlayable(
+  album: Album,
+  track: AlbumTrack,
+  unavailable: ReadonlySet<string>,
+): PlayableTrack | null {
+  if (track.track_id === null || !track.is_available || unavailable.has(track.track_id)) {
+    return null;
+  }
   return {
     trackId: track.track_id,
     title: track.title,
@@ -65,6 +72,7 @@ export function AlbumScreen() {
   const insets = useSafeAreaInsets();
   const tabBarClearance = useTabBarClearance();
   const playback = usePlaybackActions();
+  const unavailable = useUnavailableTracks();
   const registerRecent = useRegisterRecent();
   const { id = "" } = useLocalSearchParams<{ id?: string }>();
   const album = useAlbum(id);
@@ -94,7 +102,7 @@ export function AlbumScreen() {
     },
   });
 
-  const unavailable =
+  const notAvailable =
     album.error instanceof OutcomeError &&
     album.error.outcome.kind === "api_failure" &&
     album.error.outcome.reason === "invalid_request";
@@ -102,7 +110,7 @@ export function AlbumScreen() {
   const failure = queryFailure(album);
 
   let body: DetailBody;
-  if (unavailable) {
+  if (notAvailable) {
     body = { kind: "unavailable", message: t("notAvailable") };
   } else if (failure !== null) {
     body = {
@@ -115,7 +123,7 @@ export function AlbumScreen() {
     body = { kind: "loading", label: tc("loading") };
   } else {
     const data = album.data;
-    const playable = (track: AlbumTrack) => toPlayable(data, track);
+    const playable = (track: AlbumTrack) => toPlayable(data, track, unavailable);
     // A mode sets the shuffle flag first, because playList reads it on entry; a row tap leaves it alone.
     const start = (
       queue: { tracks: PlayableTrack[]; index: number } | null,

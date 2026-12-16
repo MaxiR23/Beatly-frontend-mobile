@@ -11,6 +11,7 @@
   "durationHours": "{{hours}} h {{minutes}} min",
   "empty": "This playlist has no songs yet.",
   "notFound": "Playlist not found",
+  "trackUnavailable": "{{title}}, not available",
   "play": "Play",
   "pause": "Pause",
   "shuffle": "Shuffle",

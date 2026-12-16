@@ -7,7 +7,7 @@ An album's tracks and its related albums, on the detail screen base (which has a
 Show an album: its cover, title, artists, meta line and tracks, and the albums
 that are other versions of it or recommended with it. Opening another album
 pushes a new album in the same tab. Pressing an available track plays the album from it
-(`player.md`); a track without a `track_id` or with `is_available: false` is unavailable: not pressable, announced as `album:trackUnavailable`, and never enters the queue, so next, previous and shuffle skip it. A row between the info and the tracks plays the whole album from its first playable track with shuffle off, or shuffled from a random playable track with shuffle on (shuffle needs two playable tracks); both register the album as a recent like a track press, and the album can be saved to the library from it. Every playable track ends with a more button that opens the track menu (`track-menu.md`); an unavailable track has none.
+(`player.md`); a track without a `track_id` or with `is_available: false` is unavailable: not pressable, announced as `album:trackUnavailable`, and never enters the queue, so next, previous and shuffle skip it; a track skipped as unavailable on this device (`player.md`) is drawn the same way. A row between the info and the tracks plays the whole album from its first playable track with shuffle off, or shuffled from a random playable track with shuffle on (shuffle needs two playable tracks); both register the album as a recent like a track press, and the album can be saved to the library from it. Every playable track ends with a more button that opens the track menu (`track-menu.md`); an unavailable track has none.
 
 ## Layout
 

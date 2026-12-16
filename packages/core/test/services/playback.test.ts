@@ -15,6 +15,7 @@
 // - the seed of a source, the sourceStart counter, autoplay at the end of the queue (shuffle, repeat one, no suggestions, stale suggestions) and next at the last track sharing that rule (autoplay off, no suggestions, repeat one, after the list ended, idle) and whether the suggestions are wanted (last track started, the tab asked, sticky, reset by a new source)
 // - the effective duration of the current track (the stream's, else the backend's, else the engine's), the end of a track at it, once, with an iOS-style engine (doubled duration, ended only at it) and an Android-style one (real duration, ended on time), and the seek clamped to it
 // - the lock screen info after each load with the effective duration (stream, backend, none), kept between tracks, cleared on stop, failure, player error, list end and a cancelled start; remote next and previous behaving as the buttons (autoplay, repeat one, the restart rule, while resolving, idle); the engine paused, not unloaded, between tracks
+// - an unavailable track (the resolver's UNAVAILABLE_REASON): failed published, remembered, then skipped to the next track or the end of the queue (autoplay, no looping, repeat one, play after it); every other failure staying failed with retry
 // - Not applicable: ok:false reasons, because the controller does not call the API
 //
 // Run with: pnpm --filter @beatly/core test -- playback
@@ -26,6 +27,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { PlayableTrack, PlaybackSource } from "../../src/services/playback.ts";
 import {
   PREVIOUS_RESTARTS_AFTER_SECONDS,
+  UNAVAILABLE_REASON,
   createPlaybackController,
 } from "../../src/services/playback.ts";
 import { createFakeLog } from "../fakes/log.ts";
@@ -51,13 +53,15 @@ function setup(random?: () => number, playerOptions: Parameters<typeof createFak
   const player = createFakePlayer(playerOptions);
   const streams = createFakeStreams();
   const log = createFakeLog();
+  const unavailable = { mark: vi.fn<(trackId: string) => void>() };
   const controller = createPlaybackController({
     player: player.port,
     streams: streams.resolver,
     log: log.port,
+    unavailable,
     ...(random === undefined ? {} : { random }),
   });
-  return { controller, player, streams, log };
+  return { controller, player, streams, log, unavailable };
 }
 
 const loads = (calls: { type: string; url?: string }[]) =>
@@ -689,10 +693,10 @@ describe("failure details", () => {
     streams.answer("t1", {
       kind: "failure",
       cause: "unplayable",
-      unplayableReason: "login_required",
+      unplayableReason: "not_playable",
     });
     await controller.playList(list, 0, source);
-    expect(controller.getState().failureUnplayableReason).toBe("login_required");
+    expect(controller.getState().failureUnplayableReason).toBe("not_playable");
     expect(controller.getState().failureHttpStatus).toBeNull();
 
     streams.answer("t1", { kind: "resolved", url: "test://audio/t1" });
@@ -1474,5 +1478,107 @@ describe("remote next and previous", () => {
     await remote(player, "remotePrevious");
     expect(player.calls).toEqual([]);
     expect(controller.getState().status).toBe("idle");
+  });
+});
+
+describe("unavailable track", () => {
+  const unavailableAnswer = {
+    kind: "failure",
+    cause: "unplayable",
+    unplayableReason: UNAVAILABLE_REASON,
+  } as const;
+
+  it("skips an unavailable track to the next one and remembers it", async () => {
+    const { controller, streams, player, unavailable } = setup();
+    streams.answer("t1", unavailableAnswer);
+    const seen: { status: string; reason: string | null }[] = [];
+    controller.subscribe(() => {
+      const s = controller.getState();
+      seen.push({ status: s.status, reason: s.failureUnplayableReason });
+    });
+    await controller.playList(list, 0, source);
+    player.advance(1);
+    const state = controller.getState();
+    expect(state.current?.trackId).toBe("t2");
+    expect(state.status).toBe("playing");
+    expect(unavailable.mark).toHaveBeenCalledWith("t1");
+    expect(loads(player.calls)).toEqual(["test://audio/t2"]);
+    const failedAt = seen.findIndex((s) => s.status === "failed");
+    expect(seen[failedAt]?.reason).toBe(UNAVAILABLE_REASON);
+    expect(seen.slice(failedAt + 1).some((s) => s.status === "loading")).toBe(true);
+  });
+
+  it.each([
+    { name: "timeout", answer: { kind: "failure", cause: "timeout" } },
+    { name: "network", answer: { kind: "failure", cause: "network" } },
+    {
+      name: "not_playable",
+      answer: { kind: "failure", cause: "unplayable", unplayableReason: "not_playable" },
+    },
+    {
+      name: "no_format",
+      answer: { kind: "failure", cause: "unplayable", unplayableReason: "no_format" },
+    },
+  ] as const)("keeps a $name failure failed with retry", async ({ answer }) => {
+    const { controller, streams, unavailable } = setup();
+    streams.answer("t1", answer);
+    await controller.playList(list, 0, source);
+    const state = controller.getState();
+    expect(state.status).toBe("failed");
+    expect(state.current?.trackId).toBe("t1");
+    expect(streams.calls).toEqual(["t1"]);
+    expect(unavailable.mark).not.toHaveBeenCalled();
+  });
+
+  it("ends as at the end of the queue when every remaining track is unavailable", async () => {
+    const { controller, streams, player, unavailable } = setup();
+    streams.answer("t2", unavailableAnswer);
+    streams.answer("t3", unavailableAnswer);
+    await controller.playList(list, 1, source);
+    await flush();
+    const state = controller.getState();
+    expect(state.status).toBe("paused");
+    expect(state.positionSeconds).toBe(0);
+    expect(state.current?.trackId).toBe("t3");
+    expect(streams.calls).toEqual(["t2", "t3"]);
+    expect(unavailable.mark.mock.calls).toEqual([["t2"], ["t3"]]);
+    expect(player.nowPlaying.at(-1)).toBeNull();
+  });
+
+  it("starts the suggestions when the unavailable track is the last one and autoplay is on", async () => {
+    const { controller, streams } = setup();
+    controller.setAutoplay(true);
+    const settle = streams.hold("t3");
+    const starting = controller.playList(list, 2, source);
+    controller.setSuggestions("t3", suggested.slice(0, 2));
+    settle(unavailableAnswer);
+    await starting;
+    await flush();
+    const state = controller.getState();
+    expect(state.current?.trackId).toBe("s1");
+    expect(state.source).toEqual({ kind: "track", id: "t3", name: "Song t3" });
+  });
+
+  it("plays from the first position after a list ended on an unavailable track", async () => {
+    const { controller, streams, player } = setup();
+    streams.answer("t3", unavailableAnswer);
+    await controller.playList(list, 2, source);
+    expect(controller.getState().status).toBe("paused");
+    streams.answer("t3", { kind: "resolved", url: "test://audio/t3" });
+    await controller.toggle();
+    await flush();
+    player.advance(1);
+    expect(controller.getState().current?.trackId).toBe("t1");
+    expect(controller.getState().status).toBe("playing");
+    expect(loads(player.calls)).toEqual(["test://audio/t1"]);
+  });
+
+  it("skips with repeat one on without replaying the unavailable track", async () => {
+    const { controller, streams } = setup();
+    controller.setRepeatOne(true);
+    streams.answer("t1", unavailableAnswer);
+    await controller.playList(list, 0, source);
+    expect(controller.getState().current?.trackId).toBe("t2");
+    expect(streams.calls).toEqual(["t1", "t2"]);
   });
 });
