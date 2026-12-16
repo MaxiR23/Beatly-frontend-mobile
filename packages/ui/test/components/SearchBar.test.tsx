@@ -8,7 +8,7 @@
 // What is covered:
 // - The clear button appears only with text and empties it
 // - The keyboard's submit calls onSubmit
-// - The field is layout.fieldHeight high on iOS and layout.fieldHeightAndroid on Android, its text is typography.field and the clear button is squared to the same height
+// - The field is layout.fieldHeight high on iOS and layout.fieldHeightAndroid on Android, its text is typography.field's size with no lineHeight on iOS and, on Android, with includeFontPadding false and textAlignVertical center, and the clear button is squared to the same height
 //
 // Run with: pnpm --filter @beatly/ui test -- SearchBar
 //
@@ -61,20 +61,23 @@ describe("SearchBar", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
-  it("draws the field at the iOS field height with typography.field text and a squared clear button", async () => {
+  it("draws the field at the iOS field height with a 16, no lineHeight text and a squared clear button", async () => {
     await render(bar("abc"));
     const input = screen.getByLabelText("Search field");
     expect(flatStyle(input.props.style).fontSize).toBe(typography.field.fontSize);
+    expect(flatStyle(input.props.style).lineHeight).toBeUndefined();
     expect(flatStyle(input.parent?.props.style).height).toBe(layout.fieldHeight);
     const clear = screen.getByRole("button", { name: "Clear" });
     expect(flatStyle(clear.props.style).height).toBe(layout.fieldHeight);
     expect(flatStyle(clear.props.style).width).toBe(layout.fieldHeight);
   });
 
-  it("draws the field at the Android field height", async () => {
+  it("draws the field at the Android field height with the text centered without font padding", async () => {
     Platform.OS = "android";
     await render(bar("abc"));
     const input = screen.getByLabelText("Search field");
+    expect(flatStyle(input.props.style).includeFontPadding).toBe(false);
+    expect(flatStyle(input.props.style).textAlignVertical).toBe("center");
     expect(flatStyle(input.parent?.props.style).height).toBe(layout.fieldHeightAndroid);
     const clear = screen.getByRole("button", { name: "Clear" });
     expect(flatStyle(clear.props.style).height).toBe(layout.fieldHeightAndroid);

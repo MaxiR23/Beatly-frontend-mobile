@@ -8,7 +8,7 @@
 // What is covered:
 // - the entry under its hidden label with its placeholder, the text it is given and the length cap
 // - the send button: off while the trimmed text is empty or the field is disabled, sends when pressed, and the keyboard's send key sends the same way
-// - the entry is typography.field, the box around it is layout.fieldHeight high (layout.fieldHeightAndroid on Android) and the send button has the same height; the side padding is the entry's
+// - the entry is typography.field's size with no lineHeight on iOS, and with includeFontPadding false and textAlignVertical center on Android; the box around it is layout.fieldHeight high (layout.fieldHeightAndroid on Android) and the send button has the same height; the side padding is the entry's
 // - tone ai: focus runs Animated.timing to 1 over motion.duration.fast off the native driver and the border ends at color.ai.focus, blur goes back to color.surface.border; without tone no timing runs and the border stays
 // - tone ai: focus and blur do not re-render the field, and a blur during the focus run stops that run before the next starts
 // - a disabled field cannot be edited and sends nothing
@@ -124,10 +124,11 @@ describe("MessageField", () => {
     expect(onSend).not.toHaveBeenCalled();
   });
 
-  it("draws the entry and the send button at the iOS field height with typography.field", async () => {
+  it("draws the entry (16, no lineHeight) and the send button at the iOS field height", async () => {
     await render(element({ value: "hi" }));
     const entry = flatStyle(screen.getByLabelText("Your question").props.style);
     expect(entry.fontSize).toBe(typography.field.fontSize);
+    expect(entry.lineHeight).toBeUndefined();
     expect(entry.paddingHorizontal).toBe(spacing.lg);
     expect(flatStyle(screen.getByTestId("message-field-box").props.style).height).toBe(
       layout.fieldHeight,
@@ -138,9 +139,12 @@ describe("MessageField", () => {
     });
   });
 
-  it("draws them at the Android field height on Android", async () => {
+  it("draws them at the Android field height on Android, the entry centered without font padding", async () => {
     Platform.OS = "android";
     await render(element({ value: "hi" }));
+    const entry = flatStyle(screen.getByLabelText("Your question").props.style);
+    expect(entry.includeFontPadding).toBe(false);
+    expect(entry.textAlignVertical).toBe("center");
     expect(flatStyle(screen.getByTestId("message-field-box").props.style).height).toBe(
       layout.fieldHeightAndroid,
     );

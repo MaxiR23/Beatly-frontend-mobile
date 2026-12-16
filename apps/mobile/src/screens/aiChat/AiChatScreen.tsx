@@ -1,4 +1,4 @@
-// INFO: the AI chat, full screen: a header (the close arrow in a left slot, the AI's mark and "Early Beta" centered, and a right slot of the same width that holds the history clock and the "+" button, so the title never moves), the song as context (the one now playing when one is loaded, or the one the track menu opened it about, with its bars only while it is the loaded one), a list that sits at the bottom with its empty state (a heading, a subheading and four labelled suggestions, the set of a song or the general one, entering like the detail cascade) or the conversation, the AI's working line while an answer is on its way, and the message field (tone ai) with its line under it. The user's messages are bubbles on color.surface.bubble; the AI's text is plain text on the background with no bubble (never links, markup or a selectable run), and every AI message (a refusal, a failure, the history message) is plain text too. What is new in this opening (an entry whose id is the opening's first id or later) enters: the user's bubble grows (Crece), the AI's answer fades in word by word, and the other new AI entries and the empty state enter like the detail cascade; what was read back from the stored conversation never plays the words, Crece or the halo and keeps entering like the cascade. The working line has the phrases of the task: the question's, or the playlist's when the suggestion asked for a playlist or the reply is being resolved (a retry that resolves again too), and it is keyed so a new task starts its phrases again. The send button plays Despega, and the text leaves the field before the bubble grows. A failed answer is an AI message, with its retry when the message can be sent again. The conversation is stored on the phone and continued on the next opening (core.aiHistory): while it is read the list draws the loading state and the field is disabled, a failed read is an AI message with its retry (the field stays usable: a send then starts a new conversation), and the "+" button makes the conversation leave (fade and rise) and then starts a new one, the empty state entering after it (disabled with no messages and while an answer is on its way; the previous one stays stored; the field is disabled while it leaves). A playlist reply is resolved first and then draws, by its resolution, the result card with its cover, Play and Save (its halo plays once with the cover's first entrance), an AI message when none of its songs was found, one when the request was rate limited, or the could not answer message with a retry that resolves again without asking the AI; a card whose vote is stored draws its thanks. The clock opens the history: the Recientes sheet (the four most recently updated conversations and "Ver todas"), and Conversaciones, which slides in from the right inside the chat (grouped, with the open one marked, an options button per row, long press for the selection and its bar), the options (the system menu on iOS, a sheet on Android: pin, rename, delete), the rename sheet and the delete with its 4 second undo snackbar; choosing a conversation closes what lists it and then shows that conversation, entering like a read-back one, and sending continues it; deleting the open one leaves the chat empty. The Android back leaves the selection, then Conversaciones, then closes the chat (an open sheet takes it first). Closing (the arrow or the Android back) after at least one AI answer asks the session feedback sheet first, at most once a local day, and closes when it is done; with no answer, or already asked today, it closes at once.
+// INFO: the AI chat, full screen: a header (the close arrow in a left slot, the AI's mark and "Early Beta" centered, and a right slot of the same width that holds the history clock and the "+" button, so the title never moves), the song as context (the one now playing when one is loaded, or the one the track menu opened it about, with its bars only while it is the loaded one), a list that sits at the bottom with its empty state (a heading, a subheading and four labelled suggestions, the set of a song or the general one, entering like the detail cascade) or the conversation, the AI's working line while an answer is on its way, and the message field (tone ai) with its line under it. The composer rides the keyboard (KeyboardStickyView, ADR 040): with the keyboard open the field sits spacing.sm above it with the hint hidden and no bottom inset under it, and the hint is back at once, with no fade, when the keyboard starts to close; the list lifts its content with the keyboard (KeyboardChatScrollView) so the last message stays visible; a layout.listEdgeFade fade from color.surface.base covers the list's top edge, under the now playing card or the header, and takes no touches. The user's messages are bubbles on color.surface.bubble; the AI's text is plain text on the background with no bubble (never links, markup or a selectable run), and every AI message (a refusal, a failure, the history message) is plain text too. What is new in this opening (an entry whose id is the opening's first id or later) enters: the user's bubble grows (Crece), the AI's answer fades in word by word, and the other new AI entries and the empty state enter like the detail cascade; what was read back from the stored conversation never plays the words, Crece or the halo and keeps entering like the cascade. The working line has the phrases of the task: the question's, or the playlist's when the suggestion asked for a playlist or the reply is being resolved (a retry that resolves again too), and it is keyed so a new task starts its phrases again. The send button plays Despega, and the text leaves the field before the bubble grows. A failed answer is an AI message, with its retry when the message can be sent again. The conversation is stored on the phone and continued on the next opening (core.aiHistory): while it is read the list draws the loading state and the field is disabled, a failed read is an AI message with its retry (the field stays usable: a send then starts a new conversation), and the "+" button makes the conversation leave (fade and rise) and then starts a new one, the empty state entering after it (disabled with no messages and while an answer is on its way; the previous one stays stored; the field is disabled while it leaves). A playlist reply is resolved first and then draws, by its resolution, the result card with its cover, Play and Save (its halo plays once with the cover's first entrance), an AI message when none of its songs was found, one when the request was rate limited, or the could not answer message with a retry that resolves again without asking the AI; a card whose vote is stored draws its thanks. The clock opens the history: the Recientes sheet (the four most recently updated conversations and "Ver todas"), and Conversaciones, which slides in from the right inside the chat (grouped, with the open one marked, an options button per row, long press for the selection and its bar), the options (the system menu on iOS, a sheet on Android: pin, rename, delete), the rename sheet and the delete with its 4 second undo snackbar; choosing a conversation closes what lists it and then shows that conversation, entering like a read-back one, and sending continues it; deleting the open one leaves the chat empty. The Android back leaves the selection, then Conversaciones, then closes the chat (an open sheet takes it first). Closing (the arrow or the Android back) after at least one AI answer asks the session feedback sheet first, at most once a local day, and closes when it is done; with no answer, or already asked today, it closes at once.
 import { AI_MAX_MESSAGE_CHARS, type AiTrackContext, type PlayableTrack } from "@beatly/core";
 import { border, color, layout, motion, radius, spacing } from "@beatly/ui";
 import {
@@ -7,6 +7,7 @@ import {
   Cascade,
   ChatBubble,
   Cover,
+  GradientFill,
   IconButton,
   LeaveUp,
   Link,
@@ -21,18 +22,16 @@ import {
   WordReveal,
 } from "@beatly/ui/native";
 import { useEffect, useRef, useState } from "react";
-import {
-  BackHandler,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  type ScrollViewInstance,
-  StyleSheet,
-  View,
-} from "react-native";
+import { BackHandler, StyleSheet, View } from "react-native";
 
 import type { AiConversationListItem } from "@beatly/core";
 import { useT } from "../../adapters/i18n.ts";
+import {
+  KeyboardChatScrollView,
+  KeyboardStickyView,
+  useKeyboardOpen,
+  type KeyboardChatScrollViewRef,
+} from "../../adapters/keyboard.ts";
 import { useAiChatSession, type ChatEntry } from "../../queries/useAiChat.ts";
 import { useWindowInsets } from "../../providers/WindowInsetsProvider.tsx";
 import { usePlayback } from "../player/usePlayback.ts";
@@ -74,7 +73,11 @@ export function AiChatScreen({
   const [text, setText] = useState("");
   const [task, setTask] = useState<WorkingTask>("question");
   const [leaving, setLeaving] = useState(false);
-  const list = useRef<ScrollViewInstance>(null);
+  const list = useRef<KeyboardChatScrollViewRef>(null);
+  const keyboardOpen = useKeyboardOpen();
+  // The height from the field's bottom to the composer's bottom (the hint's zone), measured once; with the keyboard open the composer stops this much short of it, so the field sits spacing.sm above the keyboard.
+  const [below, setBelow] = useState(0);
+  const lift = Math.max(0, below - spacing.sm);
 
   const artist = track?.artists.map((a) => a.name).join(", ") ?? "";
   const context: AiTrackContext | null =
@@ -218,11 +221,7 @@ export function AiChatScreen({
     );
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.screen, { paddingTop: insets.top }]}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      testID="ai-chat"
-    >
+    <View style={[styles.screen, { paddingTop: insets.top }]} testID="ai-chat">
       <View style={styles.header}>
         <View style={styles.side}>
           <IconButton icon="chevronDown" accessibilityLabel={t("close")} onPress={onRequestClose} />
@@ -274,101 +273,125 @@ export function AiChatScreen({
         </View>
       ) : null}
 
-      <ScrollView
-        ref={list}
-        style={styles.fill}
-        contentContainerStyle={styles.listContent}
-        keyboardShouldPersistTaps="handled"
-        onContentSizeChange={() => {
-          list.current?.scrollToEnd({ animated: !reduceMotion });
-        }}
-        testID="ai-chat-list"
-      >
-        {session.load === "loading" ? (
-          <LoadingState label={tc("loading")} />
-        ) : empty ? (
-          <Cascade reduceMotion={reduceMotion}>
-            <View style={styles.intro}>
-              <Text variant="display" align="center">
-                {t(withSong ? "song.heading" : "general.heading")}
-              </Text>
-              <Text tone="secondary" align="center">
-                {t(
-                  withSong
-                    ? fixed === null
-                      ? "song.subheading"
-                      : "song.subheadingMenu"
-                    : "general.subheading",
-                )}
-              </Text>
-            </View>
-            <View style={styles.suggestions}>
-              {suggestions.map((suggestion) => (
-                <SuggestionRow
-                  key={`${suggestion.tag}-${suggestion.label}`}
-                  tag={t(suggestion.tag)}
-                  label={t(suggestion.label)}
-                  onPress={() => {
-                    send(
-                      t(suggestion.label),
-                      suggestion.tag === "tags.playlist" ? "playlist" : "question",
-                    );
-                  }}
-                />
-              ))}
-            </View>
-          </Cascade>
-        ) : (
-          <LeaveUp
-            key={session.opening}
-            leaving={leaving}
-            reduceMotion={reduceMotion}
-            style={styles.conversation}
-            onLeft={() => {
-              void session.startNew().then(() => {
-                setLeaving(false);
-              });
-            }}
-          >
-            {session.load === "failed" ? (
-              <View style={styles.retry}>
-                <Text>{t("historyUnavailable")}</Text>
-                <Text>
-                  <Link label={tc("retry")} onPress={session.reload} />
+      <View style={styles.fill} testID="ai-chat-list-area">
+        <KeyboardChatScrollView
+          ref={list}
+          offset={lift}
+          keyboardLiftBehavior="always"
+          style={styles.fill}
+          contentContainerStyle={styles.listContent}
+          keyboardShouldPersistTaps="handled"
+          onContentSizeChange={() => {
+            list.current?.scrollToEnd({ animated: !reduceMotion });
+          }}
+          testID="ai-chat-list"
+        >
+          {session.load === "loading" ? (
+            <LoadingState label={tc("loading")} />
+          ) : empty ? (
+            <Cascade reduceMotion={reduceMotion}>
+              <View style={styles.intro}>
+                <Text variant="display" align="center">
+                  {t(withSong ? "song.heading" : "general.heading")}
+                </Text>
+                <Text tone="secondary" align="center">
+                  {t(
+                    withSong
+                      ? fixed === null
+                        ? "song.subheading"
+                        : "song.subheadingMenu"
+                      : "general.subheading",
+                  )}
                 </Text>
               </View>
-            ) : null}
-            {session.entries.map(drawEntry)}
-            {session.pending ? (
-              <AiWorking
-                key={working}
-                phrases={workingPhrases[working].map((key) => t(key))}
-                reduceMotion={reduceMotion}
-              />
-            ) : null}
-          </LeaveUp>
-        )}
-      </ScrollView>
-
-      <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.sm }]}>
-        <MessageField
-          label={t("fieldLabel")}
-          sendLabel={t("send")}
-          placeholder={t(withSong ? "placeholder.song" : "placeholder.general")}
-          value={text}
-          onChangeText={setText}
-          onSend={() => {
-            send(text, "question");
-          }}
-          maxLength={AI_MAX_MESSAGE_CHARS}
-          disabled={session.pending || session.load === "loading" || leaving}
-          tone="ai"
-          reduceMotion={reduceMotion}
-        />
-        <Text variant="meta" tone="secondary" align="center">
-          {t("musicOnly")}
-        </Text>
+              <View style={styles.suggestions}>
+                {suggestions.map((suggestion) => (
+                  <SuggestionRow
+                    key={`${suggestion.tag}-${suggestion.label}`}
+                    tag={t(suggestion.tag)}
+                    label={t(suggestion.label)}
+                    onPress={() => {
+                      send(
+                        t(suggestion.label),
+                        suggestion.tag === "tags.playlist" ? "playlist" : "question",
+                      );
+                    }}
+                  />
+                ))}
+              </View>
+            </Cascade>
+          ) : (
+            <LeaveUp
+              key={session.opening}
+              leaving={leaving}
+              reduceMotion={reduceMotion}
+              style={styles.conversation}
+              onLeft={() => {
+                void session.startNew().then(() => {
+                  setLeaving(false);
+                });
+              }}
+            >
+              {session.load === "failed" ? (
+                <View style={styles.retry}>
+                  <Text>{t("historyUnavailable")}</Text>
+                  <Text>
+                    <Link label={tc("retry")} onPress={session.reload} />
+                  </Text>
+                </View>
+              ) : null}
+              {session.entries.map(drawEntry)}
+              {session.pending ? (
+                <AiWorking
+                  key={working}
+                  phrases={workingPhrases[working].map((key) => t(key))}
+                  reduceMotion={reduceMotion}
+                />
+              ) : null}
+            </LeaveUp>
+          )}
+        </KeyboardChatScrollView>
+        <View pointerEvents="none" style={styles.topFade} testID="ai-chat-top-fade">
+          <GradientFill direction="vertical" colors={[color.surface.base, color.overlay.clear]} />
+        </View>
       </View>
+
+      <KeyboardStickyView offset={{ closed: 0, opened: lift }} testID="ai-chat-composer">
+        <View style={styles.footer}>
+          <MessageField
+            label={t("fieldLabel")}
+            sendLabel={t("send")}
+            placeholder={t(withSong ? "placeholder.song" : "placeholder.general")}
+            value={text}
+            onChangeText={setText}
+            onSend={() => {
+              send(text, "question");
+            }}
+            maxLength={AI_MAX_MESSAGE_CHARS}
+            disabled={session.pending || session.load === "loading" || leaving}
+            tone="ai"
+            reduceMotion={reduceMotion}
+          />
+          <View
+            testID="ai-chat-composer-below"
+            style={[styles.below, { paddingBottom: insets.bottom + spacing.sm }]}
+            onLayout={(event) => {
+              setBelow(event.nativeEvent.layout.height);
+            }}
+          >
+            <View
+              testID="ai-chat-hint"
+              style={{ opacity: keyboardOpen ? 0 : 1 }}
+              accessibilityElementsHidden={keyboardOpen}
+              importantForAccessibility={keyboardOpen ? "no-hide-descendants" : "auto"}
+            >
+              <Text variant="meta" tone="secondary" align="center">
+                {t("musicOnly")}
+              </Text>
+            </View>
+          </View>
+        </View>
+      </KeyboardStickyView>
 
       {shown?.sheet === "recents" ? (
         <RecentsSheet
@@ -456,7 +479,7 @@ export function AiChatScreen({
           amounts={amounts}
         />
       ) : null}
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -500,10 +523,19 @@ const styles = StyleSheet.create({
   intro: { gap: spacing.sm, paddingBottom: spacing.sm },
   suggestions: { gap: spacing.sm },
   retry: { gap: spacing.xs },
+  topFade: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: layout.listEdgeFade,
+    overflow: "hidden",
+  },
+  below: { paddingTop: spacing.sm },
   footer: {
     paddingTop: spacing.md,
     paddingHorizontal: layout.gutter,
-    gap: spacing.sm,
+    backgroundColor: color.surface.base,
     borderTopWidth: border.width,
     borderTopColor: color.overlay.subtle,
   },

@@ -7,7 +7,7 @@
 // (swiftUI.ts), expo-blur (BlurFill.tsx),
 // @react-native-masked-view/masked-view (AlphaMask.tsx) and expo-image
 // (Picture.tsx). Inside apps/mobile/src/adapters/, expo-secure-store has two
-// importers, auth.ts (the session) and secureStore.ts (the AI key, ADR 038). A boundary is a rule here, not a habit.
+// importers, auth.ts (the session) and secureStore.ts (the AI key, ADR 038). react-native-keyboard-controller is kept inside apps/mobile/src/adapters/, where keyboard.ts is its one importer by convention. A boundary is a rule here, not a habit.
 
 import js from "@eslint/js";
 import comments from "@eslint-community/eslint-plugin-eslint-comments/configs";
@@ -47,6 +47,13 @@ const adapterOnlyLibraries = [
   "i18next",
   "expo-localization",
   "expo-constants",
+  // The keyboard library has one adapter (adapters/keyboard.ts, ADR 040); Reanimated and worklets are only its peers and nothing imports them: motion uses Animated (ADR 039).
+  "react-native-keyboard-controller",
+  "react-native-keyboard-controller/*",
+  "react-native-reanimated",
+  "react-native-reanimated/*",
+  "react-native-worklets",
+  "react-native-worklets/*",
 ];
 
 // Icons are drawn with the Icon component of packages/ui; its file is the

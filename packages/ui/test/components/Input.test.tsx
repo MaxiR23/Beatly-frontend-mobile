@@ -13,7 +13,7 @@
 // - maxLength passes through to the text entry on both platforms, and is absent when not passed
 // - autoCorrect, autoComplete off and textContentType none pass through to the entry on both platforms, and are absent when not passed
 // - the prefix is drawn before the entry and is not part of its value
-// - iOS: the single-line box is layout.fieldHeight (minHeight, and the entry's padding, line and border add up to it); Android: minHeight layout.fieldHeightAndroid; the entry's text is typography.field on both
+// - iOS: the single-line box is layout.fieldHeight (minHeight) and its 16 entry has no lineHeight and fills the box with no vertical padding; Android: minHeight layout.fieldHeightAndroid, includeFontPadding false and textAlignVertical center; a multiline entry keeps typography.field's lineHeight on both
 // - iOS: the label above, the box on the card surface, no outline overlay, no animation
 // - tone ai: iOS focus runs Animated.timing over motion.duration.fast off the native driver and the border ends at color.ai.focus (an error keeps its color), without the tone no run starts; Android: the focused outline is color.ai.focus; autoFocus passes through on both platforms
 // - iOS: the error is drawn by ErrorText, announced once when it appears or changes and again on a new errorAttempt, never on every render or when it goes away, and is the text entry's accessibilityHint; Android does not announce and keeps the alert role and polite live region
@@ -69,17 +69,39 @@ const outline = () => screen.getByTestId("input-outline");
 const reveal = { show: "Show", hide: "Hide" };
 
 describe("Input field size", () => {
-  it("draws the iOS single-line box at layout.fieldHeight with typography.field text", async () => {
+  it("draws the iOS single-line box at layout.fieldHeight with a 16 entry, no lineHeight, filling the box", async () => {
     await render(<Input reduceMotion={false} label="Name" value="a" onChangeText={jest.fn()} />);
     const entry = flatStyle(screen.getByLabelText("Name").props.style);
     expect(entry.fontSize).toBe(typography.field.fontSize);
-    expect(entry.lineHeight).toBe(typography.field.lineHeight);
-    expect(
-      (entry.paddingVertical as number) * 2 + typography.field.lineHeight + 2 * border.width,
-    ).toBe(layout.fieldHeight);
+    expect(entry.lineHeight).toBeUndefined();
+    expect(entry.paddingVertical).toBe(spacing.none);
+    expect(entry.alignSelf).toBe("stretch");
     const box = screen.getByLabelText("Name").parent;
     expect(box).not.toBeNull();
     expect(flat(box as { props: { style?: unknown } }).minHeight).toBe(layout.fieldHeight);
+  });
+
+  it.each(["ios", "android"] as const)(
+    "a multiline entry keeps typography.field's lineHeight on %s",
+    async (os) => {
+      Platform.OS = os;
+      await render(
+        <Input reduceMotion={false} label="Name" value="a" onChangeText={jest.fn()} multiline />,
+      );
+      expect(flatStyle(screen.getByLabelText("Name").props.style).lineHeight).toBe(
+        typography.field.lineHeight,
+      );
+    },
+  );
+
+  it("on Android the single-line entry sets includeFontPadding false and textAlignVertical center", async () => {
+    Platform.OS = "android";
+    await render(<Input reduceMotion={false} label="Name" value="a" onChangeText={jest.fn()} />);
+    const entry = flatStyle(screen.getByLabelText("Name").props.style);
+    expect(entry.includeFontPadding).toBe(false);
+    expect(entry.textAlignVertical).toBe("center");
+    const box = screen.getByTestId("input-outline").parent;
+    expect(flat(box as { props: { style?: unknown } }).minHeight).toBe(layout.fieldHeightAndroid);
   });
 
   it("keeps spacing.md padding on a multiline iOS entry", async () => {

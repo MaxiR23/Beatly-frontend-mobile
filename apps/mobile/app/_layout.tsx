@@ -1,4 +1,4 @@
-// INFO: root layout of the app; wires the core and the providers, mounts only an empty placeholder under the splash while the session or the profile is unknown (a failed profile read draws its error there), keeps a cold deep link to a tab route while the session is unknown and opens it once the gate allows home, gates the routes by the session status and the onboarding (the device mark, or the profile's onboarding_completed_at: a pending onboarding opens the onboarding), hides the splash once the matching screen is mounted and mounts the player's autoplay and the next cover's prefetch while signed in, provides the window's insets to the sheets, and wraps the navigators in the host of the AI chat, which rises over the whole app.
+// INFO: root layout of the app; wires the core and the providers, mounts only an empty placeholder under the splash while the session or the profile is unknown (a failed profile read draws its error there), keeps a cold deep link to a tab route while the session is unknown and opens it once the gate allows home, gates the routes by the session status and the onboarding (the device mark, or the profile's onboarding_completed_at: a pending onboarding opens the onboarding), hides the splash once the matching screen is mounted and mounts the player's autoplay and the next cover's prefetch while signed in, provides the window's insets to the sheets, mounts the keyboard provider once for the whole app, and wraps the navigators in the host of the AI chat, which rises over the whole app.
 import { color } from "@beatly/ui";
 import {
   Stack,
@@ -13,6 +13,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 
+import { KeyboardProvider } from "../src/adapters/keyboard.ts";
 import { navigationTheme } from "../src/navigationTheme.ts";
 import { createCore } from "../src/createCore.ts";
 import { CoreProvider } from "../src/providers/CoreProvider.tsx";
@@ -134,8 +135,10 @@ export default function RootLayout() {
         <SessionProvider>
           <ThemeProvider value={navigationTheme}>
             <WindowInsetsProvider>
-              <StatusBar style="light" />
-              <RootNavigator />
+              <KeyboardProvider>
+                <StatusBar style="light" />
+                <RootNavigator />
+              </KeyboardProvider>
             </WindowInsetsProvider>
           </ThemeProvider>
         </SessionProvider>
