@@ -1,4 +1,4 @@
-// INFO: labeled text input on the card surface, the text field's height (layout.fieldHeight on iOS, layout.fieldHeightAndroid on Android) and text (typography.field), with an optional
+// INFO: labeled text input on the card surface, the text field's height (layout.fieldHeight on iOS, layout.fieldHeightAndroid on Android) and text (fieldText: typography.field's size, no line height on single-line iOS), with an optional
 // error, an optional multiline mode at text area height, and an optional eye
 // button that shows and hides a secure entry, an optional fixed prefix
 // drawn before the entry, outside its value, and optional autoCorrect and
@@ -21,6 +21,7 @@ import { layout, spacing } from "../tokens/spacing.ts";
 import { maxFontScale, typography } from "../tokens/typography.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { Icon } from "./Icon.tsx";
+import { fieldText } from "./fieldText.ts";
 import { isAndroidVariant } from "./platform.ts";
 import { Text } from "./Text.tsx";
 
@@ -192,8 +193,8 @@ export function Input({
             : {})}
           style={[
             styles.input,
-            styles.inputIos,
-            multiline ? styles.inputMultiline : undefined,
+            fieldText(multiline === true),
+            multiline ? styles.inputMultiline : styles.inputIos,
             prefix !== undefined ? styles.inputAfterPrefix : undefined,
           ]}
         />
@@ -216,7 +217,6 @@ export function Input({
   );
 }
 
-const entryPadding = (layout.fieldHeight - 2 * border.width - typography.field.lineHeight) / 2;
 const raisedScale = typography.meta.fontSize / typography.field.fontSize;
 
 function AndroidInput({
@@ -327,6 +327,7 @@ function AndroidInput({
           }}
           style={[
             styles.input,
+            fieldText(multiline === true),
             styles.inputAndroid,
             multiline ? styles.inputMultiline : undefined,
             showPrefix ? styles.inputAfterPrefix : undefined,
@@ -385,13 +386,12 @@ const styles = StyleSheet.create({
   },
   fieldMultiline: { alignItems: "stretch", minHeight: layout.textAreaHeight },
   input: {
-    ...typography.field,
     flex: 1,
     color: color.text.primary,
     paddingHorizontal: spacing.lg,
   },
-  // The single-line box is exactly layout.fieldHeight: its border and the text's line height, the rest split above and below.
-  inputIos: { paddingVertical: entryPadding },
+  // The single-line entry fills the box's inner height with no vertical padding; the platform centers its text.
+  inputIos: { alignSelf: "stretch", paddingVertical: spacing.none },
   inputAndroid: { paddingVertical: spacing.md },
   prefix: { paddingLeft: spacing.lg },
   inputAfterPrefix: { paddingLeft: spacing.xs },

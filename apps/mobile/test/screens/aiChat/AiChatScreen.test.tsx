@@ -24,16 +24,17 @@
 // - the card's halo: plays once for a new card even though the cover marks it seen meanwhile, never for a card already seen, and once for a stored card never seen
 // - New conversation: the conversation leaves (the leave run held and then released, never raced against real time) and then the empty state is drawn, a second press starts nothing more, the field is disabled meanwhile
 // - reduce motion: the words fade as one block, the bubble only fades, no Despega, no halo, the conversation only fades and still ends in the empty state
+// - the keyboard and the composer (issue 201): the closed composer layout (the hint zone's paddings, the footer on color.surface.base, the hint drawn); with the keyboard open the composer and the list both rise by the hint zone less spacing.sm (the field spacing.sm above the keyboard, the last message kept visible), the hint hidden from the screen and from assistive technology and back at once on keyboardWillHide, never animated with or without reduce motion; the top fade (layout.listEdgeFade, color.surface.base to clear, no touches) with and without the now playing card, and a suggestion under it still taking the tap
 // - the header: the right slot holds History then New conversation and is as wide as the close slot
 //
 // Run with: pnpm --filter @beatly/mobile test -- AiChatScreen
 //
 // SEE: apps/mobile/src/screens/aiChat/AiChatScreen.tsx
 
-import { color, layout, motion, radius } from "@beatly/ui";
+import { color, layout, motion, radius, spacing } from "@beatly/ui";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
-import { AccessibilityInfo, Animated, BackHandler } from "react-native";
+import { AccessibilityInfo, Animated, BackHandler, processColor } from "react-native";
 
 import { i18n } from "../../../src/adapters/i18n.ts";
 import { resources } from "../../../src/i18n/resources.ts";
@@ -43,6 +44,7 @@ import type { makeCore } from "../../helpers/core.tsx";
 import { memoryStorage, Wrapper } from "../../helpers/core.tsx";
 import { holdTimings } from "../../helpers/heldMotion.ts";
 import { Insets } from "../../helpers/insets.tsx";
+import { emitKeyboard } from "../../helpers/keyboard.ts";
 import {
   answerOf,
   playlistOutcome,
@@ -945,6 +947,132 @@ describe("the motion and the look of the chat", () => {
       expect(nativeRuns(motion.aiChat.leave)).toHaveLength(1);
       expect(await screen.findByText(en.general.heading)).toBeTruthy();
     });
+  });
+});
+
+interface JsonNode {
+  props: Record<string, unknown>;
+  children: unknown;
+}
+
+const isJsonNode = (value: unknown): value is JsonNode =>
+  typeof value === "object" && value !== null && "props" in value;
+
+// Every node of the tree below this one whose props include the key.
+function nodesWithProp(tree: unknown, key: string): JsonNode[] {
+  const found: JsonNode[] = [];
+  const visit = (node: unknown) => {
+    if (Array.isArray(node)) node.forEach(visit);
+    if (!isJsonNode(node)) return;
+    if (key in node.props) found.push(node);
+    visit(node.children);
+  };
+  visit(tree);
+  return found;
+}
+
+const argb = (value: string) => Number(processColor(value)) | 0;
+
+describe("the keyboard and the composer", () => {
+  // The hint zone: spacing.sm above the hint's line, the line, the iOS window's bottom inset and spacing.sm.
+  const HINT_LINE = 16;
+  const zone = spacing.sm + HINT_LINE + 34 + spacing.sm;
+  const measure = async () => {
+    await fireEvent(screen.getByTestId("ai-chat-composer-below"), "layout", {
+      nativeEvent: { layout: { height: zone } },
+    });
+  };
+  const hint = () => screen.getByTestId("ai-chat-hint", { includeHiddenElements: true });
+
+  it("lays the closed composer out as before", async () => {
+    await setup({ windowInsets: true });
+    const below = flatStyle(screen.getByTestId("ai-chat-composer-below").props.style);
+    expect(below.paddingTop).toBe(spacing.sm);
+    expect(below.paddingBottom).toBe(34 + spacing.sm);
+    const footer = screen.getByTestId("ai-chat-composer-below").parent;
+    expect(flatStyle(footer?.props.style)).toMatchObject({
+      paddingTop: spacing.md,
+      paddingHorizontal: layout.gutter,
+      backgroundColor: color.surface.base,
+    });
+    expect(flatStyle(hint().props.style).opacity).toBe(1);
+    expect(screen.getByText(en.musicOnly)).toBeTruthy();
+  });
+
+  it("puts the field spacing.sm above the open keyboard with the hint and the inset under it", async () => {
+    await setup({ windowInsets: true });
+    await measure();
+    const rise = zone - spacing.sm;
+    expect(screen.getByTestId("ai-chat-composer").props.offset).toEqual({
+      closed: 0,
+      opened: rise,
+    });
+    const list = screen.getByTestId("ai-chat-list");
+    expect(list.props.offset).toBe(rise);
+    expect(list.props.keyboardLiftBehavior).toBe("always");
+  });
+
+  it("hides the hint while the keyboard is open or opening and brings it back when it starts to close", async () => {
+    await setup({ windowInsets: true });
+    await emitKeyboard("keyboardWillShow");
+    expect(flatStyle(hint().props.style).opacity).toBe(0);
+    expect(hint().props.accessibilityElementsHidden).toBe(true);
+    expect(hint().props.importantForAccessibility).toBe("no-hide-descendants");
+    await emitKeyboard("keyboardWillHide");
+    expect(flatStyle(hint().props.style).opacity).toBe(1);
+    expect(hint().props.accessibilityElementsHidden).toBe(false);
+    expect(hint().props.importantForAccessibility).toBe("auto");
+  });
+
+  it.each([false, true])(
+    "brings the hint back at once with no fade, with reduce motion %s",
+    async (reduceMotion) => {
+      await setup({ reduceMotion });
+      timing.mockClear();
+      await emitKeyboard("keyboardWillShow");
+      await emitKeyboard("keyboardWillHide");
+      expect(flatStyle(hint().props.style).opacity).toBe(1);
+      expect(timing).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([true, false])(
+    "covers the list's top edge with the fade, with the now playing card %s",
+    async (withTrack) => {
+      await setup({ withTrack });
+      expect(layout.listEdgeFade).toBe(24);
+      const area = screen.getByTestId("ai-chat-list-area");
+      const fade = screen.getByTestId("ai-chat-top-fade");
+      expect(fade.parent).toBe(area);
+      expect(area.children.indexOf(fade)).toBeGreaterThan(
+        area.children.indexOf(screen.getByTestId("ai-chat-list")),
+      );
+      expect(fade.props.pointerEvents).toBe("none");
+      expect(flatStyle(fade.props.style)).toMatchObject({
+        position: "absolute",
+        top: 0,
+        height: layout.listEdgeFade,
+      });
+      const [faded] = nodesWithProp(screen.toJSON(), "testID").filter(
+        (node) => node.props.testID === "ai-chat-top-fade",
+      );
+      const [gradient] = nodesWithProp(faded?.children, "gradient");
+      expect(gradient?.props.gradient).toEqual([
+        0,
+        argb(color.surface.base),
+        1,
+        argb(color.overlay.clear),
+      ]);
+    },
+  );
+
+  it("a suggestion under the fade still takes the tap", async () => {
+    const { aiAsk } = await setup({ outcomes: [answerOf("ok")] });
+    await fireEvent.press(
+      screen.getByRole("button", { name: `${en.tags.music}, ${en.suggestions.trap}` }),
+    );
+    expect(aiAsk).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("ok")).toBeTruthy();
   });
 });
 

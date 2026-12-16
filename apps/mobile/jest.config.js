@@ -7,6 +7,7 @@ export default {
   preset: "jest-expo",
   setupFiles: [
     "<rootDir>/test/setup/glass.ts",
+    "<rootDir>/test/setup/keyboard.ts",
     "<rootDir>/test/setup/nativeMenu.ts",
     "<rootDir>/test/setup/network.ts",
     "<rootDir>/test/setup/queryNotify.ts",

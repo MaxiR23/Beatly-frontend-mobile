@@ -1,6 +1,6 @@
 // INFO: spacing tokens, a multiples-of-four scale (and an explicit zero), plus the layout
 // constants (gutter, gap, hitSlop, control height, field height (iOS and Android), text area height, and the carousel card,
-// avatar, creator mark and its gap, profile avatar, tab item, chip (and the Android chip), the Android tab indicator, the status strip's height, the Android switch's track and thumb sizes, genre bar, row cover (and the Android track menu header cover), the Android action row height, detail hero cover, the detail hero wash's extension,
+// avatar, creator mark and its gap, profile avatar, tab item, chip (and the Android chip), the Android tab indicator, the status strip's height, the Android switch's track and thumb sizes, genre bar, row cover (and the Android track menu header cover), the Android action row height, detail hero cover, the detail hero wash's extension, the fade where a list passes under a fixed element,
 // track-number column, the choice row of a picker sheet, the AI chat's mark, the AI working spinner's ticks, the track menu's AI row badge and stars, the AI history row's icon box, suggestion tag column and bubble width, now playing bar width, large and medium play button, the detail play pill's width, the side buttons' stacking value, seek bar and sheet handle sizes (iOS and Android) and the Android modal sheet handle zone and width, and the skeleton bar widths, row count and card count, the seed photo of a recommendation section, the logo's bar geometry and the side of a welcome photo, the narrow icon button's width and the player's side inset).
 export const spacing = {
   // An explicit zero gap where a native container would otherwise apply a system default.
@@ -94,6 +94,8 @@ export const layout = {
   heroImageMaxHeightShare: 0.5,
   // How far the detail hero's wash reaches below the hero's bottom edge: past the title and the info, so they sit on the base surface (the contrast test pins it).
   heroWashExtension: 112,
+  // Height of the fade where a scrolling list passes under a fixed element: the AI chat list's top edge (under the now playing card or the header) and the Android tab dock's fade zone.
+  listEdgeFade: 24,
   trackNumber: 24,
   // Width of one bar of the now playing indicator.
   nowPlayingBarWidth: 3,

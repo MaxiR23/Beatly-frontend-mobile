@@ -168,7 +168,7 @@ that needs it opens a backend issue instead of computing it here.
       app/                  expo-router routes, thin files that render a screen
       src/screens/          one folder per screen
       src/queries/          TanStack Query hooks over core services
-      src/adapters/         one file per external library: http, auth, player, config, log, storage, db, secureStore, i18n, device, network
+      src/adapters/         one file per external library: http, auth, player, config, log, storage, db, secureStore, i18n, device, network, keyboard
       src/i18n/es/ en/      one namespace per screen, key parity enforced by a test
       src/providers/        thin React providers over core and over the window's insets
       src/auth/             pure helpers of the auth adapter (no library import)

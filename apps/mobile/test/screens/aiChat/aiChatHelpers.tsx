@@ -127,6 +127,8 @@ export async function setup(
     holdResolve?: boolean;
     // The system asks for reduced motion.
     reduceMotion?: boolean;
+    // Renders under the iOS window's insets (bottom 34) instead of zero ones.
+    windowInsets?: boolean;
     // Keeps the playlists list active, so a save's invalidations wait for its refetch.
     listPlaylists?: PlaylistsService["listPlaylists"];
     // The song the chat was opened about from the track menu.
@@ -181,7 +183,7 @@ export async function setup(
   await render(
     <Wrapper core={ctx.core}>
       {options.listPlaylists !== undefined ? <PlaylistsProbe /> : null}
-      <Insets>
+      <Insets tab={options.windowInsets === true}>
         <AiChatScreen
           track={options.fixed ?? null}
           onRequestClose={onRequestClose}

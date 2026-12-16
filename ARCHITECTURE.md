@@ -106,6 +106,8 @@ port because `core` receives the device as a plain value.
 
 `adapters/network.ts` wraps `@react-native-community/netinfo`. It has no port because `core` never reads connectivity; `QueryProvider` connects it to TanStack Query's `onlineManager`, the one source of the app's connection state. Online means connected and the internet reachable (`null`, not yet known, counts as online). On Android the OS supplies reachability (the network's validated capability); on iOS the library probes it itself, to its default URL (a third-party host), which the adapter leaves unconfigured so that offline means only that the phone has no internet and a backend outage stays a server failure (ADR 036). `createCore` wraps the stream resolver with `resolveOnlyOnline`, so an offline start fails at once with `network`.
 
+`adapters/keyboard.ts` wraps `react-native-keyboard-controller`: the provider mounted once at the root, the sticky view that keeps the AI chat's composer on the keyboard, the chat list that lifts its content with it, and `useKeyboardOpen`. It has no port because `core` never sees the keyboard. Reanimated and worklets are installed only as the library's peers and nothing imports them (ADR 040).
+
 `expo-secure-store` has two importers among the adapters, pinned by a lint block over `adapters/`: `auth.ts` for the session and `adapters/secureStore.ts` for the AI key. The latter implements the `aiKey` port with its own storage key and keychain service, and signing out removes the key (ADR 038).
 
 The list grows by one row per adapter, in the same PR as the adapter,

@@ -1,4 +1,4 @@
-// INFO: the chat's message field: a pill (the box: layout.fieldHeight, radius.full, border.width, color.surface.control) holding the entry (typography.field, its label hidden, read by assistive technology only; the side padding is the entry's, so a tap anywhere in the pill focuses it) and a round send button of the same height after it, and an optional ai tone for the focus border (the box's); the button is off while the trimmed text is empty or the field is disabled, and the keyboard's send key sends too (never an empty or disabled one); the text is capped at maxLength. A send plays the sent text leaving (the entry fades out and rises motion.aiChat.textOut points over motion.duration.fast on motion.easing.exit, only the fade under reduce motion) and Despega on the button at once, and calls onSend when that ends (never when the field turned disabled meanwhile, then the text comes back); a second send meanwhile is ignored. The entry comes back at rest in the render after onSend, with the caller's new value, or with the same text when onSend did not change it (the caller clears the value inside onSend, synchronously: one that clears it after an await would see the sent text come back for that gap). The caller passes every label translated and keeps the text.
+// INFO: the chat's message field: a pill (the box: layout.fieldHeight, radius.full, border.width, color.surface.control) holding the entry (fieldText: typography.field's size, no line height on iOS, its label hidden, read by assistive technology only; the side padding is the entry's, so a tap anywhere in the pill focuses it) and a round send button of the same height after it, and an optional ai tone for the focus border (the box's); the button is off while the trimmed text is empty or the field is disabled, and the keyboard's send key sends too (never an empty or disabled one); the text is capped at maxLength. A send plays the sent text leaving (the entry fades out and rises motion.aiChat.textOut points over motion.duration.fast on motion.easing.exit, only the fade under reduce motion) and Despega on the button at once, and calls onSend when that ends (never when the field turned disabled meanwhile, then the text comes back); a second send meanwhile is ignored. The entry comes back at rest in the render after onSend, with the caller's new value, or with the same text when onSend did not change it (the caller clears the value inside onSend, synchronously: one that clears it after an await would see the sent text come back for that gap). The caller passes every label translated and keeps the text.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Animated, Easing, StyleSheet, TextInput, View } from "react-native";
 
@@ -7,7 +7,8 @@ import { color } from "../tokens/color.ts";
 import { motion } from "../tokens/motion.ts";
 import { radius } from "../tokens/radius.ts";
 import { layout, spacing } from "../tokens/spacing.ts";
-import { maxFontScale, typography } from "../tokens/typography.ts";
+import { maxFontScale } from "../tokens/typography.ts";
+import { fieldText } from "./fieldText.ts";
 import { IconButton } from "./IconButton.tsx";
 import { isAndroidVariant } from "./platform.ts";
 
@@ -124,7 +125,7 @@ export function MessageField({
     testID: "message-field",
     style: [
       styles.entry,
-      typography.field,
+      fieldText(),
       {
         opacity: out.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
         transform: reduceMotion

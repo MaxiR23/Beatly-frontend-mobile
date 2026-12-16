@@ -7,6 +7,7 @@
 //
 // What is covered:
 // - unknown mounts only the placeholder and keeps the splash; signed out mounts login and sign up only; signed in mounts tabs and player only
+// - the navigators and the AI chat host sit inside the keyboard provider
 // - the splash hides only once the screen matching the status is committed (a mount registry the hideAsync mock reads), from the stored status and from a change event
 // - signing in lands on home, signing out lands on login
 // - a cold deep link to a tab route is kept while unknown: opened over the tab's base with a session, or after signing in from login; used once; the splash hides only with the target drawn
@@ -147,7 +148,32 @@ beforeEach(() => {
   });
 });
 
+interface RenderedNode {
+  type: string;
+  props: Record<string, unknown>;
+  children: unknown;
+}
+
+const isRendered = (node: unknown): node is RenderedNode =>
+  typeof node === "object" && node !== null && "type" in node && "children" in node;
+
+// True when a node of the type has the test id somewhere below it.
+function holds(node: unknown, type: string, testID: string, inside = false): boolean {
+  if (Array.isArray(node)) return node.some((child) => holds(child, type, testID, inside));
+  if (!isRendered(node)) return false;
+  const here = inside || node.type === type;
+  if (here && node.props.testID === testID) return true;
+  return holds(node.children, type, testID, here);
+}
+
 describe("the root layout session gate", () => {
+  it("wraps the navigators and the AI chat host in the keyboard provider", async () => {
+    mockCore.set("signed_out");
+    await renderRouter("app", { initialUrl: "/" });
+    await screen.findByTestId("login");
+    expect(holds(screen.toJSON(), "KeyboardProvider", "ai-chat-host-behind")).toBe(true);
+  });
+
   it("mounts only the placeholder and keeps the splash while the status is unknown", async () => {
     mockCore.set("unknown");
     await renderRouter("app", { initialUrl: "/" });

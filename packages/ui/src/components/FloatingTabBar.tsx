@@ -43,7 +43,7 @@ const TAB_ROW_HEIGHT =
   spacing.sm + icon.size.lg + spacing.xs + typography.tabLabelSelected.lineHeight + spacing.sm;
 
 // The fade zone above the Android block's top element: one section gap of air.
-const DOCK_FADE = spacing.xl;
+const DOCK_FADE = layout.listEdgeFade;
 
 // The room the status strip takes above what it rests on: its height and one gap.
 const STATUS_ROOM = layout.statusStripHeight + ACCESSORY_GAP;

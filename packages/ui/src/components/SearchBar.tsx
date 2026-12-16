@@ -1,12 +1,13 @@
-// INFO: a pill search field on the card surface, the text field's height (layout.fieldHeight on iOS, layout.fieldHeightAndroid on Android) and text (typography.field), with a leading search icon and a clear button while it has text.
+// INFO: a pill search field on the card surface, the text field's height (layout.fieldHeight on iOS, layout.fieldHeightAndroid on Android) and text (fieldText: typography.field's size, no line height on iOS), with a leading search icon and a clear button while it has text.
 import { StyleSheet, TextInput, View } from "react-native";
 
 import { border } from "../tokens/border.ts";
 import { color } from "../tokens/color.ts";
 import { radius } from "../tokens/radius.ts";
 import { layout, spacing } from "../tokens/spacing.ts";
-import { maxFontScale, typography } from "../tokens/typography.ts";
+import { maxFontScale } from "../tokens/typography.ts";
 import { Icon } from "./Icon.tsx";
+import { fieldText } from "./fieldText.ts";
 import { IconButton } from "./IconButton.tsx";
 import { isAndroidVariant } from "./platform.ts";
 
@@ -47,7 +48,7 @@ export function SearchBar({
         autoCapitalize="none"
         autoCorrect={false}
         onSubmitEditing={onSubmit}
-        style={styles.input}
+        style={[styles.input, fieldText()]}
       />
       {value !== "" ? (
         <IconButton
@@ -75,7 +76,6 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   input: {
-    ...typography.field,
     flex: 1,
     color: color.text.primary,
   },
