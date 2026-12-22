@@ -4,7 +4,7 @@
 // over it. Four bodies: loading skeleton, error with retry, unavailable,
 // ready. The cover is a mosaic, an image (the full-width one at the tier of the window width, over its medium tier while it loads), an accent tile or the placeholder;
 // the ready body is a list: the hero, the title and the children on top,
-// optional rows under them paged by onEndReached two screens before the end, with skeleton rows under them while the next page loads, and an optional slot after them. In the ready body the scroll drives, on the native driver, the cover's shrink to motion.detailCollapse.coverScale and fade, the floating buttons' fade, the title's fade and a top bar's fade in (the bar's title centered on iOS and from the start, right after the back, on Android), over ranges derived from the measured hero and title heights; the floating buttons or the bar take touches, never both, on Android; on iOS the floating back never fades and always takes touches, drawn above a strip with no back of its own, reaching from the top edge to spacing.sm past spacing.xs under the back's bottom edge (topInset + spacing.xs + layout.controlHeight + spacing.xs + spacing.sm), with no background: the dominant color (the base surface without one), fading in over motion.duration.base when it arrives after mount (ColorFade) and at once under reduce motion, and a light base-surface shade over it, both fading to transparent at its bottom edge, and under them, outside the strip's fading parent, a blur of the content (blur.detailStrip) masked opaque to 55% of the strip's height and transparent at its bottom edge, the mask fading in with the strip, mounted once the ranges are measured and visible only through the mask's opacity (0 at the top), and only the floating more and the bar's more hand the touches over; under reduce motion the cover does not scale. In the ready body the content enters once per mount in a top-down cascade on the native driver: the hero, the title, the children (then the optional action row spacing.lg under them and spacing.sm above the first row, then the optional empty state while there are no rows), the first motion.detailCascade.firstRows rows and the later rows drawn with them, with the slot after the rows in that same last step, each from opacity 0 and motion.detailCascade.offset lower, in motion.detailCascade.duration, motion.detailCascade.stagger apart, in wrappers separate from the collapse's layers. It starts at once when the body becomes ready, after motion.detailCascade.navigationDelay when it was ready at mount. Rows drawn later and the floating buttons never animate. Under reduce motion, or when it turns on mid-way, everything is at rest. An optional trailing toggle (a glyph outlined or filled when selected, instead of more) pops from motion.enterScale back to full size with the one spring on a tap, not under reduce motion; it is pinned like the back on iOS, fades with the floating buttons on Android and is drawn as the top bar's trailing action there. The hero wash is the dominant color over the base surface at color.gradient.detailHero, from the hero's top to layout.heroWashExtension below its bottom edge, scrolling with the content.
+// optional rows under them paged by onEndReached two screens before the end, with skeleton rows under them while the next page loads, and an optional slot after them. In the ready body the scroll drives, on the native driver, the cover's shrink to motion.detailCollapse.coverScale and fade, the floating buttons' fade, the title's fade and a top bar's fade in (the bar's title centered on iOS and from the start, right after the back, on Android), over ranges derived from the measured hero and title heights; on Android the floating back, more and toggle are the only buttons: they stay in place at every offset, always take touches and are drawn above the bar, only their circles fading, and the bar keeps an empty slot under each; the bar takes touches only once collapsed; on iOS the floating back never fades and always takes touches, drawn above a strip with no back of its own, reaching from the top edge to spacing.sm past spacing.xs under the back's bottom edge (topInset + spacing.xs + layout.controlHeight + spacing.xs + spacing.sm), with no background: the dominant color (the base surface without one), fading in over motion.duration.base when it arrives after mount (ColorFade) and at once under reduce motion, and a light base-surface shade over it, both fading to transparent at its bottom edge, and under them, outside the strip's fading parent, a blur of the content (blur.detailStrip) masked opaque to 55% of the strip's height and transparent at its bottom edge, the mask fading in with the strip, mounted once the ranges are measured and visible only through the mask's opacity (0 at the top), and only the floating more and the bar's more hand the touches over; under reduce motion the cover does not scale. In the ready body the content enters once per mount in a top-down cascade on the native driver: the hero, the title, the children (then the optional action row spacing.lg under them and spacing.sm above the first row, then the optional empty state while there are no rows), the first motion.detailCascade.firstRows rows and the later rows drawn with them, with the slot after the rows in that same last step, each from opacity 0 and motion.detailCascade.offset lower, in motion.detailCascade.duration, motion.detailCascade.stagger apart, in wrappers separate from the collapse's layers. It starts at once when the body becomes ready, after motion.detailCascade.navigationDelay when it was ready at mount. Rows drawn later and the floating buttons never animate. Under reduce motion, or when it turns on mid-way, everything is at rest. An optional trailing toggle (a glyph outlined or filled when selected, instead of more) pops from motion.enterScale back to full size with the one spring on a tap, not under reduce motion; it is pinned like the back on both platforms, its circle fading with the others on Android. The hero wash is the dominant color over the base surface at color.gradient.detailHero, from the hero's top to layout.heroWashExtension below its bottom edge, scrolling with the content.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Animated,
@@ -255,14 +255,12 @@ export function DetailScreen({
     : null;
   const floatingActive = ranges === null || phase === "expanded";
   const barActive = ranges !== null && phase === "collapsed";
-  // On iOS the floating back stays fixed over a gradient strip; only the floating more follows the phase.
+  // The floating back stays fixed over the bar on both platforms; on iOS the floating more follows the phase, on Android only the circles fade.
   const ios = !isAndroidVariant();
-  const floatingContainerActive = ios || floatingActive;
-  // On iOS the strip ends spacing.xs under the back plus spacing.sm of fade, so the button sits inside it; the row shares the button's vertical center.
-  const barHeight = ios
-    ? topInset + spacing.xs + layout.controlHeight + spacing.xs + spacing.sm
-    : topInset + layout.controlHeight;
-  const barPaddingTop = ios ? topInset + spacing.xs : topInset;
+  // The bar ends spacing.xs under the back, plus spacing.sm of fade on the iOS strip, so the button sits inside it; the row shares the button's vertical center.
+  const barHeight =
+    topInset + spacing.xs + layout.controlHeight + spacing.xs + (ios ? spacing.sm : 0);
+  const barPaddingTop = topInset + spacing.xs;
 
   // The toggle's tap pop: it starts at motion.enterScale and springs back to full size; at rest under reduce motion.
   const [pop] = useState(() => new Animated.Value(1));
@@ -293,6 +291,24 @@ export function DetailScreen({
       />
     </Animated.View>
   ) : null;
+
+  // A floating button on its circle. On Android the circle is a layer behind the button, so it fades alone; collapsable keeps the layer's elevation from lifting the circle over the button.
+  const circled = (id: string, button: ReactNode) =>
+    ios ? (
+      <GlassSurface variant="circle">{button}</GlassSurface>
+    ) : (
+      <View>
+        <Animated.View
+          testID={id}
+          collapsable={false}
+          pointerEvents="none"
+          style={[styles.circleLayer, buttonsOpacity ? { opacity: buttonsOpacity } : null]}
+        >
+          <GlassSurface variant="circle">{null}</GlassSurface>
+        </Animated.View>
+        {button}
+      </View>
+    );
 
   const measureHero = (event: LayoutChangeEvent) => {
     setHeroHeight(event.nativeEvent.layout.height);
@@ -575,43 +591,34 @@ export function DetailScreen({
               {(c) => <View style={[styles.wash, { backgroundColor: c }]} />}
             </ColorFade>
           )}
-          {/* Android: Material 3 small top app bar (ADR 027), title from the start after the back, actions at the end, no balancing spacer. iOS: title centered between two control-height slots. */}
+          {/* The buttons are the floating ones; the row keeps a control-height slot under each. Android: Material 3 small top app bar (ADR 027), title from the start after the back, no balancing slot. iOS: title centered between two slots, the more in the trailing one. */}
           <View style={styles.barRow} pointerEvents="box-none" testID="detail-top-bar-row">
-            {ios ? (
-              <View style={styles.barSpacer} testID="detail-top-bar-back-slot" />
-            ) : (
-              <IconButton icon="back" accessibilityLabel={backLabel} onPress={onBack} />
-            )}
+            <View style={styles.barSpacer} testID="detail-top-bar-back-slot" />
             <View style={styles.barTitle} testID="detail-top-bar-title">
               <Text variant="subtitle" align={ios ? "center" : "left"} numberOfLines={1}>
                 {body.title}
               </Text>
             </View>
-            {more ? (
+            {ios && more ? (
               <IconButton icon="more" accessibilityLabel={more.label} onPress={more.onPress} />
-            ) : toggle && !ios ? (
-              <View testID="detail-top-bar-toggle">{toggleButton}</View>
             ) : ios ? (
               <View style={styles.barSpacer} />
+            ) : more || toggle ? (
+              <View style={styles.barSpacer} testID="detail-top-bar-trailing-slot" />
             ) : null}
           </View>
         </Animated.View>
       ) : null}
-      <Animated.View
+      <View
         testID="detail-buttons"
-        style={[
-          styles.buttons,
-          buttonsPosition,
-          buttonsOpacity && !ios ? { opacity: buttonsOpacity } : null,
-        ]}
-        pointerEvents={floatingContainerActive ? "box-none" : "none"}
-        accessibilityElementsHidden={!floatingContainerActive}
-        importantForAccessibility={floatingContainerActive ? "auto" : "no-hide-descendants"}
+        style={[styles.buttons, buttonsPosition]}
+        pointerEvents="box-none"
       >
         <View style={styles.buttonsRow} pointerEvents="box-none">
-          <GlassSurface variant="circle">
-            <IconButton icon="back" accessibilityLabel={backLabel} onPress={onBack} />
-          </GlassSurface>
+          {circled(
+            "detail-floating-back-circle",
+            <IconButton icon="back" accessibilityLabel={backLabel} onPress={onBack} />,
+          )}
           {more ? (
             ios ? (
               <Animated.View
@@ -626,17 +633,18 @@ export function DetailScreen({
                 </GlassSurface>
               </Animated.View>
             ) : (
-              <GlassSurface variant="circle">
-                <IconButton icon="more" accessibilityLabel={more.label} onPress={more.onPress} />
-              </GlassSurface>
+              circled(
+                "detail-floating-more-circle",
+                <IconButton icon="more" accessibilityLabel={more.label} onPress={more.onPress} />,
+              )
             )
           ) : toggle ? (
             <View testID="detail-floating-toggle" pointerEvents="box-none">
-              <GlassSurface variant="circle">{toggleButton}</GlassSurface>
+              {circled("detail-floating-toggle-circle", toggleButton)}
             </View>
           ) : null}
         </View>
-      </Animated.View>
+      </View>
     </View>
   );
 }
@@ -671,5 +679,6 @@ const styles = StyleSheet.create({
   },
   barTitle: { flex: 1 },
   barSpacer: { width: layout.controlHeight },
+  circleLayer: StyleSheet.absoluteFill,
   buttonsRow: { flexDirection: "row", justifyContent: "space-between" },
 });

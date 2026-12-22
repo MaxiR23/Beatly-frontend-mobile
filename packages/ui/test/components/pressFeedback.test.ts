@@ -9,6 +9,7 @@
 // - iOS: no ripple, the pressed control fades to motion.pressOpacity
 // - Android: a foreground ripple in the token color for the surface and for the accent, never an opacity, the clip bounds or round
 // - Android with android fade: no ripple, no clip, the iOS fade to motion.pressOpacity; the same on iOS
+// - soft, on both platforms and with any other option: no ripple, no clip, the fade to motion.pressOpacitySoft
 // - the platform is read on every call
 //
 // Run with: pnpm --filter @beatly/ui test -- pressFeedback
@@ -103,6 +104,19 @@ describe("pressFeedback on Android", () => {
     expect(press.android_ripple).toBeUndefined();
     expect(press.style(true)).toEqual({ opacity: motion.pressOpacity });
   });
+
+  it.each(["ios", "android"] as const)(
+    "soft on %s has no ripple and fades to motion.pressOpacitySoft, whatever the options",
+    (platform) => {
+      Platform.OS = platform;
+      for (const option of options) {
+        const press = pressFeedback({ ...option, soft: true });
+        expect(press.android_ripple).toBeUndefined();
+        expect(press.style(true)).toEqual({ opacity: motion.pressOpacitySoft });
+        expect(press.style(false)).toBeNull();
+      }
+    },
+  );
 
   it("follows a switch of the platform between calls", () => {
     Platform.OS = "ios";

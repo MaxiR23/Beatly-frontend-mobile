@@ -231,6 +231,7 @@ function PickerBody({ track, onClose }: Pick<PlaylistPickerSheetProps, "track" |
             shape="square"
             images={[]}
             title={t("picker.newPlaylist")}
+            press="control"
             onPress={() => {
               setNaming(true);
             }}

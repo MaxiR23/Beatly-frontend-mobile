@@ -83,6 +83,7 @@ export function AllReportsScreen() {
         renderItem={({ item }) => (
           <MediaRow
             icon="flag"
+            press="control"
             size="medium"
             shape="square"
             images={[]}

@@ -1,14 +1,15 @@
 // packages/ui/test/press-feedback-usage.test.tsx
 //
-// Cross-cutting test: the 17 pressable components take their press feedback from pressFeedback.
+// Cross-cutting test: the 18 pressable components take their press feedback from pressFeedback.
 //
 // Tested:
-// - ActionRow, Avatar, AvatarRow, Button, Chip, FloatingTabBar, GenreRow, IconButton, MediaCard, MediaRow, MiniPlayer, Notice, PlayButton, RecentRow, SegmentedControl, SwitchRow, TrackRow
+// - ActionRow, AiPlaylistCard, Avatar, AvatarRow, Button, Chip, FloatingTabBar, GenreRow, IconButton, MediaCard, MediaRow, MiniPlayer, Notice, PlayButton, RecentRow, SegmentedControl, SwitchRow, TrackRow
 //
 // What is covered:
 // - iOS: no ripple prop on the pressable, no opacity while unpressed, motion.pressOpacity while pressed
+// - Both platforms: the content pressables (the MediaRow and TrackRow bodies, MediaCard, the AiPlaylistCard summary) have no ripple and no clip and fade to motion.pressOpacitySoft (ADR 044)
 // - Android: a foreground ripple in the expected token color, no background ripple, the clip (overflow hidden, radius.full for the round ones), no opacity
-// - Android: the mini player's play and next, the SegmentedControl tabs, the tab bar's tabs and the MediaRow and TrackRow bodies fade instead of rippling (DESIGN.md, Motion); the MiniPlayer body has no end padding of its own
+// - Android: a MediaRow with press="control" (with and without trailing), the mini player's play and next, the SegmentedControl tabs, and the tab bar's tabs fade instead of rippling (DESIGN.md, Motion); the MiniPlayer body has no end padding of its own
 //
 // Run with: pnpm --filter @beatly/ui test -- press-feedback-usage
 //
@@ -20,6 +21,7 @@ import { Animated, Platform, processColor, type StyleProp, type ViewStyle } from
 import type { ReactElement } from "react";
 
 import { ActionRow } from "../src/components/ActionRow.tsx";
+import { AiPlaylistCard } from "../src/components/AiPlaylistCard.tsx";
 import { Avatar } from "../src/components/Avatar.tsx";
 import { AvatarRow } from "../src/components/AvatarRow.tsx";
 import { Button } from "../src/components/Button.tsx";
@@ -74,6 +76,8 @@ interface Site {
   androidOnly?: true;
   // The pressable fades instead of rippling on Android (a documented departure, DESIGN.md, Motion).
   androidFade?: true;
+  // A row or a card of content: the soft fade on both platforms.
+  soft?: true;
 }
 
 const sites: readonly Site[] = [
@@ -83,6 +87,29 @@ const sites: readonly Site[] = [
     find: () => screen.getByRole("button", { name: "Add" }),
     on: "surface",
     shape: "rect",
+  },
+  {
+    name: "AiPlaylistCard summary",
+    element: () => (
+      <AiPlaylistCard
+        intro="Here"
+        cover={null}
+        title="Mix"
+        meta="10 songs"
+        playLabel="Play"
+        onPlay={noop}
+        onOpen={noop}
+        saveLabel="Save"
+        onSave={noop}
+        saving={false}
+        saved={false}
+        savedLabel="Saved"
+      />
+    ),
+    find: () => screen.getByTestId("ai-playlist-card-open"),
+    on: "surface",
+    shape: "rect",
+    soft: true,
   },
   {
     name: "Avatar",
@@ -169,6 +196,7 @@ const sites: readonly Site[] = [
     find: () => screen.getByRole("button"),
     on: "surface",
     shape: "rect",
+    soft: true,
   },
   {
     name: "MediaRow",
@@ -176,12 +204,39 @@ const sites: readonly Site[] = [
     find: () => screen.getByRole("button", { name: "Row" }),
     on: "surface",
     shape: "rect",
-    androidFade: true,
+    soft: true,
   },
   {
     name: "MediaRow with trailing",
     element: () => (
       <MediaRow title="Row" images={[]} shape="square" onPress={noop} trailing={null} />
+    ),
+    find: () => screen.getByRole("button", { name: "Row" }),
+    on: "surface",
+    shape: "rect",
+    soft: true,
+  },
+  {
+    name: "MediaRow control",
+    element: () => (
+      <MediaRow title="Row" images={[]} shape="square" press="control" onPress={noop} />
+    ),
+    find: () => screen.getByRole("button", { name: "Row" }),
+    on: "surface",
+    shape: "rect",
+    androidFade: true,
+  },
+  {
+    name: "MediaRow control with trailing",
+    element: () => (
+      <MediaRow
+        title="Row"
+        images={[]}
+        shape="square"
+        press="control"
+        onPress={noop}
+        trailing={null}
+      />
     ),
     find: () => screen.getByRole("button", { name: "Row" }),
     on: "surface",
@@ -306,7 +361,7 @@ const sites: readonly Site[] = [
     find: () => screen.getByRole("button", { name: "Track" }),
     on: "surface",
     shape: "rect",
-    androidFade: true,
+    soft: true,
   },
   {
     name: "Notice action",
@@ -350,11 +405,12 @@ const sites: readonly Site[] = [
     find: () => screen.getByRole("button", { name: "Track" }),
     on: "surface",
     shape: "rect",
-    androidFade: true,
+    soft: true,
   },
 ];
 
 const iosSites = sites.filter((s) => s.androidOnly !== true);
+const softSites = sites.filter((s) => s.soft === true);
 
 function flat(node: PressableNode): ViewStyle {
   // An unstyled pressable (PlayButton at rest) has no style: flatStyle gives {}.
@@ -371,15 +427,39 @@ describe("press feedback usage", () => {
     expect(flat(node)).not.toHaveProperty("opacity");
   });
 
-  it.each(iosSites)("$name fades to motion.pressOpacity while pressed on iOS", async (site) => {
-    Platform.OS = "ios";
-    await render(site.element());
-    await fireEvent(site.find(), "responderGrant", {
-      nativeEvent: { touches: [], pageX: 0, pageY: 0, timestamp: 0 },
-      persist: () => undefined,
-      currentTarget: 1,
-    });
-    expect(flat(site.find()).opacity).toBe(motion.pressOpacity);
+  it.each(iosSites.filter((s) => s.soft !== true))(
+    "$name fades to motion.pressOpacity while pressed on iOS",
+    async (site) => {
+      Platform.OS = "ios";
+      await render(site.element());
+      await fireEvent(site.find(), "responderGrant", {
+        nativeEvent: { touches: [], pageX: 0, pageY: 0, timestamp: 0 },
+        persist: () => undefined,
+        currentTarget: 1,
+      });
+      expect(flat(site.find()).opacity).toBe(motion.pressOpacity);
+    },
+  );
+
+  describe.each(["ios", "android"] as const)("content on %s", (platform) => {
+    it.each(softSites)(
+      "$name has no ripple or clip and fades to motion.pressOpacitySoft",
+      async (site) => {
+        Platform.OS = platform;
+        await render(site.element());
+        const node = site.find();
+        expect(node.props.nativeForegroundAndroid).toBeUndefined();
+        expect(node.props.nativeBackgroundAndroid).toBeUndefined();
+        expect(flat(node)).not.toHaveProperty("overflow");
+        expect(flat(node)).not.toHaveProperty("opacity");
+        await fireEvent(node, "responderGrant", {
+          nativeEvent: { touches: [], pageX: 0, pageY: 0, timestamp: 0 },
+          persist: () => undefined,
+          currentTarget: 1,
+        });
+        expect(flat(site.find()).opacity).toBe(motion.pressOpacitySoft);
+      },
+    );
   });
 
   it("MiniPlayer's body has no end padding of its own on either platform", async () => {
@@ -415,7 +495,7 @@ describe("press feedback usage", () => {
     },
   );
 
-  it.each(sites.filter((s) => s.androidFade !== true))(
+  it.each(sites.filter((s) => s.androidFade !== true && s.soft !== true))(
     "$name ripples over its content on Android",
     async (site) => {
       Platform.OS = "android";

@@ -1,4 +1,4 @@
-// INFO: content with a handle at its bottom and a full-screen sheet pulled up from it: a drag up on the handle or its press opens (onDragStart tells the caller a drag began, onClosed that a close animation ended, or a drag up that was released short settled back closed), a drag down on the sheet's header (or its body at its top) closes; the content darkens toward overlay.backdrop and drops to motion.behindSheetScale with the sheet's position; the handle bounces twice once when asked (its bar is wider, taller and brighter on Android); under reduce motion the sheet and the dim fade and nothing moves or scales (a bounce under way stops when reduce motion turns on). The caller passes the labels translated; the wash, the dominant color at color.gradient.detailHero's stops over the panel's full height, fades in when its color arrives (ColorFade).
+// INFO: content with a handle at its bottom and a full-screen sheet pulled up from it: a drag up on the handle or its press opens (onDragStart tells the caller a drag began, onClosed that a close animation ended, or a drag up that was released short settled back closed), a drag down on the sheet's header (or its body at its top) closes; the sheet opens, closes and returns from a short drag with motion.springSettle, never past its rest position; the content darkens toward overlay.backdrop and drops to motion.behindSheetScale with the sheet's position; the handle bounces twice once when asked (its bar is wider, taller and brighter on Android); under reduce motion the sheet and the dim fade and nothing moves or scales (a bounce under way stops when reduce motion turns on). The caller passes the labels translated; the wash, the dominant color at color.gradient.detailHero's stops over the panel's full height, fades in when its color arrives (ColorFade).
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 
@@ -78,8 +78,8 @@ export function PullUpSheet({
     fade.setValue(open ? 1 : 0);
     Animated.spring(position, {
       toValue: open ? 0 : height,
-      damping: motion.spring.damping,
-      stiffness: motion.spring.stiffness,
+      damping: motion.springSettle.damping,
+      stiffness: motion.springSettle.stiffness,
       useNativeDriver: true,
     }).start(done);
   }, [open, reduceMotion, height, position, fade]);
@@ -138,6 +138,7 @@ export function PullUpSheet({
           rest={height}
           enabled={!open}
           reduceMotion={reduceMotion}
+          spring={motion.springSettle}
           onCommit={onOpen}
           onDragStart={onDragStart}
           onSettle={onClosed}
@@ -201,6 +202,7 @@ export function PullUpSheet({
             rest={0}
             enabled={open}
             reduceMotion={reduceMotion}
+            spring={motion.springSettle}
             onCommit={onClose}
             testID={`${testID}-header-drag`}
           >
@@ -213,6 +215,7 @@ export function PullUpSheet({
           rest={0}
           enabled={open && bodyAtTop}
           reduceMotion={reduceMotion}
+          spring={motion.springSettle}
           onCommit={onClose}
           style={[styles.fill, { paddingBottom: bottomInset }]}
           testID={`${testID}-body-drag`}

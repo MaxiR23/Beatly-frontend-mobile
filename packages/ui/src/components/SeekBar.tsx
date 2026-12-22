@@ -43,6 +43,8 @@ export function SeekBar({
     width > 0 ? clamp(event.nativeEvent.locationX / width) : 0;
   const played = durationSeconds > 0 ? clamp(positionSeconds / durationSeconds) : 0;
   const shown = drag ?? played;
+  // A share of the parent, not of the measured width: the first frame, before onLayout, is right.
+  const shownPercent = `${String(shown * 100)}%` as `${number}%`;
   const seekBy = (delta: number): void => {
     onSeek(Math.min(durationSeconds, Math.max(0, positionSeconds + delta)));
   };
@@ -83,11 +85,11 @@ export function SeekBar({
         testID="seek-touch"
       >
         <View style={styles.track} pointerEvents="none">
-          <View style={[styles.fill, { width: shown * width }]} testID="seek-fill" />
+          <View style={[styles.fill, { width: shownPercent }]} testID="seek-fill" />
         </View>
         <View
           pointerEvents="none"
-          style={[styles.thumb, { left: shown * width - layout.seekThumb / 2 }]}
+          style={[styles.thumb, { left: shownPercent }]}
           testID="seek-thumb"
         />
       </View>
@@ -117,6 +119,7 @@ const styles = StyleSheet.create({
     top: 0,
     width: layout.seekThumb,
     height: layout.seekThumb,
+    marginLeft: -layout.seekThumb / 2,
     borderRadius: radius.full,
     backgroundColor: color.accent.primary,
     ...shadow.control,

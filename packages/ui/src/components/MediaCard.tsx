@@ -29,7 +29,7 @@ export function MediaCard({
   align = "left",
   onPress,
 }: MediaCardProps) {
-  const press = pressFeedback();
+  const press = pressFeedback({ soft: true });
 
   const content = (
     <>

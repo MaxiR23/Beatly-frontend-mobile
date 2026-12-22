@@ -1,4 +1,4 @@
-// INFO: a list row, pressable when given onPress: a cover at the start, a title and an optional secondary line; regular for songs, menu for the Android track menu header, medium for the library, large for an artist; an icon replaces the images with an accent tile and an AI cover replaces them with its drawing, always at rest; an unavailable row draws its texts disabled, is never pressable and is one element announced by its unavailable label; a trailing element sits after the pressable body, outside it; the current track draws the now playing bars over the cover, on a scrim.
+// INFO: a list row, pressable when given onPress: a cover at the start, a title and an optional secondary line; regular for songs, menu for the Android track menu header, medium for the library, large for an artist; an icon replaces the images with an accent tile and an AI cover replaces them with its drawing, always at rest; an unavailable row draws its texts disabled, is never pressable and is one element announced by its unavailable label; a trailing element sits after the pressable body, outside it; the press is the soft one of content, or with press="control" (a row that is not a song, an album, a playlist or an artist) the press of the controls; the current track draws the now playing bars over the cover, on a scrim.
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -22,6 +22,8 @@ interface MediaRowProps {
   aiCover?: AiCoverSpec | undefined;
   available?: boolean;
   onPress?: (() => void) | undefined;
+  // "control" for a row that is not content (an action, a report): it takes the press of the controls.
+  press?: "content" | "control";
   // Read by a screen reader in place of the texts when the row is unavailable; the caller translates it.
   unavailableLabel?: string | undefined;
   // A control at the end of the row, a sibling of the pressable body so both are reachable.
@@ -42,6 +44,7 @@ export function MediaRow({
   aiCover,
   available = true,
   onPress: onPressProp,
+  press = "content",
   unavailableLabel,
   trailing,
   nowPlaying,
@@ -49,7 +52,7 @@ export function MediaRow({
   testID,
 }: MediaRowProps) {
   const onPress = available ? onPressProp : undefined;
-  const press = pressFeedback({ android: "fade" });
+  const feedback = pressFeedback(press === "content" ? { soft: true } : { android: "fade" });
   const marked = available && nowPlaying !== undefined;
   const large = size === "large";
   const medium = size === "medium";
@@ -122,12 +125,12 @@ export function MediaRow({
         </View>
       ) : (
         <Pressable
-          android_ripple={press.android_ripple}
+          android_ripple={feedback.android_ripple}
           accessibilityRole="button"
           accessibilityLabel={title}
           accessibilityState={marked ? { selected: true } : undefined}
           onPress={onPress}
-          style={({ pressed }) => [styles.body, press.style(pressed)]}
+          style={({ pressed }) => [styles.body, feedback.style(pressed)]}
         >
           {content}
         </Pressable>
@@ -150,7 +153,7 @@ export function MediaRow({
 
   return (
     <Pressable
-      android_ripple={press.android_ripple}
+      android_ripple={feedback.android_ripple}
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityState={marked ? { selected: true } : undefined}
@@ -158,7 +161,7 @@ export function MediaRow({
       style={({ pressed }) => [
         styles.row,
         roomy ? styles.rowRoomy : undefined,
-        press.style(pressed),
+        feedback.style(pressed),
       ]}
       testID={testID}
     >

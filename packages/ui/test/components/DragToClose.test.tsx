@@ -7,7 +7,7 @@
 //
 // What is covered:
 // - the capture gate (downward past the slop, not upward, sideways or disabled), following the finger and the clamp at rest
-// - the spring back below the threshold and on termination, the close by distance and by flick, the gesture kept
+// - the return with motion.springSettle below the threshold and on termination, the close by distance and by flick, the gesture kept
 // - reduce motion (no movement, no spring, still closes) and the assistive escape
 //
 // Run with: pnpm --filter @beatly/ui test -- DragToClose
@@ -122,7 +122,7 @@ describe("DragToClose", () => {
     expect(screen.getByTestId("drag")).toHaveStyle({ transform: [{ translateY: 0 }] });
   });
 
-  it("springs back with the motion spring when released early", async () => {
+  it("returns with motion.springSettle when released early", async () => {
     const { onClose } = await setup();
     await drag(100);
     await release(100);
@@ -131,8 +131,8 @@ describe("DragToClose", () => {
       expect.anything(),
       expect.objectContaining({
         toValue: 0,
-        damping: motion.spring.damping,
-        stiffness: motion.spring.stiffness,
+        damping: motion.springSettle.damping,
+        stiffness: motion.springSettle.stiffness,
         useNativeDriver: true,
       }),
     );
