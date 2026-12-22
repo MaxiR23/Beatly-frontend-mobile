@@ -7,7 +7,7 @@
 //
 // What is covered:
 // - the capture gate (past the slop in its direction, not the other way, sideways or disabled)
-// - following the finger away from rest and the clamp at rest, the spring back to rest below the threshold and on termination
+// - following the finger away from rest and the clamp at rest, the spring back to rest below the threshold and on termination, with motion.spring or the caller's spring
 // - the commit by distance and by flick, the position left where the finger left it, the gesture kept
 // - onSettle after the spring back of a released-short or taken-away drag (not when cut, not on a commit), right away under reduce motion
 // - reduce motion (no movement, no spring, still commits)
@@ -69,9 +69,18 @@ interface HarnessProps {
   reduceMotion: boolean;
   onCommit: () => void;
   onSettle?: (() => void) | undefined;
+  spring?: { readonly damping: number; readonly stiffness: number } | undefined;
 }
 
-function Harness({ direction, rest, enabled, reduceMotion, onCommit, onSettle }: HarnessProps) {
+function Harness({
+  direction,
+  rest,
+  enabled,
+  reduceMotion,
+  onCommit,
+  onSettle,
+  spring: returnSpring,
+}: HarnessProps) {
   const [position] = useState(() => new Animated.Value(rest));
   return (
     <VerticalDrag
@@ -82,6 +91,7 @@ function Harness({ direction, rest, enabled, reduceMotion, onCommit, onSettle }:
       reduceMotion={reduceMotion}
       onCommit={onCommit}
       onSettle={onSettle}
+      spring={returnSpring}
       style={{ transform: [{ translateY: position }] }}
       testID="drag"
     >
@@ -92,7 +102,11 @@ function Harness({ direction, rest, enabled, reduceMotion, onCommit, onSettle }:
 
 async function setup(
   direction: "down" | "up",
-  options: { enabled?: boolean; reduceMotion?: boolean } = {},
+  options: {
+    enabled?: boolean;
+    reduceMotion?: boolean;
+    spring?: HarnessProps["spring"];
+  } = {},
 ) {
   const onCommit = jest.fn();
   const onSettle = jest.fn();
@@ -105,6 +119,7 @@ async function setup(
       reduceMotion={reduceMotion}
       onCommit={onCommit}
       onSettle={onSettle}
+      spring={options.spring}
     />
   );
   const view = await render(element(options.enabled ?? true, options.reduceMotion ?? false));
@@ -198,6 +213,20 @@ describe.each([
         damping: motion.spring.damping,
         stiffness: motion.spring.stiffness,
         useNativeDriver: true,
+      }),
+    );
+  });
+
+  it("springs back to rest with the caller's spring", async () => {
+    await setup(direction, { spring: motion.springSettle });
+    await drag(sign, 100);
+    await release(sign, 100);
+    expect(spring).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        toValue: rest,
+        damping: motion.springSettle.damping,
+        stiffness: motion.springSettle.stiffness,
       }),
     );
   });

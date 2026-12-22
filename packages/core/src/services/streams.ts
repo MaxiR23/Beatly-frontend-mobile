@@ -32,7 +32,7 @@ export type StreamPlatform = "ios" | "android";
 // Containers in order of preference; the first one with a playable format wins.
 export const STREAM_CONTAINERS: Readonly<Record<StreamPlatform, readonly string[]>> = {
   ios: ["audio/mp4"],
-  android: ["audio/mp4", "audio/webm"],
+  android: ["audio/webm", "audio/mp4"],
 };
 
 // The key under which the identifier the endpoint issued is kept on the device.

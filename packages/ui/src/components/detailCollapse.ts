@@ -1,4 +1,4 @@
-// INFO: the pure math of the detail header's collapse: the scroll ranges of the cover, the floating buttons, the title and the top bar, derived from the measured hero and title heights, and the phase that decides which of the two button sets takes touches.
+// INFO: the pure math of the detail header's collapse: the scroll ranges of the cover, the floating buttons, the title and the top bar, derived from the measured hero and title heights, and the phase that decides whether the bar takes touches and, on iOS, which of the two more buttons does.
 import { motion } from "../tokens/motion.ts";
 import { layout } from "../tokens/spacing.ts";
 

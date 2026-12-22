@@ -36,12 +36,12 @@ Everything is drawn by `DetailScreen` (`DESIGN.md`, "Detail screen base"), excep
 
 - iOS: the favorite star stays fixed like the back, in every scroll phase; the bar keeps its spacer in that slot.
 - iOS: the floating buttons use native glass on iOS 26+, `GlassSurface`'s solid fallback elsewhere. The back's native glass never fades (the back stays fixed); the top bar has no glass on any platform. On iOS the content under the top strip is blurred; Android has no blur.
-- Android: the solid fallback draws the buttons; the back buttons (floating and top bar) draw an arrow (ADR 027).
-- Android: the collapsed top bar is the Material 3 small top app bar: the back, then the title from the start on one line with an ellipsis, running to the end padding (the favorite star is its trailing action); iOS keeps the title centered in the strip (ADR 027).
+- Android: the solid fallback draws the buttons; the back button draws an arrow (ADR 027); it and the favorite star stay in place through the scroll, only their circles fading.
+- Android: the collapsed top bar is the Material 3 small top app bar: the floating back, then the title from the start on one line with an ellipsis, running to the favorite star's slot; iOS keeps the title centered in the strip (ADR 027).
 
 ## States
 
-The floating back button is drawn in every state; with data, on Android it fades out on scroll and the top bar's back takes over; on iOS it stays fixed over the top bar.
+The floating back button is drawn in every state; with data it stays fixed over the top bar on both platforms; on Android its circle fades as the bar arrives.
 
 | State            | What is drawn                                                                                           | i18n keys                                                                                                                                |
 | ---------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
@@ -90,7 +90,7 @@ nothing to go back to.
 Screenshots of an artist on iOS and Android; the crop and fade on real artist images, the name's
 legibility over bright images and the floating back button over the image; no white edge during a
 push and a swipe-back in every tab, on the JS tab bar and on NativeTabs (iOS 26+); the now playing bars on a popular song, moving, frozen on pause and static under reduce motion.
-Also: the header collapse on scroll (the hero image fading, then the floating buttons, the title and the top bar, in that order, without dropped frames on iOS and Android); on iOS the floating back staying fixed and tappable at every scroll position, the title never under it, and the strip's fade matching the top of the wash and ending with no edge under the back, and the strip's transparent bottom catching taps over the first visible row; TalkBack focus moving from the floating buttons to the top bar after a scroll, and VoiceOver reaching the fixed back and the bar's title once collapsed.
+Also: the header collapse on scroll (the hero image fading, then the floating buttons, the title and the top bar, in that order, without dropped frames on iOS and Android); on iOS the floating back staying fixed and tappable at every scroll position, the title never under it, and the strip's fade matching the top of the wash and ending with no edge under the back, and the strip's transparent bottom catching taps over the first visible row; TalkBack reading each floating button once at every scroll position and the bar's title once collapsed, and VoiceOver reaching the fixed back and the bar's title once collapsed.
 
 Also: the entry cascade on iOS and Android: its order, the 300 ms and 60 ms feel, the start after the push with cached data (back and reopen) and at once after the skeleton, no animation on rows of a later page, the floating buttons visible from the first frame with the native glass on iOS 26+, nothing moving under reduce motion, the header collapse unchanged after it. The songs entering in two steps and the carousels with the second, the artist at rest identical to before (with songs, with no songs, with no carousels).
 
@@ -98,7 +98,7 @@ Also: the iOS strip blur: absent at the top, fading in with the strip and follow
 
 The Android back arrow, and the chevron unchanged on iOS (ADR 027).
 
-The favorite star: the feel of its pop and its absence under reduce motion, the native glass behind it on iOS 26+, fixed on iOS at every scroll position, its hand-over to the top bar on Android, VoiceOver and TalkBack reading the label and the selected state, and the round trip against the real API (save, reopen, see it filled and in the library).
+The favorite star: the feel of its pop and its absence under reduce motion, the native glass behind it on iOS 26+, fixed on iOS at every scroll position, only its circle fading on Android, VoiceOver and TalkBack reading the label and the selected state, and the round trip against the real API (save, reopen, see it filled and in the library).
 
 The collapsed bar on Android: the title starting right after the back arrow, a long title ending in an ellipsis at the end padding, and the title unchanged (centered) on iOS (ADR 027).
 

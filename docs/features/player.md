@@ -23,12 +23,12 @@ inside the current queue, keeping its order, shuffle and source; a tap on a sugg
   `color.text.secondary`) and the heart `IconButton` (`icon.size.lg`, filled and selected when liked); `spacing.xl` below, the seek bar; `spacing.lg` below, the controls spread across the width:
   shuffle and repeat at `icon.size.md` (`color.text.secondary`, `color.text.primary` on), previous and next filled at
   `icon.size.xl`, and play or pause in a `layout.playButton` circle in `color.accent.primary` with a `color.text.inverse`
-  glyph. The column scrolls when it does not fit. Dragged down it follows the finger and closes past `motion.dragToClose.distanceShare` of the window height or above `motion.dragToClose.velocity`, springing back with `motion.spring` otherwise; the cover drops to `motion.pausedScale` while paused. Under reduce motion nothing moves or scales and the route fades. iOS has no close button.
+  glyph. The column scrolls when it does not fit. Dragged down it follows the finger and closes past `motion.dragToClose.distanceShare` of the window height or above `motion.dragToClose.velocity`, returning with `motion.springSettle`, without a bounce, otherwise; the cover drops to `motion.pausedScale` while paused. Under reduce motion nothing moves or scales and the route fades. iOS has no close button.
 - Sheet: the handle (`layout.handleWidth` x `layout.handleHeight`, `radius.full`, `color.overlay.muted` on iOS,
   `layout.handleWidthAndroid` x `layout.handleHeightAndroid` (48 x 5) in `color.overlay.handleAndroid` (white at 45%) on Android,
   centered in a `layout.controlHeight` row above the bottom inset) bounces twice (up `motion.handleNudge.first`, down, up
   `motion.handleNudge.second`, each leg `motion.duration.fast`, settling with `motion.spring`) the first time the player opens on each track in the app's session; the player darkens to `color.overlay.backdrop` and drops to `motion.behindSheetScale` with the
-  sheet's position; the thresholds are `motion.dragToClose.*`; the panel has `radius.lg` top corners, `shadow.floating` and the
+  sheet's position; the sheet opens, closes and returns from a short drag with `motion.springSettle`, never past its rest position; the thresholds are `motion.dragToClose.*`; the panel has `radius.lg` top corners, `shadow.floating` and the
   wash of the track's color over `color.surface.base` at `color.gradient.detailHero` over the panel's full height, transparent only at its bottom edge (the base surface without a color); the song row is a `layout.rowCoverMedium` cover (`radius.sm`, `small`),
   `typography.title`, `typography.body` in `color.text.secondary` and an `IconButton` `primaryCompact`; then a `SegmentedControl` (a pill on iOS, the Material 3 primary tabs on Android);
   rows are `MediaRow`s; lyrics lines are `typography.title`, `color.text.primary` for the playing one and `color.text.tertiary`
@@ -96,7 +96,7 @@ up next track is the requested one and is not drawn. The nudged tracks are kept 
 
 The stream URL is resolved on the device by `core`'s stream resolver (ADR 021): a POST to the
 endpoint in `EXPO_PUBLIC_STREAM_ENDPOINT` with a 15-second timeout, carrying fixed locale fields and the identifier the endpoint last issued (kept in storage), taking the highest-bitrate `audio/mp4` on iOS and
-`audio/mp4`, then `audio/webm`, on Android. On iOS, when the answer carries an HLS master playlist, the URL played is its audio-only playlist, read with a second request under the same timeout, or the master itself when that fails; Android plays the chosen format's direct URL (ADR 041). A refused first answer is retried once with a fresh identifier, or none; a second refusal makes the track unavailable (see Unavailable tracks). Nothing caches the URL; each start resolves again. The typed failure
+`audio/webm`, then `audio/mp4`, on Android (ADR 045). On iOS, when the answer carries an HLS master playlist, the URL played is its audio-only playlist, read with a second request under the same timeout, or the master itself when that fails; Android plays the chosen format's direct URL (ADR 041). A refused first answer is retried once with a fresh identifier, or none; a second refusal makes the track unavailable (see Unavailable tracks). Nothing caches the URL; each start resolves again. The typed failure
 (`unplayable`, `timeout`, `network`, `invalid_response`, or `playback` from the engine) maps to a cause: `network` to offline, `timeout` to slow, the rest to server (`playbackFailureCause`). The player screen draws that cause with `FailureState`; for offline its body is `player:error.offline`, which asks for a tap on Retry, because a playback failure never retries by itself. Offline, any start fails at once with `network` (`resolveOnlyOnline` wraps the resolver in `createCore`), instead of waiting for the resolver's timeout. The queue is the tracks loaded when the row is tapped: a paginated playlist stops at its
 loaded pages.
 
@@ -108,7 +108,7 @@ Duration: the resolver returns the chosen format's duration (`approxDurationMs`)
 
 "Playing from" is a button when its source has a destination (issue 184): an own playlist, a saved AI playlist included, opens `/playlist/[id]`, and an unsaved AI playlist opens `/playlist-ai/[id]` while it is in core's in-memory store; the player closes first and the route is pushed in the current tab, like Go to album. Any other source (album, artist, genre playlist, liked songs, search, track) stays plain text, and so does an unsaved AI playlist no longer in the store (the queue keeps playing). Saving the unsaved playlist that plays swaps the source to the saved one keeping the queue, so its up next suggestions are read once more under the saved playlist's id and can change once.
 
-`/player`, a see-through modal (`transparentModal`) above the tabs that slides up, opened from the mini player. A downward drag from the header, or from the column at its top, closes it; a short one springs back. Close pops, or replaces with `/`. Under reduce motion the route fades in and out and the drag does not move the player. With the sheet open, Android back and the VoiceOver escape close the sheet first, with its reverse motion, and the player stays; a second back or escape closes the player.
+`/player`, a see-through modal (`transparentModal`) above the tabs that slides up, opened from the mini player. A downward drag from the header, or from the column at its top, closes it; a short one returns without a bounce. Close pops, or replaces with `/`. Under reduce motion the route fades in and out and the drag does not move the player. With the sheet open, Android back and the VoiceOver escape close the sheet first, with its reverse motion, and the player stays; a second back or escape closes the player.
 
 An artist or an album of Related closes the player and pushes `/artist/[id]` or `/album/[id]` in the current tab. Go to artist, Go to album and Ask about this song of the track menu close the player too; the first two push the same routes, the last opens the AI chat (`ai-chat.md`) with that track.
 
@@ -121,6 +121,8 @@ An artist or an album of Related closes the player and pushes `/artist/[id]` or 
 Unavailable tracks, on a device: a track the resolver marks as unavailable skipping audibly to the next one, with the player open and closed, and still dimmed after an app kill and relaunch; no visible flash of the failed state while it skips.
 
 Issue 184, on iOS and Android: "Playing from" pressable for a playlist and for an unsaved AI playlist, closing the player and landing in the current tab, and reading as a button in VoiceOver and TalkBack.
+
+Issue 214, on an iPhone and an Android phone: the sheet opened and closed by drag and by press without passing its rest position, and a short drag of the sheet and of the player returning without a bounce.
 
 Opening the chat from the player's track menu on a device (the player closing, then the chat rising): see `track-menu.md`, Checked by hand.
 
@@ -136,3 +138,7 @@ playback continuing in the background; the iOS 26+ bottom accessory (the mini pl
 The three vertical dots on the header's more button on Android (ADR 027); the "Playing from" title centered on the screen on iOS (system menu, in Expo Go) and Android, the more button 48 wide.
 
 Covers (ADR 029): the player cover loads at high priority; a skip blanks the cover in the player, the sheet and the mini player with no stale cover, and the player's next cover draws at once (prefetched): on Android it fades in, on iOS it has no transition.
+
+Issue 214, on an Android phone: opening the player (after a tap on a track, while playing, while paused) draws the seek bar's fill and thumb at the current position from the first frame, with no jump from the left edge; a press and a drag still seek where the finger is.
+
+Issue 216, on an Android phone: `stream.resolved` logs `audio/webm` and its bitrate; the track is heard, the duration is right, seeks forward and backward land, and the track ends at its real end and moves to the next one.

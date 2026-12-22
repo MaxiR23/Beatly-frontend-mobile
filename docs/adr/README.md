@@ -50,6 +50,7 @@ record described.
 - `027-android-variants-follow-material-3.md` lists, as item 11, "A Material 3 navigation bar with the mini player resting on it". Since `035-android-docked-tab-bar-instead-of-material-3-navigation-bar.md` (issue #162) Android draws a docked bar in the style of the player sheet's tabs instead: no pill indicator, no surface of its own, a fade into the base surface, icon and name per tab, the mini player inside the same block.
 - `021-stream-resolution-in-the-client-behind-a-config-port.md` says the resolver is the one caller of the `http` port besides the HTTP client. Since 038 the AI key service is a third caller, for the AI provider's key check; since 039 it checks the chosen one of three AIs.
 - `021-stream-resolution-in-the-client-behind-a-config-port.md` says the resolver returns the chosen format's URL on both platforms. Since 041, iOS plays the audio playlist of the answer's HLS master when there is one; the format is still chosen, for its duration and as the URL when there is no master.
+- `021-stream-resolution-in-the-client-behind-a-config-port.md` says Android takes `audio/mp4`, then `audio/webm`. Since 045 it takes `audio/webm` first and `audio/mp4` as the fallback.
 - `007-supabase-for-auth-only-session-in-secure-store.md` says every other byte goes through the backend API. Since 038 the AI key check goes from the phone straight to the AI provider's fixed host with the user's own key.
 - `011-no-secrets-in-code-and-provider-never-named.md` (as corrected by 021) says the client talks to the Beatly API, Supabase auth and the external provider. Since 038 it also calls the AI provider's fixed host; the AI provider is named and the external provider rule stands.
 - `011-no-secrets-in-code-and-provider-never-named.md` says that
@@ -144,6 +145,9 @@ commitlint`, read-only git (`fetch`, `diff`, `status`, `log`,
   made stable; the rest of 017, as corrected above by 027, stands.
 - `017-native-tabs-and-glass-surfaces.md` draws "every floating surface (the bar, the sheet)" with `GlassSurface`, and `027-android-variants-follow-material-3.md` says iOS keeps what it draws. Since `031-window-insets-from-a-root-context.md` (issue #144) the iOS `Sheet` is no longer floating: it is attached to the bottom and side edges like the system sheet, still drawn with `GlassSurface`.
 - `011-no-secrets-in-code-and-provider-never-named.md` says the environment holds exactly three values and that all of them end up in the bundle. Since issue #172 the env also holds `APPLE_TEAM_ID`, the one build-time value without the `EXPO_PUBLIC_` prefix: the public Apple Team ID that `app.config.ts` copies to `ios.appleTeamId` for local iOS signing. It is not inlined into the JS bundle but lands in the app config embedded in the native build; it is public, not a secret, and not versioned. `.env.example` lists it. The rest of 011 stands. (011 lists three values; the stream config of 021 already made it six.)
+
+- `027-android-variants-follow-material-3.md` puts the ripple instead of opacity on press across the pressable components on Android. Since 044, the rows and cards of songs, albums, playlists and artists fade lightly on both platforms instead.
+- `008-design-tokens-and-single-dark-theme.md` lists "durations and one spring" among the tokens. Since issue 214 there are two springs: `motion.spring` and `motion.springSettle`, the critically damped one of surfaces that must reach rest without passing it.
 
 ## Files
 
@@ -261,3 +265,9 @@ commitlint`, read-only git (`fetch`, `diff`, `status`, `log`,
   reach the store and the queue, and why the color behind an AI cover is
   computed on the client.
 - `043-android-dock-eased-fade-behind-the-mini-player.md` — why the Android docked bar's fade runs behind the status strip and the mini player down to the tab row on an eased curve, why the Android mini player casts the lighter shadow, and why its tint sits under a dark filter.
+- `044-soft-press-on-content.md` — why the rows and cards of songs, albums,
+  playlists and artists fade lightly on both platforms, from a token of their
+  own, instead of the press of the controls.
+- `045-android-prefers-opus-audio.md` — why Android plays the Opus format
+  first and AAC only as the fallback, whatever their bitrates, and why
+  iOS does not change.

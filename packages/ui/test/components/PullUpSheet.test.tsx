@@ -7,7 +7,7 @@
 //
 // What is covered:
 // - the handle as a labelled button, the press and the drag up opening, the header and body drags closing (the body only at its top)
-// - the dim and the recede following the sheet's position, the springs of opening and closing, no animation on mount
+// - the dim and the recede following the sheet's position, motion.springSettle on opening, closing and a short drag of the handle, header or body, no animation on mount
 // - the closed panel and the open content hidden from accessibility, the double bounce once, the wash only with a color (the base surface without one), the dominant color at the color.gradient.detailHero stops on iOS and Android over the panel's full height, transparent only at its bottom edge, fading in over motion.duration.base when the color arrives and at once under reduce motion, the handle bar's size and color on iOS and on Android
 // - reduce motion (fades instead of movement and scale, no bounce, a bounce under way stopped when it turns on), a live change of it while open leaving the panel and the dim drawn
 // - onDragStart on a handle drag, onClosed when the close animation finishes and not when it is cut, or when a cancelled handle drag settles back and not when it commits
@@ -196,21 +196,44 @@ describe("PullUpSheet", () => {
     const { rerender } = await setup();
     expect(spring).not.toHaveBeenCalled();
     await rerender({ open: true });
-    expect(spring).toHaveBeenLastCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        toValue: 0,
-        damping: motion.spring.damping,
-        stiffness: motion.spring.stiffness,
-        useNativeDriver: true,
-      }),
-    );
     await rerender({ open: false });
-    expect(spring).toHaveBeenLastCalledWith(
-      expect.anything(),
-      expect.objectContaining({ toValue: height }),
+    const configs = spring.mock.calls.map(([, config]) => config);
+    expect(configs).toEqual(
+      [0, height].map((toValue) =>
+        expect.objectContaining({
+          toValue,
+          damping: motion.springSettle.damping,
+          stiffness: motion.springSettle.stiffness,
+          useNativeDriver: true,
+        }),
+      ),
     );
+    configs.forEach((config) => {
+      expect(config).not.toHaveProperty("velocity");
+      expect(config).not.toHaveProperty("mass");
+    });
   });
+
+  it.each([
+    { from: "handle", open: false, delta: -100, rest: height },
+    { from: "header", open: true, delta: 100, rest: 0 },
+    { from: "body", open: true, delta: 100, rest: 0 },
+  ])(
+    "returns with motion.springSettle from a short drag on the $from",
+    async ({ from, open, delta, rest }) => {
+      await setup({ open });
+      await drag(`sheet-${from}-drag`, delta, true);
+      expect(spring).toHaveBeenCalledTimes(1);
+      expect(spring).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          toValue: rest,
+          damping: motion.springSettle.damping,
+          stiffness: motion.springSettle.stiffness,
+        }),
+      );
+    },
+  );
 
   it("closes on a header drag down past the distance share", async () => {
     const { onClose } = await setup({ open: true });

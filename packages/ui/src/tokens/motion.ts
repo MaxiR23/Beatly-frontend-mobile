@@ -1,4 +1,4 @@
-// INFO: motion tokens: the duration scale, the easing of a surface entering and leaving the screen, the one spring used app-wide, the opacity a pressed control drops to, the scale a paused player cover drops to, the scale the player drops to behind the open sheet, the scale a control enters from, the detail play button's fade, shrink and scale-in durations, the now playing bars' fall, loop periods and static heights, the points the sheet handle rises in each bounce of its nudge, the thresholds of the vertical drag (the player's close, the sheet's open and close), the speed and rest of a scrolling title, the edge zone and speed of a reorder list's auto-scroll, the scroll each detail header layer takes to fade, the scale the hero cover shrinks to, the share of a fade the top bar leads by, the AI chat's words (and the longest their entrance takes), bubble growth, sent text, send button, card halo and leave, the AI working line's spinner, phrases and shine, the track menu's AI row first-time animation, the detail entry cascade's duration, stagger, offset, first row step and post-navigation delay, how long a brief notice stays, how long each onboarding phrase stays, the logo's lowest bar scale and each bar's period, and how long a picture loaded from the network fades in, and the AI history's row collapse, pinned row arrival, pin pop, title flash, undo window, snackbar entrance, drawn check, save spinner delay and selection bar.
+// INFO: motion tokens: the duration scale, the easing of a surface entering and leaving the screen, the spring used app-wide, the critically damped one of a surface that must not pass its rest position, the opacity a pressed control drops to and the lighter one pressed content drops to, the scale a paused player cover drops to, the scale the player drops to behind the open sheet, the scale a control enters from, the detail play button's fade, shrink and scale-in durations, the now playing bars' fall, loop periods and static heights, the points the sheet handle rises in each bounce of its nudge, the thresholds of the vertical drag (the player's close, the sheet's open and close), the speed and rest of a scrolling title, the edge zone and speed of a reorder list's auto-scroll, the scroll each detail header layer takes to fade, the scale the hero cover shrinks to, the share of a fade the top bar leads by, the AI chat's words (and the longest their entrance takes), bubble growth, sent text, send button, card halo and leave, the AI working line's spinner, phrases and shine, the track menu's AI row first-time animation, the detail entry cascade's duration, stagger, offset, first row step and post-navigation delay, how long a brief notice stays, how long each onboarding phrase stays, the logo's lowest bar scale and each bar's period, and how long a picture loaded from the network fades in, and the AI history's row collapse, pinned row arrival, pin pop, title flash, undo window, snackbar entrance, drawn check, save spinner delay and selection bar.
 export const motion = {
   duration: {
     fast: 150,
@@ -21,7 +21,14 @@ export const motion = {
     damping: 18,
     stiffness: 180,
   },
+  // The spring of a surface that must reach rest without passing it (the player's sheet, the player's drag released early): critically damped, damping at least 2 x sqrt(stiffness).
+  springSettle: {
+    damping: 27,
+    stiffness: 180,
+  },
   pressOpacity: 0.7,
+  // A pressed row or card of a song, an album, a playlist or an artist.
+  pressOpacitySoft: 0.88,
   // Scale the player cover drops to while paused.
   pausedScale: 0.9,
   // Scale the player drops to behind the open sheet.

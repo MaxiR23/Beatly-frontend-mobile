@@ -88,7 +88,7 @@ export function AiPlaylistCard({
       </View>
     </>
   );
-  const press = pressFeedback();
+  const press = pressFeedback({ soft: true });
   return (
     <View style={styles.block}>
       <Text>{intro}</Text>

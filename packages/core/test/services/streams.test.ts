@@ -12,6 +12,7 @@
 // - the chosen format's duration in seconds, absent when the answer has none or a malformed one
 // - the locale fields; the stored identifier sent on every request and the one the endpoint returns kept; one retry with a fresh identifier or none, never a second; a store that cannot be read or written
 // - the per-platform container table, the bitrate choice and fallback, never by response order or format number
+// - the container and bitrate of the chosen format in the log
 // - the audio playlist of the HLS master on iOS, the master itself when it cannot be read (status, network, timeout, no audio), the direct url on Android
 // - the audio group of the highest-bandwidth variant, its default or first rendition, relative and absolute URIs, no audio
 // - Not applicable: ok:false reasons and the cursor case, because the endpoint is not the Beatly API and is not paginated
@@ -183,6 +184,28 @@ describe("createStreamResolver", () => {
       kind: "resolved",
       url: "test://audio/mp4-high",
       durationSeconds: 136.906,
+    });
+  });
+
+  it("resolves the webm on Android with its duration and logs its container and bitrate", async () => {
+    const { resolver, log } = setup(
+      () => answer([mp4High, { ...webmHigh, approxDurationMs: "136906" }]),
+      { platform: "android" },
+    );
+    expect(await resolver.resolve("t1")).toEqual({
+      kind: "resolved",
+      url: "test://audio/webm-high",
+      durationSeconds: 136.906,
+    });
+    expect(log.entries).toContainEqual({
+      level: "debug",
+      message: "stream.resolved",
+      fields: {
+        platform: "android",
+        mimeType: 'audio/webm; codecs="y"',
+        bitrate: 160000,
+        durationSeconds: 136.906,
+      },
     });
   });
 
@@ -602,15 +625,29 @@ describe("chooseStreamFormat", () => {
     });
   });
 
-  it("prefers mp4 on Android over a higher-bitrate webm", () => {
-    expect(chooseStreamFormat([webmHigh, mp4Low], "android")).toMatchObject({
-      url: "test://audio/mp4-low",
+  it("prefers webm on Android over a higher-bitrate mp4", () => {
+    expect(chooseStreamFormat([mp4High, webmLow], "android")).toMatchObject({
+      url: "test://audio/webm-low",
     });
   });
 
-  it("falls back to the highest-bitrate webm on Android when there is no mp4", () => {
-    expect(chooseStreamFormat([webmLow, webmHigh], "android")).toMatchObject({
+  it("falls back to the highest-bitrate mp4 on Android when there is no webm", () => {
+    expect(chooseStreamFormat([mp4Low, mp4High], "android")).toMatchObject({
+      url: "test://audio/mp4-high",
+    });
+  });
+
+  it("picks the highest-bitrate webm on Android when both containers are there", () => {
+    expect(chooseStreamFormat([webmLow, mp4High, webmHigh], "android")).toMatchObject({
       url: "test://audio/webm-high",
+    });
+  });
+
+  it("falls back to mp4 on Android when no webm has a url", () => {
+    const noUrl: StreamFormat = { mimeType: webmHigh.mimeType, bitrate: webmHigh.bitrate };
+    const emptyUrl: StreamFormat = { ...webmLow, url: "" };
+    expect(chooseStreamFormat([noUrl, emptyUrl, mp4Low], "android")).toMatchObject({
+      url: "test://audio/mp4-low",
     });
   });
 

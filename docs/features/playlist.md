@@ -107,14 +107,14 @@ the info block:
   fallback elsewhere. The back's native glass never fades (the back stays fixed); the top bar has no glass on any platform. On iOS the content under the top strip is blurred; Android has no blur.
 - Android: the solid fallback draws the buttons.
 - Android: the floating error notice is the Material 3 snackbar (inverse surface, extra-small corners, no glyph); iOS keeps the glass bar (ADR 027).
-- Android: the back buttons (floating, top bar, Edit tracks) draw an arrow and the more and options buttons three vertical dots (ADR 027); iOS keeps the chevron and the horizontal ellipsis.
+- Android: the back buttons (detail header, Edit tracks) draw an arrow and the more and options buttons three vertical dots (ADR 027); iOS keeps the chevron and the horizontal ellipsis.
 - Edit tracks: iOS with the `ExpoUI` module draws `NativeEditList` (the system list); Android
   and an iOS build without the module draw `ReorderList`.
-- Android: the collapsed top bar is the Material 3 small top app bar: the back, then the title from the start on one line with an ellipsis, running to the end padding (the screen passes no bar action); iOS keeps the title centered in the strip (ADR 027).
+- Android: the collapsed top bar is the Material 3 small top app bar: the floating back, then the title from the start on one line with an ellipsis, running to the end padding (the screen passes no bar action); iOS keeps the title centered in the strip (ADR 027).
 
 ## States
 
-The floating back button is drawn in every state; with data, on Android it fades out on scroll and the top bar's back takes over; on iOS it stays fixed over the top bar.
+The floating back button is drawn in every state; with data it stays fixed over the top bar on both platforms; on Android its circle fades as the bar arrives.
 
 | State                         | What is drawn                                                                                                                                                                           | i18n keys                                                                                                                                                                                                                                                                                     |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -224,13 +224,13 @@ Home; real covers, the backend's color wash (and its fade when a pending color a
 and the brand mark at `layout.creatorMark`; swipe-back per tab and the native tab
 bar on iOS 26+; and the album screen scrolled to its carousels after its list moved
 to a `FlatList`; the next-page skeleton rows on a real own or liked playlist of more than 50 tracks with a slow network, and the next page asked for early enough that a normal scroll rarely reaches them.
-Also: the header collapse on scroll (the cover shrinking and fading, then the floating buttons, the title and the top bar, in that order, without dropped frames on iOS and Android); on iOS the floating back staying fixed and tappable at every scroll position, the title never under it, and the strip's fade ending with no edge under the back, and the bar and the strip at full color while the hero wash starts at `color.gradient.detailHero` intensity (0.70), so the top of the wash is lighter than the strip and the bar by design (matching them is out of scope), and the strip's transparent bottom catching taps over the first visible row (album, playlist); TalkBack focus moving from the floating buttons to the top bar after a scroll, and VoiceOver reaching the fixed back and the bar's title once collapsed; the bar title's legibility over bright dominant colors and the bar at full color.
+Also: the header collapse on scroll (the cover shrinking and fading, then the floating buttons, the title and the top bar, in that order, without dropped frames on iOS and Android); on iOS the floating back staying fixed and tappable at every scroll position, the title never under it, and the strip's fade ending with no edge under the back, and the bar and the strip at full color while the hero wash starts at `color.gradient.detailHero` intensity (0.70), so the top of the wash is lighter than the strip and the bar by design (matching them is out of scope), and the strip's transparent bottom catching taps over the first visible row (album, playlist); TalkBack reading each floating button once at every scroll position and the bar's title once collapsed, and VoiceOver reaching the fixed back and the bar's title once collapsed; the bar title's legibility over bright dominant colors and the bar at full color.
 
 Also: the entry cascade on iOS and Android: its order, the 300 ms and 60 ms feel, the start after the push with cached data (back and reopen) and at once after the skeleton, no animation on rows of a later page, the floating buttons visible from the first frame with the native glass on iOS 26+, nothing moving under reduce motion, the header collapse unchanged after it.
 
 Also: the iOS strip blur: absent at the top, fading in with the strip and following the scroll with no flicker or dark flash, full at the top and gone at the strip's bottom edge with no visible border or cut, about 4 points (tune `blur.detailStrip`), no change under reduce motion other than the strip's own, the floating back and the title above it unchanged, a development build rebuilt after the install.
 
-The arrow and the three vertical dots on Android (floating, top bar, options, Edit tracks), and the chevron and horizontal ellipsis unchanged on iOS (ADR 027). The snackbar on Android for a failed delete or edit.
+The arrow and the three vertical dots on Android (detail header, options, Edit tracks), and the chevron and horizontal ellipsis unchanged on iOS (ADR 027). The snackbar on Android for a failed delete or edit.
 
 The collapsed bar on Android: the title starting right after the back arrow, a long title ending in an ellipsis at the end padding, and the title unchanged (centered) on iOS (ADR 027).
 

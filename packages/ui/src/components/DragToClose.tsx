@@ -1,7 +1,8 @@
-// INFO: a container a downward drag moves and closes, over VerticalDrag: it takes a mostly vertical downward drag past motion.dragToClose.slop while enabled, follows the finger down, springs back with the one spring below the threshold and calls onClose past it or on a fast flick; under reduce motion it does not move; the assistive escape closes too.
+// INFO: a container a downward drag moves and closes, over VerticalDrag: it takes a mostly vertical downward drag past motion.dragToClose.slop while enabled, follows the finger down, returns with motion.springSettle, without passing its place, below the threshold and calls onClose past it or on a fast flick; under reduce motion it does not move; the assistive escape closes too.
 import { useState, type ReactNode } from "react";
 import { Animated, StyleSheet } from "react-native";
 
+import { motion } from "../tokens/motion.ts";
 import { VerticalDrag } from "./VerticalDrag.tsx";
 
 interface DragToCloseProps {
@@ -28,6 +29,7 @@ export function DragToClose({
       rest={0}
       enabled={enabled && !closed}
       reduceMotion={reduceMotion}
+      spring={motion.springSettle}
       onCommit={() => {
         setClosed(true);
         onClose();

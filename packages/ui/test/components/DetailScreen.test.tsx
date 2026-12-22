@@ -14,18 +14,18 @@
 // - the hero title in typography.title
 // - the cover and image heroes at high priority, the rows' covers at normal
 // - the image hero: full width at the hero image ratio, the title over it in typography.display, the fade, the placeholder without an image, no centered cover or wash
-// - the bar's title from the start on Android (textAlign left, one line with the default tail ellipsis, back, title, more in that order, no trailing spacer without a more) and centered on iOS with and without a more
-// - the back and more glyphs of each platform on the floating buttons and the top bar
+// - the bar's title from the start on Android (textAlign left, one line with the default tail ellipsis, back slot, title, trailing slot in that order, no trailing slot without a more or toggle) and centered on iOS with and without a more
+// - the back and more glyphs of each platform: once each on Android, plus the bar's more on iOS
 // - the floating back button, the more button only when given, the neutral wash and the gradient wash, the hero wash fading in over motion.duration.base when its color arrives after the body is ready
 // - the hero wash: the detailHero stops as the shape times the intensity, the dominant color at those stops on iOS and Android, the layer reaching layout.heroWashExtension below the hero inside the list, before the title and the children
-// - the collapse: one Animated.event on the native driver, the cover's shrink and fade, the order of the fades on both heroes, ranges from the measured heights, the touches handed from the floating buttons to the top bar and back, the bar's geometry and fill, no cover scale under reduce motion, static until measured, the other bodies unchanged, the reset when the ready body leaves
+// - the collapse: one Animated.event on the native driver, the cover's shrink and fade, the order of the fades on both heroes, ranges from the measured heights, one back and one more touchable and announced in every phase with only their circles fading, the bar's geometry and fill, no cover scale under reduce motion, static until measured, the other bodies unchanged, the reset when the ready body leaves
 //
 // - the entry cascade: five steps (hero, title, children, the first motion.detailCascade.firstRows rows, the later rows) in that order with the motion.detailCascade tokens on the native driver, opacity and translateY only, at once from loading and after navigationDelay when ready at mount, once per mount, late rows at rest, the slot after the rows in the later rows step under exactly one cascade wrapper and at rest when it arrives late, reduce motion at mount and turning on mid-way, unmount stopping it, the floating buttons never under a cascade wrapper on iOS and Android, no wrapper in the other bodies, the collapse's layers untouched by it
 //
 // - the iOS blur under the strip: absent before the measure, on Android and in the other bodies; mounted once measured whatever the phase, invisible at the top (mask opacity 0), between the list and the strip, at the strip's box, out of touches; the token's intensity and tint; masked by the blurMask stops on the base surface; the mask's opacity the strip's at every offset, also under reduce motion; no opacity on any parent of the blur
 // - the collapse cases run on Android; on iOS: the floating back fixed, opaque, touchable and announced in every phase and drawn above the bar, the strip's height from the back's tokens plus spacing.sm, no background, its wash stops from the color or the base surface and its shade stops, both from the tokens and transparent at the bottom edge, the title between two control-height slots at the back's vertical center, the mores handed over by the phase, the other bodies
 //
-// - the trailing toggle: drawn only when given, outlined and filled with its label and selected state, the tap calling onPress with a pop from motion.enterScale back to full size with the one spring on the native driver (none under reduce motion), ignoring presses while disabled, the star glyph; pinned and opaque on iOS with the bar's spacer in its slot, fading with the floating buttons and drawn as the top bar's trailing action after the title on Android
+// - the trailing toggle: drawn only when given, outlined and filled with its label and selected state, the tap calling onPress with a pop from motion.enterScale back to full size with the one spring on the native driver (none under reduce motion), ignoring presses while disabled, the star glyph; pinned and opaque on iOS with the bar's spacer in its slot, one button with only its circle fading and a slot in the bar on Android
 //
 // Run with: pnpm --filter @beatly/ui test -- DetailScreen
 //
@@ -182,8 +182,8 @@ describe("DetailScreen", () => {
         Platform.OS = platform;
         await draw(ready(), { more: { label: "More", onPress: () => undefined } });
         const android = platform === "android";
-        expect(glyphCount("arrow-left")).toBe(android ? 2 : 0);
-        expect(glyphCount("ellipsis-vertical")).toBe(android ? 2 : 0);
+        expect(glyphCount("arrow-left")).toBe(android ? 1 : 0);
+        expect(glyphCount("ellipsis-vertical")).toBe(android ? 1 : 0);
         expect(glyphCount("chevron-left")).toBe(android ? 0 : 1);
         expect(glyphCount("ellipsis")).toBe(android ? 0 : 2);
       },
@@ -783,7 +783,6 @@ describe("DetailScreen", () => {
       const { scrollEvent } = await setup(ready());
       const r = ranges("cover");
       const snapshot = (): unknown[] => [
-        screen.getByTestId("detail-buttons", hidden).props.pointerEvents,
         screen.getByTestId("detail-top-bar", hidden).props.pointerEvents,
         screen.getByTestId("detail-top-bar", hidden).props.accessibilityElementsHidden,
       ];
@@ -791,7 +790,7 @@ describe("DetailScreen", () => {
       for (let i = 0; i < 20; i++) await scrollEvent(Math.min(i, r.buttons[1] - 1));
       expect(snapshot()).toEqual(before);
       await scrollEvent(r.bar[0]);
-      expect(snapshot()).toEqual(["none", "auto", false]);
+      expect(snapshot()).toEqual(["auto", false]);
     });
 
     it("shrinks the cover to coverScale and fades it over its range", async () => {
@@ -817,11 +816,11 @@ describe("DetailScreen", () => {
       const { scrollTo } = await setup(ready());
       const r = ranges("cover");
       await scrollTo(mid(r.buttons));
-      expect(opacityOf("detail-buttons")).toBeCloseTo(0.5);
+      expect(opacityOf("detail-floating-back-circle")).toBeCloseTo(0.5);
       expect(opacityOf("detail-title")).toBe(1);
       expect(opacityOf("detail-top-bar")).toBe(0);
       await scrollTo(mid(r.title));
-      expect(opacityOf("detail-buttons")).toBe(0);
+      expect(opacityOf("detail-floating-back-circle")).toBe(0);
       expect(opacityOf("detail-title")).toBeCloseTo(0.5);
       await scrollTo(mid(r.bar));
       expect(opacityOf("detail-title")).toBe(0);
@@ -835,10 +834,10 @@ describe("DetailScreen", () => {
       const r = ranges("image", HERO, null);
       expect(screen.queryByTestId("detail-hero-cover")).toBeNull();
       await scrollTo(mid(r.buttons));
-      expect(opacityOf("detail-buttons")).toBeCloseTo(0.5);
+      expect(opacityOf("detail-floating-back-circle")).toBeCloseTo(0.5);
       expect(opacityOf("detail-hero-title")).toBe(1);
       await scrollTo(mid(r.title));
-      expect(opacityOf("detail-buttons")).toBe(0);
+      expect(opacityOf("detail-floating-back-circle")).toBe(0);
       expect(opacityOf("detail-hero-title")).toBeCloseTo(0.5);
       await scrollTo(r.bar[1]);
       expect(opacityOf("detail-hero-title")).toBe(0);
@@ -853,55 +852,61 @@ describe("DetailScreen", () => {
       expect(opacityOf("detail-title")).toBeCloseTo(0.5);
     });
 
-    it("hands the touches from the floating buttons to the bar and back", async () => {
+    it("keeps one back and one more, touchable and announced, in every phase", async () => {
       const onBack = jest.fn();
       const onMore = jest.fn();
-      const { scrollEvent } = await setup(ready(), {
+      const { scrollTo, scrollEvent } = await setup(ready(), {
         onBack,
         more: { label: "More", onPress: onMore },
       });
       const r = ranges("cover");
-      const floating = () => screen.getByTestId("detail-buttons", hidden);
-      const bar = () => screen.getByTestId("detail-top-bar", hidden);
-      const press = async (root: ReturnType<typeof floating>, name: string) =>
-        fireEvent.press(within(root).getByRole("button", { name, ...hidden }));
-
-      await scrollEvent(0);
-      expect(floating().props.accessibilityElementsHidden).toBe(false);
-      expect(bar().props.accessibilityElementsHidden).toBe(true);
-      expect(floating().props.pointerEvents).toBe("box-none");
-      await press(floating(), "Back");
-      expect(onBack).toHaveBeenCalledTimes(1);
-
-      await scrollEvent(r.buttons[1]);
-      if (r.buttons[1] < r.bar[0]) {
-        expect(floating().props.pointerEvents).toBe("none");
-        expect(bar().props.pointerEvents).toBe("none");
-        expect(floating().props.accessibilityElementsHidden).toBe(true);
-        expect(bar().props.accessibilityElementsHidden).toBe(true);
+      const offsets = [0, mid(r.buttons), r.buttons[1], r.bar[0] + 5, r.bar[1] + 100, 0];
+      for (const y of offsets) {
+        await scrollTo(y);
+        await scrollEvent(y);
+        const buttons = screen.getByTestId("detail-buttons", hidden);
+        expect(buttons.props.pointerEvents).toBe("box-none");
+        expect(buttons.props.accessibilityElementsHidden).toBeUndefined();
+        expect(flatStyle(buttons.props.style as ViewStyle).opacity).toBeUndefined();
+        for (const name of ["Back", "More"]) {
+          const found = screen.getAllByRole("button", { name, ...hidden });
+          expect(found).toHaveLength(1);
+          await fireEvent.press(found[0] ?? fail());
+        }
       }
-
-      await scrollEvent(r.bar[0] + 5);
-      expect(bar().props.pointerEvents).toBe("auto");
-      expect(bar().props.accessibilityElementsHidden).toBe(false);
-      expect(floating().props.pointerEvents).toBe("none");
-      expect(floating().props.accessibilityElementsHidden).toBe(true);
-      await press(bar(), "Back");
-      await press(bar(), "More");
-      expect(onBack).toHaveBeenCalledTimes(2);
-      expect(onMore).toHaveBeenCalledTimes(1);
-
-      await scrollEvent(0);
-      expect(floating().props.pointerEvents).toBe("box-none");
-      expect(bar().props.pointerEvents).toBe("none");
+      expect(onBack).toHaveBeenCalledTimes(offsets.length);
+      expect(onMore).toHaveBeenCalledTimes(offsets.length);
     });
 
-    it("draws the bar from the top edge to topInset plus controlHeight", async () => {
+    it("fades only the circles, never a button, and draws the buttons above the bar", async () => {
+      const { scrollTo } = await setup(ready(), {
+        more: { label: "More", onPress: () => undefined },
+      });
+      await scrollTo(ranges("cover").bar[1]);
+      expect(opacityOf("detail-floating-back-circle")).toBe(0);
+      expect(opacityOf("detail-floating-more-circle")).toBe(0);
+      for (const name of ["Back", "More"]) {
+        let node = screen.getByRole("button", { name }).parent;
+        while (node) {
+          const style = node.props.style as ViewStyle | undefined;
+          expect(style ? flatStyle(style).opacity : undefined).not.toBe(0);
+          node = node.parent;
+        }
+      }
+      const order = find(screen.toJSON(), (node) => typeof node.props.testID === "string").map(
+        (node) => node.props.testID,
+      );
+      expect(order.indexOf("detail-top-bar")).toBeLessThan(order.indexOf("detail-buttons"));
+    });
+
+    it("draws the bar from the top edge to spacing.xs past the back, the row at the back's center", async () => {
       await setup(ready(), { topInset: 20 }, { hero: HERO, title: TITLE });
       const bar = screen.getByTestId("detail-top-bar", hidden);
       const style = flatStyle(bar.props.style as ViewStyle);
-      expect(style.height).toBe(20 + layout.controlHeight);
-      expect(style.paddingTop).toBe(20);
+      expect(style.height).toBe(20 + spacing.xs + layout.controlHeight + spacing.xs);
+      expect(style.paddingTop).toBe(
+        flatStyle(screen.getByTestId("detail-buttons", hidden).props.style as ViewStyle).top,
+      );
       expect(style.top).toBe(0);
       const title = within(bar).getByText("Album title", hidden);
       expect(title.props.numberOfLines).toBe(1);
@@ -943,7 +948,7 @@ describe("DetailScreen", () => {
       expect(style.transform).toBeUndefined();
       expect(style.opacity).toBe(0);
       await scrollTo(mid(r.buttons));
-      expect(opacityOf("detail-buttons")).toBeCloseTo(0.5);
+      expect(opacityOf("detail-floating-back-circle")).toBeCloseTo(0.5);
       await scrollTo(r.bar[1]);
       expect(opacityOf("detail-top-bar")).toBe(1);
     });
@@ -954,7 +959,7 @@ describe("DetailScreen", () => {
       await scrollEvent(1000);
       const buttons = screen.getByTestId("detail-buttons", hidden);
       expect(buttons.props.pointerEvents).toBe("box-none");
-      expect(flatStyle(buttons.props.style as ViewStyle).opacity).toBeUndefined();
+      expect(opacityOf("detail-floating-back-circle")).toBeUndefined();
       expect(screen.getByTestId("detail-top-bar", hidden).props.pointerEvents).toBe("none");
       expect(opacityOf("detail-top-bar")).toBe(0);
     });
@@ -999,22 +1004,18 @@ describe("DetailScreen", () => {
       await view.rerender(element(error, { onBack }));
       await fireEvent.press(screen.getByRole("button", { name: "Back" }));
       expect(onBack).toHaveBeenCalledTimes(1);
-      expect(screen.getByTestId("detail-buttons", hidden).props.accessibilityElementsHidden).toBe(
-        false,
-      );
       await view.rerender(element(ready(), { onBack }));
       expect(
         flatStyle(screen.getByTestId("detail-hero-cover").props.style as ViewStyle | null),
       ).toEqual({});
     });
 
-    it("draws the bar's own back and no gradient on Android", async () => {
+    it("draws no button of its own in the bar and no gradient on Android", async () => {
       await setup(ready("#336699"), { more: { label: "More", onPress: () => undefined } });
       const bar = screen.getByTestId("detail-top-bar", hidden);
-      expect(within(bar).getByRole("button", { name: "Back", ...hidden })).toBeTruthy();
+      expect(within(bar).queryByRole("button", hidden)).toBeNull();
       expect(screen.queryByTestId("detail-top-bar-wash", hidden)).toBeNull();
       expect(screen.queryByTestId("detail-top-bar-shade", hidden)).toBeNull();
-      expect(screen.queryByTestId("detail-top-bar-back-slot", hidden)).toBeNull();
       expect(screen.queryByTestId("detail-floating-more", hidden)).toBeNull();
       expect(flatStyle(bar.props.style as ViewStyle).backgroundColor).toBe(color.surface.base);
       expect(within(bar).getByTestId("detail-top-bar-color", hidden)).toBeTruthy();
@@ -1033,7 +1034,7 @@ describe("DetailScreen", () => {
               : "spacer",
         );
 
-    it("draws the bar's title from the start after the back, on one line, with the more at the end on Android", async () => {
+    it("draws the bar's title from the start after the back, on one line, with the more's slot at the end on Android", async () => {
       await setup(ready(), { more: { label: "More", onPress: () => undefined } });
       const bar = screen.getByTestId("detail-top-bar", hidden);
       const title = within(bar).getByText("Album title", hidden);
@@ -1042,12 +1043,16 @@ describe("DetailScreen", () => {
       expect(title.props.ellipsizeMode).toBeUndefined();
       const container = screen.getByTestId("detail-top-bar-title", hidden);
       expect(flatStyle(container.props.style as ViewStyle).flex).toBe(1);
-      expect(rowKinds()).toEqual(["Back", "detail-top-bar-title", "More"]);
+      expect(rowKinds()).toEqual([
+        "detail-top-bar-back-slot",
+        "detail-top-bar-title",
+        "detail-top-bar-trailing-slot",
+      ]);
     });
 
     it("draws no trailing spacer after the title without a more on Android", async () => {
       await setup(ready());
-      expect(rowKinds()).toEqual(["Back", "detail-top-bar-title"]);
+      expect(rowKinds()).toEqual(["detail-top-bar-back-slot", "detail-top-bar-title"]);
     });
 
     it("draws no blur on Android in any phase", async () => {
@@ -1086,8 +1091,7 @@ describe("DetailScreen", () => {
           const buttons = screen.getByTestId("detail-buttons", hidden);
           expect(styleOf("detail-buttons").opacity).toBeUndefined();
           expect(buttons.props.pointerEvents).toBe("box-none");
-          expect(buttons.props.accessibilityElementsHidden).toBe(false);
-          expect(buttons.props.importantForAccessibility).toBe("auto");
+          expect(buttons.props.accessibilityElementsHidden).toBeUndefined();
           const back = screen.getAllByRole("button", { name: "Back" });
           expect(back).toHaveLength(1);
           await fireEvent.press(back[0] ?? fail());
@@ -1457,7 +1461,7 @@ describe("DetailScreen", () => {
           expect(screen.queryByTestId("detail-top-bar", hidden)).toBeNull();
           const buttons = screen.getByTestId("detail-buttons", hidden);
           expect(buttons.props.pointerEvents).toBe("box-none");
-          expect(buttons.props.accessibilityElementsHidden).toBe(false);
+          expect(buttons.props.accessibilityElementsHidden).toBeUndefined();
           expect(styleOf("detail-buttons").opacity).toBeUndefined();
           const more = screen.getByTestId("detail-floating-more", hidden);
           expect(more.props.pointerEvents).toBe("box-none");
@@ -1502,29 +1506,19 @@ describe("DetailScreen", () => {
         }
       });
 
-      it("fades the toggle with the floating buttons, hands the touches over by phase and draws it after the bar's title on Android", async () => {
+      it("keeps one toggle on Android, fading only its circle, with a slot in the bar", async () => {
         const { scrollTo, scrollEvent } = await setup(ready(), { toggle });
         const r = ranges("cover");
         await scrollTo(0);
-        expect(opacityOf("detail-buttons")).toBe(1);
-        await scrollEvent(0);
-        expect(screen.getByTestId("detail-buttons", hidden).props.pointerEvents).toBe("box-none");
-        expect(screen.getByTestId("detail-top-bar", hidden).props.pointerEvents).toBe("none");
+        expect(opacityOf("detail-floating-toggle-circle")).toBe(1);
         await scrollTo(mid(r.buttons));
-        expect(opacityOf("detail-buttons")).toBeGreaterThan(0);
-        expect(opacityOf("detail-buttons")).toBeLessThan(1);
-        await scrollTo(r.buttons[1]);
-        expect(opacityOf("detail-buttons")).toBe(0);
+        expect(opacityOf("detail-floating-toggle-circle")).toBeCloseTo(0.5);
+        await scrollTo(r.bar[1]);
         await scrollEvent(r.bar[1] + 100);
-        expect(screen.getByTestId("detail-buttons", hidden).props.pointerEvents).toBe("none");
-        expect(screen.getByTestId("detail-top-bar", hidden).props.pointerEvents).toBe("auto");
-        const row = screen.getByTestId("detail-top-bar-row", hidden);
-        const order = find(screen.toJSON(), (node) => node.props.testID === "detail-top-bar-row")[0]
-          ?.children;
-        expect(row).toBeTruthy();
-        const text = JSON.stringify(order);
-        expect(text.indexOf("Album title")).toBeGreaterThanOrEqual(0);
-        expect(text.indexOf("detail-top-bar-toggle")).toBeGreaterThan(text.indexOf("Album title"));
+        expect(opacityOf("detail-floating-toggle-circle")).toBe(0);
+        expect(screen.getAllByRole("button", { name: toggle.label, ...hidden })).toHaveLength(1);
+        expect(screen.getByTestId("detail-buttons", hidden).props.pointerEvents).toBe("box-none");
+        expect(screen.getByTestId("detail-top-bar-trailing-slot", hidden)).toBeTruthy();
       });
     });
   });
@@ -1848,7 +1842,7 @@ describe("DetailScreen trailing toggle", () => {
     for (const platform of ["ios", "android"] as const) {
       Platform.OS = platform;
       const view = await draw(ready(), { toggle: toggleOf({ selected: true }) });
-      expect(glyphCount("star")).toBe(platform === "android" ? 2 : 1);
+      expect(glyphCount("star")).toBe(1);
       await view.unmount();
     }
   });
