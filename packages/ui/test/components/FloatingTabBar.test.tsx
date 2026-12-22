@@ -13,9 +13,10 @@
 // - the accessory and the pill at the same width, the window width minus the gutter on each side; the tabs
 //   sharing it evenly at the control height; the accessory's xs gap
 // - on Android: the docked full-width block instead of the pill, icon and visible name per tab, the selected tab's
-//   role and tone, Home filled only when selected, the fade only above the tab row and the opaque base under the row and the inset, the accessory's side inset and
+//   role and tone, Home filled only when selected, the eased fade from the block's top to the tab row's top behind the status strip and the accessory, its stops, the opaque base under the row and the inset overlapping it by one border width, the accessory's side inset and
 //   gap, the block's height and the clearance from dockedTabBarHeight
-// - the status strip above the accessory in both bars (the pill's accessory width, the block's sides inside the fade), the heights and clearances that include it
+// - on Android: the shade under the accessory, its position and stops, taking no touches, drawn only with an accessory and never on iOS
+// - the status strip above the accessory in both bars (the pill's accessory width, the block's sides over the fade), the heights and clearances that include it
 //
 // Run with: pnpm --filter @beatly/ui test -- FloatingTabBar
 //
@@ -31,8 +32,10 @@ import {
   floatingTabBarClearance,
   floatingTabBarStackHeight,
 } from "../../src/components/FloatingTabBar.tsx";
+import { border } from "../../src/tokens/border.ts";
 import { color } from "../../src/tokens/color.ts";
 import { icon } from "../../src/tokens/icon.ts";
+import { radius } from "../../src/tokens/radius.ts";
 import { layout, spacing } from "../../src/tokens/spacing.ts";
 import { typography } from "../../src/tokens/typography.ts";
 import { flatStyle } from "../helpers/flatStyle.ts";
@@ -62,6 +65,19 @@ function glyphs(tree: unknown): JsonNode[] {
 afterEach(() => {
   Platform.OS = "ios";
 });
+
+// Collects, from the rendered tree, every node whose props include the given key.
+function nodesWithProp(tree: unknown, key: string): JsonNode[] {
+  const found: JsonNode[] = [];
+  const visit = (node: unknown) => {
+    if (Array.isArray(node)) node.forEach(visit);
+    if (!isJsonNode(node)) return;
+    if (key in node.props) found.push(node);
+    visit(node.children);
+  };
+  visit(tree);
+  return found;
+}
 
 // The testIDs of the rendered tree, in document order.
 function testIds(tree: unknown): string[] {
@@ -252,27 +268,57 @@ describe("Android docked bar", () => {
     expect(glyphs(screen.toJSON())[0]?.props.fill).toBe("none");
   });
 
-  it.each([false, true])(
-    "keeps the tab row and the inset on opaque base surface, the fade ending at the row's top (accessory %s)",
-    async (withAccessory) => {
+  it.each([
+    [false, false],
+    [true, false],
+    [false, true],
+    [true, true],
+  ])(
+    "fades from the block's top to the tab row's top (accessory %s, status %s)",
+    async (withAccessory, withStatus) => {
       await render(
         <FloatingTabBar
           tabs={makeTabs()}
           bottomInset={10}
           accessory={withAccessory ? <Text>mini</Text> : undefined}
+          status={withStatus ? <Text>offline</Text> : undefined}
         />,
       );
       const rowHeight = dockedTabBarHeight(0) - spacing.xl;
-      // The fade ends exactly where the tab row starts, above the row and the inset.
       const fade = flatStyle(screen.getByTestId("tab-dock-fade").props.style);
+      expect(fade.top).toBe(0);
       expect(fade.bottom).toBe(rowHeight + 10);
-      // The opaque base view covers the tab row and the inset.
+      // The opaque base covers the row and the inset, one border width up over the fade's end.
       const base = flatStyle(screen.getByTestId("tab-dock-base").props.style);
       expect(base.backgroundColor).toBe(color.surface.base);
-      expect(base.height).toBe(rowHeight + 10);
+      expect(base.height).toBe(rowHeight + 10 + border.width);
       expect(base.bottom).toBe(0);
+      expect(base.top).toBeUndefined();
     },
   );
+
+  it("draws the fade with the eased dockFade stops of the base surface, top to bottom", async () => {
+    await render(<FloatingTabBar tabs={makeTabs()} bottomInset={0} />);
+    const [gradient] = nodesWithProp(screen.toJSON(), "gradient");
+    expect(gradient?.props).toMatchObject({ x1: "0", y1: "0", x2: "0", y2: "1" });
+    const rgb = parseInt(color.surface.base.slice(1), 16);
+    expect(gradient?.props.gradient).toEqual(
+      color.gradient.dockFade.flatMap((stop) => [
+        stop.offset,
+        (Math.round(stop.opacity * 255) << 24) | rgb | 0,
+      ]),
+    );
+    expect(color.gradient.dockFade.map((stop) => [stop.offset, stop.opacity])).toEqual([
+      [0, 0],
+      [0.15, 0.06],
+      [0.3, 0.22],
+      [0.45, 0.43],
+      [0.6, 0.65],
+      [0.75, 0.84],
+      [0.88, 0.96],
+      [1, 1],
+    ]);
+  });
 
   it("rests the accessory inside the block, spacing.sm from the sides and spacing.xs above the tabs", async () => {
     const { rerender } = await render(
@@ -286,6 +332,69 @@ describe("Android docked bar", () => {
     expect(screen.queryByTestId("tab-accessory")).toBeNull();
     expect(screen.getByTestId("tab-dock")).toBeTruthy();
     expect(screen.getByTestId("tab-dock-fade")).toBeTruthy();
+  });
+
+  it("shades right under the accessory, from behind its corners to spacing.md below it", async () => {
+    await render(
+      <FloatingTabBar tabs={makeTabs()} bottomInset={10} accessory={<Text>mini</Text>} />,
+    );
+    const shade = screen.getByTestId("tab-accessory-shade");
+    expect(shade.props.pointerEvents).toBe("none");
+    expect(shade).toHaveStyle({
+      position: "absolute",
+      left: radius.sm,
+      right: radius.sm,
+      bottom: -spacing.md,
+      height: radius.sm + spacing.md,
+    });
+    // Drawn before the accessory and the tab row, so both are over it.
+    const ids = testIds(screen.toJSON());
+    expect(ids.indexOf("tab-accessory-shade")).toBeGreaterThan(ids.indexOf("tab-dock-base"));
+    expect(ids.indexOf("tab-accessory-shade")).toBeLessThan(ids.indexOf("tab-row"));
+    expect(screen.getByTestId("tab-accessory").children[0]).toBe(shade);
+  });
+
+  it("draws the shade at full strength down to the accessory's bottom edge, then eased to 0", async () => {
+    await render(
+      <FloatingTabBar tabs={makeTabs()} bottomInset={0} accessory={<Text>mini</Text>} />,
+    );
+    const [, shade] = nodesWithProp(screen.toJSON(), "gradient");
+    expect(shade?.props).toMatchObject({ x1: "0", y1: "0", x2: "0", y2: "1" });
+    const edge = radius.sm / (radius.sm + spacing.md);
+    const stops = [
+      { offset: 0, opacity: 1 },
+      ...color.gradient.accessoryShade.map((stop) => ({
+        offset: edge + stop.offset * (1 - edge),
+        opacity: stop.opacity,
+      })),
+    ];
+    // color.overlay.backdrop is black at 0.6: each stop's opacity is scaled by it.
+    expect(color.overlay.backdrop).toBe("rgba(0, 0, 0, 0.6)");
+    expect(shade?.props.gradient).toEqual(
+      stops.flatMap((stop) => [stop.offset, (Math.round(stop.opacity * 0.6 * 255) << 24) | 0]),
+    );
+    expect(color.gradient.accessoryShade.map((stop) => [stop.offset, stop.opacity])).toEqual([
+      [0, 1],
+      [0.25, 0.84],
+      [0.5, 0.5],
+      [0.75, 0.16],
+      [1, 0],
+    ]);
+  });
+
+  it("draws no shade without an accessory, the status strip alone included", async () => {
+    await render(
+      <FloatingTabBar tabs={makeTabs()} bottomInset={0} status={<Text>offline</Text>} />,
+    );
+    expect(screen.queryByTestId("tab-accessory-shade")).toBeNull();
+  });
+
+  it("draws no shade on the iOS pill", async () => {
+    Platform.OS = "ios";
+    await render(
+      <FloatingTabBar tabs={makeTabs()} bottomInset={0} accessory={<Text>mini</Text>} />,
+    );
+    expect(screen.queryByTestId("tab-accessory-shade")).toBeNull();
   });
 
   it("sizes the block from dockedTabBarHeight", async () => {
@@ -413,21 +522,6 @@ describe("status strip", () => {
       expect(screen.getByTestId("tab-dock")).toHaveStyle({
         height: dockedTabBarHeight(10, false, true),
       });
-    });
-
-    it("keeps the fade ending where the tab row starts, spanning the strip", async () => {
-      await render(
-        <FloatingTabBar
-          tabs={makeTabs()}
-          bottomInset={10}
-          accessory={<Text>mini</Text>}
-          status={<Text>offline</Text>}
-        />,
-      );
-      const rowHeight = dockedTabBarHeight(0) - spacing.xl;
-      const fade = flatStyle(screen.getByTestId("tab-dock-fade").props.style);
-      expect(fade.bottom).toBe(rowHeight + 10);
-      expect(fade.top).toBe(0);
     });
 
     it.each([false, true])("makes the clearance the block's height (accessory %s)", (a) => {
