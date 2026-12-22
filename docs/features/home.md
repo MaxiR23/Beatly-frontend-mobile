@@ -10,8 +10,13 @@ sheet with log out from the avatar.
 
 ## Layout
 
-- Header: `layout.gutter` on the sides, `spacing.sm` vertical, the avatar at the
-  end. The avatar is `layout.avatar` square, `radius.full`, on an `avatarPalette`
+- Header: the shared `TabHeader` of `ui`
+  (`layout.gutter` on the sides, a height of `layout.controlHeight` with no
+  vertical padding, the same in the four tabs;
+  on iOS it starts `layout.statusBarContent` from the window's top, inside the
+  top safe area but never moved up more than `layout.statusBarLiftMax`, with `spacing.xs` under it; on Android it stays under the safe
+  area),
+  with no title and the avatar at the end. The avatar is `layout.avatar` square, `radius.full`, on an `avatarPalette`
   gradient chosen from the name; it draws the initials in `typography.rowTitle`,
   or a `user` icon when there is no name.
 - Sections: `spacing.xl` apart, each with its title in `typography.section` on

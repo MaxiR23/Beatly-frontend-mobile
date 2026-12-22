@@ -16,12 +16,14 @@
 // - the all and artists filter chips: the artists list asked with kind artist from the first page, its empty state without a retry, its error with retry, es
 // - the sheet attached to the bottom and side edges, its content 34 above the bottom edge inside a native tab (the window's inset, not the tab's 83)
 // - the create sheet keeping the typed name while it closes and clearing it once closed
+// - the avatar drawn in the shared tab header, with the title and a create button of layout.controlHeight
+// - the window's top inset passed to the header
 //
 // Run with: pnpm --filter @beatly/mobile test -- LibraryScreen
 //
 // SEE: apps/mobile/src/screens/library/LibraryScreen.tsx
 
-import { radius } from "@beatly/ui";
+import { layout, radius } from "@beatly/ui";
 import type { HttpOutcome, LibraryEntry, PageResult } from "@beatly/core";
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
@@ -43,7 +45,7 @@ import {
   successOf,
   Wrapper,
 } from "../../helpers/core.tsx";
-import { expectSheetOverWindow, Insets } from "../../helpers/insets.tsx";
+import { expectSheetOverWindow, Insets, windowMetrics } from "../../helpers/insets.tsx";
 import { flatStyle } from "../../helpers/flatStyle.ts";
 import { expectNoRowSeparator } from "../../helpers/rowSpacing.ts";
 import { holdSheetMotion } from "../../helpers/sheetMotion.ts";
@@ -342,6 +344,25 @@ describe("LibraryScreen", () => {
     expect(await screen.findByText(resources.es.library.liked)).toBeTruthy();
     expect(screen.getByText(resources.es.library.title)).toBeTruthy();
     expect(screen.getByText(resources.es.library.empty)).toBeTruthy();
+  });
+
+  it("passes the window's top inset to the tab header", async () => {
+    await setup({}, true);
+    expect(flatStyle(screen.getByTestId("tab-header").props.style).marginTop).toBe(
+      layout.statusBarContent - windowMetrics.insets.top,
+    );
+  });
+
+  it("draws the avatar in the shared tab header", async () => {
+    await setup();
+    const header = within(screen.getByTestId("tab-header"));
+    expect(header.getByRole("button", { name: en.common.account.open })).toBeTruthy();
+    expect(header.getByText(en.library.title)).toBeTruthy();
+    const create = header.getByRole("button", { name: en.library.create.open });
+    expect(flatStyle(create.props.style)).toMatchObject({
+      width: layout.controlHeight,
+      height: layout.controlHeight,
+    });
   });
 
   it("opens a saved album", async () => {

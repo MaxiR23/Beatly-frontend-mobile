@@ -14,6 +14,8 @@
 // - the recommendation sections: their order, hidden empty lists, album artist and artist kind subtitles (no reason on cards), seed sections, navigation, skeletons while loading, and the inline error with retry that keeps recents and playlists (en and es)
 // - the new releases shelf: its place after recents, the type and artists subtitle (en and es), navigation, the next page, the unlabelled skeleton, nothing on a failure or an empty list, the cards kept when a next page fails and the failed page asked again at the end
 // - the avatar initials, the account sheet and logout in every state, en and es
+// - the avatar drawn in the shared tab header
+// - the window's top inset passed to the header
 //
 // Run with: pnpm --filter @beatly/mobile test -- HomeScreen
 //
@@ -28,7 +30,7 @@ import type {
   Recommendations,
 } from "@beatly/core";
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
-import { radius } from "@beatly/ui";
+import { radius, layout } from "@beatly/ui";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 
 import { i18n } from "../../../src/adapters/i18n.ts";
@@ -46,7 +48,7 @@ import {
   Wrapper,
 } from "../../helpers/core.tsx";
 import { flatStyle } from "../../helpers/flatStyle.ts";
-import { Insets } from "../../helpers/insets.tsx";
+import { Insets, windowMetrics } from "../../helpers/insets.tsx";
 
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
@@ -58,9 +60,9 @@ afterEach(async () => {
 
 const en = resources.en;
 
-function Screen() {
+function Screen({ tab = false }: { readonly tab?: boolean }) {
   return (
-    <Insets>
+    <Insets tab={tab}>
       <HomeScreen />
     </Insets>
   );
@@ -68,11 +70,11 @@ function Screen() {
 
 type Options = Parameters<typeof makeCore>[0];
 
-async function setup(options: Options = {}) {
+async function setup(options: Options = {}, tab = false) {
   const ctx = makeCore(options);
   await render(
     <Wrapper core={ctx.core}>
-      <Screen />
+      <Screen tab={tab} />
     </Wrapper>,
   );
   return ctx;
@@ -210,6 +212,19 @@ describe("HomeScreen", () => {
     await fireEvent(screen.getByTestId("playlists"), "onEndReached");
     expect(await screen.findByText("Second page")).toBeTruthy();
     expect(ctx.listPlaylists).toHaveBeenLastCalledWith("c1");
+  });
+
+  it("passes the window's top inset to the tab header", async () => {
+    await setup({}, true);
+    expect(flatStyle(screen.getByTestId("tab-header").props.style).marginTop).toBe(
+      layout.statusBarContent - windowMetrics.insets.top,
+    );
+  });
+
+  it("draws the avatar in the shared tab header", async () => {
+    await setup();
+    const header = within(screen.getByTestId("tab-header"));
+    expect(header.getByRole("button", { name: en.common.account.open })).toBeTruthy();
   });
 
   it("draws the initials of the profile name in the avatar", async () => {

@@ -1,5 +1,5 @@
 // INFO: spacing tokens, a multiples-of-four scale (and an explicit zero), plus the layout
-// constants (gutter, gap, hitSlop, control height, field height (iOS and Android), text area height, and the carousel card,
+// constants (gutter, gap, hitSlop, control height, the status bar's content height, field height (iOS and Android), text area height, and the carousel card,
 // avatar, creator mark and its gap, profile avatar, tab item, chip (and the Android chip), the Android tab indicator, the status strip's height, the Android switch's track and thumb sizes, genre bar, row cover (and the Android track menu header cover), the Android action row height, detail hero cover, the detail hero wash's extension, the fade where a list passes under a fixed element,
 // track-number column, the choice row of a picker sheet, the AI chat's mark, the AI working spinner's ticks, the track menu's AI row badge and stars, the AI history row's icon box, suggestion tag column and bubble width, now playing bar width, large and medium play button, the detail play pill's width, the side buttons' stacking value, seek bar and sheet handle sizes (iOS and Android) and the Android modal sheet handle zone and width, and the skeleton bar widths, row count and card count, the seed photo of a recommendation section, the logo's bar geometry and the side of a welcome photo, the narrow icon button's width and the player's side inset).
 export const spacing = {
@@ -19,6 +19,10 @@ export const layout = {
   gap: 12,
   hitSlop: 8,
   controlHeight: 48,
+  // Height the status bar's clock and battery need from the window's top: on iOS the tab header starts there, inside the top safe area.
+  statusBarContent: 44,
+  // Most the tab header moves up into the top safe area on iOS: the lift checked on a phone with a 62-point inset.
+  statusBarLiftMax: 18,
   // Height of a single-line text field (Input, MessageField, SearchBar) on iOS, and on Android; buttons keep controlHeight.
   fieldHeight: 44,
   fieldHeightAndroid: 48,

@@ -34,6 +34,7 @@ export {
   floatingTabBarStackHeight,
 } from "./components/FloatingTabBar.tsx";
 export { SwitchRow } from "./components/SwitchRow.tsx";
+export { TabHeader } from "./components/TabHeader.tsx";
 export { Sheet } from "./components/Sheet.tsx";
 export { Avatar } from "./components/Avatar.tsx";
 export { AvatarRow } from "./components/AvatarRow.tsx";

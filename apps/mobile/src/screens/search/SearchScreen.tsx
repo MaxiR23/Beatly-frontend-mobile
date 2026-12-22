@@ -11,7 +11,7 @@ import {
   RecentRow,
   RowSection,
   SearchBar,
-  Text,
+  TabHeader,
   ErrorText,
 } from "@beatly/ui/native";
 import { useRouter } from "expo-router";
@@ -20,6 +20,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useT } from "../../adapters/i18n.ts";
+import { useWindowInsets } from "../../providers/WindowInsetsProvider.tsx";
 import { queryFailure } from "../../queries/failureCause.ts";
 import {
   useAddRecentSearch,
@@ -59,6 +60,7 @@ export function SearchScreen() {
   const tc = useT("common");
   const router = useRouter();
   const tabBarClearance = useTabBarClearance();
+  const { top: topInset } = useWindowInsets();
   const playback = usePlaybackActions();
   const unavailable = useUnavailableTracks();
   const nowPlaying = useNowPlaying();
@@ -274,10 +276,9 @@ export function SearchScreen() {
       bottomInset={tabBarClearance}
     >
       <SafeAreaView testID="search" edges={["top"]} style={styles.screen}>
-        <View style={styles.header}>
-          <Text variant="title">{t("title")}</Text>
+        <TabHeader topInset={topInset} title={t("title")}>
           <AccountButton />
-        </View>
+        </TabHeader>
         <View style={styles.bar}>
           <SearchBar
             value={text}
@@ -299,13 +300,6 @@ export function SearchScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.surface.base },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: layout.gutter,
-    paddingVertical: spacing.sm,
-  },
   bar: { paddingHorizontal: layout.gutter, paddingBottom: spacing.sm },
   failure: { paddingHorizontal: layout.gutter, paddingBottom: spacing.sm },
   state: { flex: 1 },

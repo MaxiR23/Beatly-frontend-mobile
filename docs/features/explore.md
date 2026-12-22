@@ -9,9 +9,14 @@ from a row.
 
 ## Layout
 
-- Header: `layout.gutter` on the sides, `spacing.sm` vertical, the title in
-  `typography.title` at the start and the account avatar (`AccountButton`, shared
-  with Home) at the end. It is drawn in every state.
+- Header: the shared `TabHeader` of `ui`
+  (`layout.gutter` on the sides, a height of `layout.controlHeight` with no
+  vertical padding, the same in the four tabs;
+  on iOS it starts `layout.statusBarContent` from the window's top, inside the
+  top safe area but never moved up more than `layout.statusBarLiftMax`, with `spacing.xs` under it; on Android it stays under the safe
+  area),
+  the title in `typography.title` at the start and the account avatar
+  (`AccountButton`, shared with Home) at the end. It is drawn in every state.
 - Row (`GenreRow`): `layout.gutter` on the sides, `spacing.md` vertical,
   `layout.gap` between its parts. A vertical bar `layout.genreBarWidth` by
   `layout.genreBarHeight`, `radius.full`, on the `genrePalette[slug]` gradient or
