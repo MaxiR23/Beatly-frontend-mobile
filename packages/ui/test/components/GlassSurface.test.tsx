@@ -9,8 +9,9 @@
 // What is covered:
 // - the solid fallback when glass is unavailable, the glass view when it is, the availability test
 // - the barRect variant: small corners and the bar's padding, while the bar keeps the pill
+// - the shadows: shadow.control on the Android barRect, shadow.floating on every other fallback variant and on the iOS barRect
 // - the strip and stripRect variants: the strip height, the capsule on iOS and small corners on Android, a centered row padded spacing.md
-// - the tint on the fallback as a layer over the raised surface and on the glass view
+// - the tint on the fallback as the flat color under a color.overlay.onImage filter, both with the surface's corners, neither without a tint, both fading in on a late color; the tint on the glass view
 //
 // Run with: pnpm --filter @beatly/ui test -- GlassSurface
 //
@@ -18,11 +19,13 @@
 
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { render, screen } from "@testing-library/react-native";
-import { Platform, Text } from "react-native";
+import { Animated, Platform, Text } from "react-native";
 
 import { GlassSurface, isGlassAvailable } from "../../src/components/GlassSurface.tsx";
 import { color } from "../../src/tokens/color.ts";
+import { motion } from "../../src/tokens/motion.ts";
 import { radius } from "../../src/tokens/radius.ts";
+import { shadow } from "../../src/tokens/shadow.ts";
 import { layout, spacing } from "../../src/tokens/spacing.ts";
 
 interface ReactNativeView {
@@ -86,6 +89,25 @@ describe("GlassSurface", () => {
   });
 
   it.each([
+    ["android", "barRect", shadow.control],
+    ["android", "bar", shadow.floating],
+    ["android", "strip", shadow.floating],
+    ["android", "stripRect", shadow.floating],
+    ["android", "sheet", shadow.floating],
+    ["android", "circle", shadow.floating],
+    ["ios", "barRect", shadow.floating],
+    ["ios", "bar", shadow.floating],
+  ] as const)("casts the %s %s shadow", async (os, variant, expected) => {
+    Platform.OS = os;
+    await render(
+      <GlassSurface variant={variant} testID="surface">
+        <Text>inside</Text>
+      </GlassSurface>,
+    );
+    expect(screen.getByTestId("surface")).toHaveStyle(expected);
+  });
+
+  it.each([
     ["strip", radius.full],
     ["stripRect", radius.sm],
   ] as const)("draws the %s variant at the strip height", async (variant, corner) => {
@@ -125,28 +147,42 @@ describe("GlassSurface", () => {
     });
   });
 
-  it("draws the tint as a layer over the raised surface and keeps it alone without one", async () => {
-    const view = await render(
-      <GlassSurface variant="bar" tint="#123456" testID="tinted">
-        <Text>inside</Text>
-      </GlassSurface>,
-    );
+  // The two layers of the tint: the cover color and the filter over it.
+  const tintLayers = () => screen.getByTestId("tinted-tint").children;
+
+  const surface = (tint: string | null) => (
+    <GlassSurface variant="bar" tint={tint} testID="tinted">
+      <Text>inside</Text>
+    </GlassSurface>
+  );
+
+  it("draws the flat tint under the dark filter and neither without a tint", async () => {
+    const view = await render(surface("#123456"));
     expect(screen.getByTestId("tinted")).toHaveStyle({ backgroundColor: color.surface.raised });
-    const layer = screen.getByTestId("tinted-tint");
-    const fill = layer.children[0];
-    if (fill === undefined || typeof fill === "string") throw new Error("no tint fill");
-    expect(fill.props.style).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ borderRadius: radius.full, backgroundColor: "#123456" }),
-      ]),
-    );
-    await view.rerender(
-      <GlassSurface variant="bar" testID="tinted">
-        <Text>inside</Text>
-      </GlassSurface>,
-    );
+    const [tint, filter, ...rest] = tintLayers();
+    expect(rest).toHaveLength(0);
+    expect(tint).toHaveStyle({ backgroundColor: "#123456", borderRadius: radius.full });
+    expect(filter).toHaveStyle({
+      backgroundColor: color.overlay.onImage,
+      borderRadius: radius.full,
+    });
+    await view.rerender(surface(null));
     expect(screen.getByTestId("tinted")).toHaveStyle({ backgroundColor: color.surface.raised });
     expect(screen.queryByTestId("tinted-tint")).toBeNull();
+  });
+
+  it("fades the tint and the filter in together on a late color", async () => {
+    const timing = jest.spyOn(Animated, "timing");
+    const view = await render(surface(null));
+    await view.rerender(surface("#123456"));
+    expect(timing).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ toValue: 1, duration: motion.duration.base }),
+    );
+    // One animated layer holds both, so they share its opacity.
+    expect(screen.getByTestId("tinted-tint")).toHaveStyle({ opacity: 0 });
+    expect(tintLayers()).toHaveLength(2);
+    timing.mockRestore();
   });
 
   it("passes the tint to the glass view as its tint color", async () => {

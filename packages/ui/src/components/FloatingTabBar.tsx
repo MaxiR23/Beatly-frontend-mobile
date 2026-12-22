@@ -1,7 +1,8 @@
-// INFO: the tab bar for Android and iOS below 26: on iOS below 26 icon-only tabs spread evenly on a GlassSurface pill above the bottom safe area with an optional accessory (the mini player) above it, both at the window width minus the gutter on each side; on Android (ADR 035) one block docked to the bottom edge, full width, with the tab row and the bottom inset on the opaque base surface and a fade into it above them, icon and name per tab, the accessory inside the block; an optional status strip above the accessory in both bars, inside the Android block's fade; dockedTabBarHeight is the one source of the Android block's height and clearance.
+// INFO: the tab bar for Android and iOS below 26: on iOS below 26 icon-only tabs spread evenly on a GlassSurface pill above the bottom safe area with an optional accessory (the mini player) above it, both at the window width minus the gutter on each side; on Android (ADR 035) one block docked to the bottom edge, full width, with an eased fade into the base surface from its top down to the tab row, behind the status strip and the accessory, and the tab row and the bottom inset on the opaque base surface (ADR 043), icon and name per tab, the accessory inside the block with a short shade right under it; an optional status strip above the accessory in both bars; dockedTabBarHeight is the one source of the Android block's height and clearance.
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 
+import { border } from "../tokens/border.ts";
 import { color } from "../tokens/color.ts";
 import { icon } from "../tokens/icon.ts";
 import { radius } from "../tokens/radius.ts";
@@ -44,6 +45,20 @@ const TAB_ROW_HEIGHT =
 
 // The fade zone above the Android block's top element: one section gap of air.
 const DOCK_FADE = layout.listEdgeFade;
+
+// The accessory shade starts this far above the accessory's bottom edge, hidden behind its rounded corners, and ends this far under it.
+const SHADE_HIDDEN = radius.sm;
+const SHADE_REACH = spacing.md;
+
+// Full strength over the hidden part, then the token's eased stops from the accessory's bottom edge to the shade's end.
+const SHADE_EDGE = SHADE_HIDDEN / (SHADE_HIDDEN + SHADE_REACH);
+const SHADE_STOPS = [
+  { offset: 0, opacity: 1 },
+  ...color.gradient.accessoryShade.map(({ offset, opacity }) => ({
+    offset: SHADE_EDGE + offset * (1 - SHADE_EDGE),
+    opacity,
+  })),
+];
 
 // The room the status strip takes above what it rests on: its height and one gap.
 const STATUS_ROOM = layout.statusStripHeight + ACCESSORY_GAP;
@@ -130,7 +145,7 @@ function PillTabBar({ tabs, bottomInset, accessory, status }: FloatingTabBarProp
   );
 }
 
-// The fade covers only the zone above the tab row; the tab row and the inset sit on the opaque base surface.
+// The fade runs from the block's top to the tab row's top, behind the status strip and the accessory, so the content at their sides darkens gradually; only the tab row and the inset are opaque (ADR 043). The base view reaches one border width up over the fade's end, so no sub-pixel gap shows at the joint.
 // Deliberate departures from Material 3 (ADR 035): no indicator, no surface of its own, the fade on press, the heavier selected label.
 function DockedTabBar({ tabs, bottomInset, accessory, status }: FloatingTabBarProps) {
   const press = pressFeedback({ android: "fade" });
@@ -150,11 +165,15 @@ function DockedTabBar({ tabs, bottomInset, accessory, status }: FloatingTabBarPr
         style={[styles.fade, { bottom: bottomInset + TAB_ROW_HEIGHT }]}
         testID="tab-dock-fade"
       >
-        <GradientFill direction="vertical" colors={[color.overlay.clear, color.surface.base]} />
+        <GradientFill
+          direction="vertical"
+          color={color.surface.base}
+          stops={color.gradient.dockFade}
+        />
       </View>
       <View
         pointerEvents="none"
-        style={[styles.baseFill, { height: TAB_ROW_HEIGHT + bottomInset }]}
+        style={[styles.baseFill, { height: TAB_ROW_HEIGHT + bottomInset + border.width }]}
         testID="tab-dock-base"
       />
       <View style={{ paddingBottom: bottomInset }}>
@@ -165,6 +184,13 @@ function DockedTabBar({ tabs, bottomInset, accessory, status }: FloatingTabBarPr
         )}
         {accessory === undefined ? null : (
           <View style={styles.dockAccessory} testID="tab-accessory">
+            <View pointerEvents="none" style={styles.accessoryShade} testID="tab-accessory-shade">
+              <GradientFill
+                direction="vertical"
+                color={color.overlay.backdrop}
+                stops={SHADE_STOPS}
+              />
+            </View>
             {accessory}
           </View>
         )}
@@ -226,6 +252,15 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface.base,
   },
   dockAccessory: { marginHorizontal: spacing.sm, marginBottom: ACCESSORY_GAP },
+  // Inset by the accessory's corner radius, so no square corner shows outside its rounded ones.
+  accessoryShade: {
+    position: "absolute",
+    left: radius.sm,
+    right: radius.sm,
+    bottom: -SHADE_REACH,
+    height: SHADE_HIDDEN + SHADE_REACH,
+    overflow: "hidden",
+  },
   dockRow: { flexDirection: "row" },
   dockTab: {
     flex: 1,

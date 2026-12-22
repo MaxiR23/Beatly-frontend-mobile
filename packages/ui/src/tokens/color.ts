@@ -1,6 +1,6 @@
 // INFO: color tokens. Surface levels (the user's chat bubble among them, and the inverse surface of the Android snackbar), text levels, the white accent, the
 // semantic error/success colors, and the black/white overlays used over
-// images and controls, the clear start of a fade, the sheet handle bar on Android, the press ripple on Android over a dark fill and over the accent, and the opacity stops of the iOS detail strip's wash and shade and of the mask of its blur, and the shape, intensity and stops of the dominant-color wash of the detail hero, the player and its sheet, and the share of white mixed into a cover color for the Android tab indicator, and the AI's Glaciar tone (a label, an accent, the gradient of its mark, its focus border, halo and working line). Values are the legacy inventory's, named by role.
+// images and controls, the clear start of a fade, the sheet handle bar on Android, the press ripple on Android over a dark fill and over the accent, and the opacity stops of the iOS detail strip's wash and shade and of the mask of its blur, and the shape, intensity and stops of the dominant-color wash of the detail hero, the player and its sheet, and the opacity stops of the Android docked bar's fade and of the shade under its mini player, and the share of white mixed into a cover color for the Android tab indicator, and the AI's Glaciar tone (a label, an accent, the gradient of its mark, its focus border, halo and working line). Values are the legacy inventory's, named by role.
 // The detail hero's wash: the shape of its opacity curve, from the hero's top (offset 0) to
 // layout.heroWashExtension under its bottom edge (offset 1), scaled by its intensity. Tune the intensity only.
 // The player and its sheet read the same stops over their full height (offset 1 at the bottom edge).
@@ -80,6 +80,25 @@ export const color = {
   // Share of white mixed into a cover's color (`mixWithWhite`): the Android tab indicator under the selected player sheet tab; 0 keeps the cover color, 1 is white.
   mix: { tabIndicator: 0.5 },
   gradient: {
+    // The Android docked bar's fade: opacity stops of surface.base, clear at its top and opaque at the tab row. A smoothstep-like curve, flat at both ends, so no line shows where it starts or where it meets the opaque base (ADR 043).
+    dockFade: [
+      { offset: 0, opacity: 0 },
+      { offset: 0.15, opacity: 0.06 },
+      { offset: 0.3, opacity: 0.22 },
+      { offset: 0.45, opacity: 0.43 },
+      { offset: 0.6, opacity: 0.65 },
+      { offset: 0.75, opacity: 0.84 },
+      { offset: 0.88, opacity: 0.96 },
+      { offset: 1, opacity: 1 },
+    ],
+    // The shade under the Android mini player: opacity stops of overlay.backdrop, from the mini player's bottom edge (offset 0) to the shade's end. Flat at both ends, so no line shows (ADR 043).
+    accessoryShade: [
+      { offset: 0, opacity: 1 },
+      { offset: 0.25, opacity: 0.84 },
+      { offset: 0.5, opacity: 0.5 },
+      { offset: 0.75, opacity: 0.16 },
+      { offset: 1, opacity: 0 },
+    ],
     // The iOS detail strip: opacity stops of its wash (the dominant color, or surface.base without
     // one) and of the surface.base shade over it; both end at 0 so the list passes under with no edge.
     detailStrip: {

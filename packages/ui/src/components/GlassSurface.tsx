@@ -1,5 +1,5 @@
 // INFO: the only importer of expo-glass-effect: native glass on iOS 26+, a
-// solid raised surface elsewhere; every floating surface and the iOS sheet are drawn with it.
+// solid raised surface elsewhere; every floating surface and the iOS sheet are drawn with it. A tint colors the glass, or on the solid surface lies over it flat under a color.overlay.onImage filter; on Android the solid barRect (the mini player) casts the lighter shadow.control (ADR 043).
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 import type { ReactNode } from "react";
 import { Platform, StyleSheet, View } from "react-native";
@@ -10,6 +10,7 @@ import { radius } from "../tokens/radius.ts";
 import { shadow } from "../tokens/shadow.ts";
 import { layout, spacing } from "../tokens/spacing.ts";
 import { ColorFade } from "./ColorFade.tsx";
+import { isAndroidVariant } from "./platform.ts";
 
 interface GlassSurfaceProps {
   variant: "bar" | "barRect" | "strip" | "stripRect" | "sheet" | "circle";
@@ -49,7 +50,14 @@ export function GlassSurface({
   }
 
   return (
-    <View style={[shape, styles.fallback]} testID={testID}>
+    <View
+      style={[
+        shape,
+        styles.fallback,
+        variant === "barRect" && isAndroidVariant() && styles.lightShadow,
+      ]}
+      testID={testID}
+    >
       <ColorFade
         color={tint ?? null}
         reduceMotion={reduceMotion}
@@ -57,12 +65,21 @@ export function GlassSurface({
         testID={testID === undefined ? undefined : `${testID}-tint`}
       >
         {(c) => (
-          <View
-            style={[
-              StyleSheet.absoluteFill,
-              { borderRadius: shape.borderRadius, backgroundColor: c },
-            ]}
-          />
+          <>
+            <View
+              style={[
+                StyleSheet.absoluteFill,
+                { borderRadius: shape.borderRadius, backgroundColor: c },
+              ]}
+            />
+            {/* The dark filter: a loud cover color does not stand out. */}
+            <View
+              style={[
+                StyleSheet.absoluteFill,
+                { borderRadius: shape.borderRadius, backgroundColor: color.overlay.onImage },
+              ]}
+            />
+          </>
         )}
       </ColorFade>
       {children}
@@ -124,4 +141,6 @@ const styles = StyleSheet.create({
     borderColor: color.surface.border,
     ...shadow.floating,
   },
+  // Every key of shadow.floating is overridden.
+  lightShadow: shadow.control,
 });

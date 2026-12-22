@@ -260,3 +260,4 @@ commitlint`, read-only git (`fetch`, `diff`, `status`, `log`,
   playlist's songs come without are asked for a bounded number of times and
   reach the store and the queue, and why the color behind an AI cover is
   computed on the client.
+- `043-android-dock-eased-fade-behind-the-mini-player.md` — why the Android docked bar's fade runs behind the status strip and the mini player down to the tab row on an eased curve, why the Android mini player casts the lighter shadow, and why its tint sits under a dark filter.
