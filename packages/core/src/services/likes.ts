@@ -12,6 +12,7 @@ import type { DbExecutor, DbPort, SqlValue } from "../ports/db.ts";
 import type { LogPort } from "../ports/log.ts";
 import type { PlayableTrack } from "./playback.ts";
 import type { StorageFailure } from "./recentSearches.ts";
+import { sleep } from "./sleep.ts";
 
 // The settle window: a like and an unlike inside it become one request.
 export const LIKE_SEND_DELAY_MS = 500;
@@ -153,8 +154,6 @@ ON CONFLICT(track_id) DO UPDATE SET
 
 // Read through a function: another call sets the flag during the awaits, which flow analysis cannot see.
 const isDirty = (worker: Worker): boolean => worker.dirty;
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 function parseRows<T>(schema: z.ZodType<T>, rows: unknown): T {
   const parsed = schema.safeParse(rows);

@@ -7,6 +7,7 @@ import {
   createAiHistoryService,
   createAiKeyService,
   createAiMenuIntroService,
+  createAiPlaylistColors,
   createAiService,
   createAiUnsavedPlaylists,
   createAlbumService,
@@ -16,6 +17,7 @@ import {
   createErrorsService,
   createGenresService,
   createHttpClient,
+  createImagesService,
   createLibraryService,
   createLikesService,
   createListeningCounter,
@@ -44,6 +46,7 @@ import type {
   AiHistoryService,
   AiKeyService,
   AiMenuIntroService,
+  AiPlaylistColors,
   AiService,
   AiUnsavedPlaylists,
   AlbumService,
@@ -91,6 +94,7 @@ export interface Core {
   readonly aiFeedbackDay: AiFeedbackDayService;
   readonly aiKey: AiKeyService;
   readonly aiMenuIntro: AiMenuIntroService;
+  readonly aiPlaylistColors: AiPlaylistColors;
   readonly ai: AiService;
   readonly aiHistory: AiHistoryService;
   readonly aiUnsavedPlaylists: AiUnsavedPlaylists;
@@ -174,6 +178,12 @@ export function createCore(): Core {
     aiFeedbackDay: createAiFeedbackDayService({ storage, log }),
     aiKey: createAiKeyService({ http, store: aiKeyStore, storage, log }),
     aiMenuIntro: createAiMenuIntroService({ storage, log }),
+    aiPlaylistColors: createAiPlaylistColors({
+      images: createImagesService(client),
+      unsaved: aiUnsavedPlaylists,
+      playback,
+      log,
+    }),
     aiHistory: createAiHistoryService({ db, log, migrated, unsaved: aiUnsavedPlaylists }),
     aiUnsavedPlaylists,
     activity,

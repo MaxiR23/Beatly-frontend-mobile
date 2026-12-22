@@ -10,6 +10,7 @@
 // - an own AI playlist: Beatly as its creator, its family cover as the hero entering only the first time on this device, its recent registered with Beatly as the subtitle and kind user
 // - an unsaved AI playlist (source ai, read from core's in-memory store): the AI cover, Beatly, the meta with no duration, every song with its menu, play and shuffle, Guardar in the side slot, no Beatly API call (also after play), not found for an id not in the store, Guardar saving with the unsaved id and replacing the route with the saved one, a failed save drawing the notice with Guardar again, play and shuffle and a tapped row playing the whole list under the ai source and the queue's next and previous, the play button reading the queue the card started and toggling instead of restarting, the source moving to the saved playlist on save with the queue kept, the header cover animating once and carrying its seen state to the saved id
 // - the wash from the first mosaic element's color (own) or the genre image's, neutral without a color and for liked
+// - the wash of an AI playlist, saved (whatever its mosaic's color) or not, from its cover (aiCoverWash); the unsaved screen drawing songs with no color and asking for their colors once, not again when one lands
 // - the tracks, each with a more button, infinite scroll for own and liked, a genre playlist's tracks from its header
 // - skeleton rows while the next page loads, replaced by its tracks, none with no next page
 // - the empty message under the header, not found from the header or the tracks, the generic error with retry
@@ -38,6 +39,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { AccessibilityInfo, Alert, Animated, processColor } from "react-native";
 
 import { aiCover, color, layout, motion } from "@beatly/ui";
+import { aiCoverWash } from "@beatly/ui/native";
 
 import { i18n } from "../../../src/adapters/i18n.ts";
 import { resources } from "../../../src/i18n/resources.ts";
@@ -1638,6 +1640,50 @@ describe("an unsaved AI playlist", () => {
     expect(screen.getByRole("button", { name: en.playlist.save })).toBeEnabled();
     expect(screen.queryByRole("button", { name: en.playlist.options.more })).toBeNull();
     expect(apiCalls(ctx.core)).toEqual([]);
+  });
+
+  const washColor = () => {
+    const gradient = gradientOf(screen.getByTestId("detail-wash-color").children);
+    return Array.isArray(gradient) ? Number(gradient[1]) & 0xffffff : null;
+  };
+
+  it("draws the wash from the AI cover's color", async () => {
+    await setupAi();
+    await screen.findByTestId("cover-ai");
+    expect(washColor()).toBe(argb(aiCoverWash(unsaved.cover)) & 0xffffff);
+  });
+
+  it("draws a saved AI playlist's wash from its cover, not from its mosaic", async () => {
+    mockParams = { id: "p-new", source: "user" };
+    await setup({
+      getPlaylist: detail({
+        ...playlistDetailFixture,
+        ...created,
+        mosaic: [tiers("1", "#336699")],
+      }),
+    });
+    await screen.findByTestId("cover-ai");
+    expect(washColor()).toBe(argb(aiCoverWash(created.cover)) & 0xffffff);
+  });
+
+  it("draws songs without a color and asks for the colors once, not again when one lands", async () => {
+    const ctx = makeCore();
+    const colorless = songs(3).map((x) => ({ ...x, image: tiers(x.track_id, null) }));
+    ctx.aiUnsavedPlaylists.put({ ...unsaved, songs: colorless });
+    await render(
+      <Wrapper core={ctx.core}>
+        <Insets>
+          <PlaylistScreen source="ai" />
+        </Insets>
+      </Wrapper>,
+    );
+    expect(await screen.findAllByTestId("playlist-track")).toHaveLength(3);
+    const { fill } = ctx.aiPlaylistColors;
+    expect(fill).toHaveBeenCalledWith("ai-1-2");
+    await act(() => {
+      ctx.aiUnsavedPlaylists.setColors("ai-1-2", new Map([[tiers("found0").small, "#112233"]]));
+    });
+    expect(fill).toHaveBeenCalledTimes(1);
   });
 
   it("draws playlist not found for an id not in the store, calling no API", async () => {

@@ -1,5 +1,5 @@
-// INFO: the playback controller: the queue, the play order (shuffle), repeat one, the current track, a jump to a position of the queue, a rename or a swap of the current source, the seed of the source with its suggestions, autoplay at the end of the queue and on next at the last track, whether the source's suggestions are wanted (its last track started or the up next tab asked) and the status over the player port; the effective duration of the current track (the stream's, else the backend's, else the engine's) and the end of a track at it, once, whichever of the position or the engine's ended comes first; the lock screen info after each load with the effective duration, cleared when nothing plays; the lock screen's next and previous as the buttons'; the engine paused, not unloaded, between tracks; an unavailable track (the resolver's `UNAVAILABLE_REASON`) reported as failed, remembered in the unavailable store and skipped to the next track or the end of the queue; an immutable snapshot plus subscribe.
-import type { ImageTiers } from "../domain/image.ts";
+// INFO: the playback controller: the queue, the play order (shuffle), repeat one, the current track, a jump to a position of the queue, a rename or a swap of the current source, the seed of the source with its suggestions, the missing colors of the queued images filled in without touching the engine, autoplay at the end of the queue and on next at the last track, whether the source's suggestions are wanted (its last track started or the up next tab asked) and the status over the player port; the effective duration of the current track (the stream's, else the backend's, else the engine's) and the end of a track at it, once, whichever of the position or the engine's ended comes first; the lock screen info after each load with the effective duration, cleared when nothing plays; the lock screen's next and previous as the buttons'; the engine paused, not unloaded, between tracks; an unavailable track (the resolver's `UNAVAILABLE_REASON`) reported as failed, remembered in the unavailable store and skipped to the next track or the end of the queue; an immutable snapshot plus subscribe.
+import { withColor, type ImageTiers } from "../domain/image.ts";
 import type { TrackArtistRef } from "../domain/search.ts";
 import type { LogPort } from "../ports/log.ts";
 import type { NowPlaying, PlayerEvent, PlayerPort } from "../ports/player.ts";
@@ -14,7 +14,7 @@ export interface PlayableTrack {
   readonly albumId: string | null;
   // The thumbnail_url the write routes take (likes, plays, playlist adds); never drawn.
   readonly coverUrl: string | null;
-  // The tiers the screens draw: large in the player, small in rows and the mini player, and the backend's color for the player and mini player background; null draws the placeholder.
+  // The tiers the screens draw: large in the player, small in rows and the mini player, and the backend's color for the player and mini player background (filled in later when it arrives, setImageColors); null draws the placeholder.
   readonly image: ImageTiers | null;
   readonly durationSeconds: number | null;
 }
@@ -115,6 +115,8 @@ export interface PlaybackController {
   ): void;
   // The suggestions of the current source, in the order the up next tab shows them; dropped unless seedTrackId is the current seed.
   setSuggestions(seedTrackId: string, tracks: readonly PlayableTrack[]): void;
+  // Fills the missing colors of the queued tracks and the seed (by their image's small url); nothing else changes, the suggestions included.
+  setImageColors(colors: ReadonlyMap<string, string>): void;
   // Whether the end of the queue plays the suggestions. Off until the stored setting is applied.
   setAutoplay(on: boolean): void;
   // Marks the current source's suggestions as wanted (the up next tab is open); ignored when idle.
@@ -494,6 +496,21 @@ export function createPlaybackController(deps: {
       const current = state.source;
       if (current?.kind !== list.kind || current.id !== list.id) return;
       update({ source: next });
+    },
+    setImageColors: (colors) => {
+      const paint = (track: PlayableTrack): PlayableTrack => {
+        const image = withColor(track.image, colors);
+        return image === track.image ? track : { ...track, image };
+      };
+      const painted = original.map(paint);
+      const seed = state.seed === null ? null : paint(state.seed);
+      if (seed === state.seed && painted.every((track, i) => track === original[i])) return;
+      original = painted;
+      update({
+        queue: order.map((i) => original[i]).filter((t): t is PlayableTrack => t !== undefined),
+        current: trackAt(state.index),
+        seed,
+      });
     },
     setSuggestions: (seedTrackId, tracks) => {
       if (state.seed?.trackId !== seedTrackId) {

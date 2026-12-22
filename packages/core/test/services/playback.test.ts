@@ -16,6 +16,7 @@
 // - the effective duration of the current track (the stream's, else the backend's, else the engine's), the end of a track at it, once, with an iOS-style engine (doubled duration, ended only at it) and an Android-style one (real duration, ended on time), and the seek clamped to it
 // - the lock screen info after each load with the effective duration (stream, backend, none), kept between tracks, cleared on stop, failure, player error, list end and a cancelled start; remote next and previous behaving as the buttons (autoplay, repeat one, the restart rule, while resolving, idle); the engine paused, not unloaded, between tracks
 // - an unavailable track (the resolver's UNAVAILABLE_REASON): failed published, remembered, then skipped to the next track or the end of the queue (autoplay, no looping, repeat one, play after it); every other failure staying failed with retry
+// - setImageColors: the current track, the queue and the seed filled without a load, a play or a change of status, position, listen or sourceStart; kept after next and shuffle on and off; no notification when nothing matches or idle
 // - Not applicable: ok:false reasons, because the controller does not call the API
 //
 // Run with: pnpm --filter @beatly/core test -- playback
@@ -33,6 +34,7 @@ import {
 import { createFakeLog } from "../fakes/log.ts";
 import { createFakePlayer } from "../fakes/player.ts";
 import { createFakeStreams } from "../fakes/streams.ts";
+import { tiers } from "../fakes/images.ts";
 
 const track = (id: string): PlayableTrack => ({
   trackId: id,
@@ -1580,5 +1582,54 @@ describe("unavailable track", () => {
     await controller.playList(list, 0, source);
     expect(controller.getState().current?.trackId).toBe("t2");
     expect(streams.calls).toEqual(["t1", "t2"]);
+  });
+});
+
+describe("setImageColors", () => {
+  const painted = list.map((t) => ({ ...t, image: tiers(t.trackId, null) }));
+  const colors = new Map(painted.map((t, i) => [t.image.small, `#00000${String(i)}`]));
+  const colorsOf = (tracks: readonly PlayableTrack[]) => tracks.map((t) => t.image?.color);
+
+  it("fills the current track, the queue and the seed without touching the engine", async () => {
+    const { controller, player } = setup();
+    await controller.playList(painted, 0, source);
+    player.advance(1);
+    const before = controller.getState();
+    const calls = [...player.calls];
+    const shown = player.nowPlaying.length;
+    controller.setImageColors(colors);
+    const after = controller.getState();
+    expect(after.current?.image?.color).toBe("#000000");
+    expect(after.seed?.image?.color).toBe("#000000");
+    expect(colorsOf(after.queue)).toEqual(["#000000", "#000001", "#000002"]);
+    for (const key of ["status", "positionSeconds", "listen", "sourceStart"] as const) {
+      expect(after[key]).toBe(before[key]);
+    }
+    expect(player.calls).toEqual(calls);
+    expect(player.nowPlaying).toHaveLength(shown);
+  });
+
+  it("keeps the colors after next and after shuffle on and off", async () => {
+    const { controller } = setup(() => 0);
+    await controller.playList(painted, 0, source);
+    controller.setImageColors(colors);
+    await controller.next();
+    expect(controller.getState().current?.image?.color).toBe("#000001");
+    controller.setShuffle(true);
+    expect(controller.getState().queue.every((t) => t.image?.color != null)).toBe(true);
+    controller.setShuffle(false);
+    expect(colorsOf(controller.getState().queue)).toEqual(["#000000", "#000001", "#000002"]);
+  });
+
+  it("notifies no one when nothing matches or when idle", async () => {
+    const { controller } = setup();
+    const listener = vi.fn();
+    controller.subscribe(listener);
+    controller.setImageColors(colors);
+    expect(listener).not.toHaveBeenCalled();
+    await controller.playList(painted, 0, source);
+    listener.mockClear();
+    controller.setImageColors(new Map([["test://other", "#111111"]]));
+    expect(listener).not.toHaveBeenCalled();
   });
 });
