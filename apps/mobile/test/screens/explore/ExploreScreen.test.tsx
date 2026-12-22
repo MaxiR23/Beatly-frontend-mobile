@@ -9,6 +9,8 @@
 // - loading, the genres in API order, the push to a genre, the empty state, the error with its cause and retry
 // - offline: a network failure draws the offline cause and loads by itself when the connection returns; a screen opened offline draws the offline cause without calling the route and loads when it returns
 // - the account sheet, en and es
+// - the avatar drawn in the shared tab header, with the title
+// - the window's top inset passed to the header
 //
 // Run with: pnpm --filter @beatly/mobile test -- ExploreScreen
 //
@@ -17,13 +19,15 @@
 import type { HttpOutcome, PageResult } from "@beatly/core";
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { onlineManager } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { layout } from "@beatly/ui";
 
 import { i18n } from "../../../src/adapters/i18n.ts";
 import { resources } from "../../../src/i18n/resources.ts";
 import { ExploreScreen } from "../../../src/screens/explore/ExploreScreen.tsx";
 import { genreFixture, makeCore, pageOf, Wrapper } from "../../helpers/core.tsx";
-import { Insets } from "../../helpers/insets.tsx";
+import { Insets, windowMetrics } from "../../helpers/insets.tsx";
+import { flatStyle } from "../../helpers/flatStyle.ts";
 
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({
@@ -38,11 +42,11 @@ afterEach(async () => {
 
 const en = resources.en;
 
-async function setup(options: Parameters<typeof makeCore>[0] = {}) {
+async function setup(options: Parameters<typeof makeCore>[0] = {}, tab = false) {
   const ctx = makeCore(options);
   await render(
     <Wrapper core={ctx.core}>
-      <Insets>
+      <Insets tab={tab}>
         <ExploreScreen />
       </Insets>
     </Wrapper>,
@@ -126,6 +130,20 @@ describe("ExploreScreen", () => {
     await waitFor(() => {
       expect(ctx.listGenres).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it("passes the window's top inset to the tab header", async () => {
+    await setup({}, true);
+    expect(flatStyle(screen.getByTestId("tab-header").props.style).marginTop).toBe(
+      layout.statusBarContent - windowMetrics.insets.top,
+    );
+  });
+
+  it("draws the avatar in the shared tab header", async () => {
+    await setup();
+    const header = within(screen.getByTestId("tab-header"));
+    expect(header.getByRole("button", { name: en.common.account.open })).toBeTruthy();
+    expect(header.getByText(en.explore.title)).toBeTruthy();
   });
 
   it("opens the account sheet from the avatar", async () => {

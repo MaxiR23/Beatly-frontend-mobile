@@ -10,8 +10,14 @@ API returns. An album card opens the album; pressing a song plays the songs from
 
 ## Layout
 
-- Header: `layout.gutter` on the sides, `spacing.sm` vertical, the title in `typography.title`
-  and the account avatar (`AccountButton`) at the end. It is drawn in every state.
+- Header: the shared `TabHeader` of `ui`
+  (`layout.gutter` on the sides, a height of `layout.controlHeight` with no
+  vertical padding, the same in the four tabs;
+  on iOS it starts `layout.statusBarContent` from the window's top, inside the
+  top safe area but never moved up more than `layout.statusBarLiftMax`, with `spacing.xs` under it; on Android it stays under the safe
+  area),
+  the title in `typography.title` at the start and the account avatar
+  (`AccountButton`) at the end. It is drawn in every state.
 - Search bar (`SearchBar`): `layout.gutter` on the sides, `spacing.sm` below, `layout.fieldHeight`
   tall (`layout.fieldHeightAndroid` on Android), `radius.full`, `color.surface.card` with a `border.width` border in `color.surface.border`.
   A `search` icon in `icon.size.md` and `color.text.tertiary`, the text in `typography.field`, and a

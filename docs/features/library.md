@@ -11,8 +11,13 @@ playlist screen; a saved artist row opens the artist; a playlist with another so
 
 ## Layout
 
-- Header: `layout.gutter` horizontal and `spacing.sm` vertical padding, title
-  in `typography.title`, at the end an `IconButton` (plus, `layout.controlHeight`
+- Header: the shared `TabHeader` of `ui`
+  (`layout.gutter` on the sides, a height of `layout.controlHeight` with no
+  vertical padding, the same in the four tabs;
+  on iOS it starts `layout.statusBarContent` from the window's top, inside the
+  top safe area but never moved up more than `layout.statusBarLiftMax`, with `spacing.xs` under it; on Android it stays under the safe
+  area),
+  the title in `typography.title`, at the end an `IconButton` (plus, `layout.controlHeight`
   square, `icon.size.lg`) and the `AccountButton`, `spacing.xs` apart.
 - Rows: `MediaRow` size medium, cover `layout.rowCoverMedium` in `radius.sm`,
   `spacing.xs` vertical padding so the row is 64 high, `layout.gap` between

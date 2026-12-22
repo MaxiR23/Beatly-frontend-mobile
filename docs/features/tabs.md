@@ -86,3 +86,5 @@ tabs.
 Issue 213, on an Android phone: no line between the fade and the tab row, with and without the mini player and the status strip; the content at the mini player's sides darkening gradually with no black block; the mini player's lighter shadow; a very subtle but noticeable shade right under the mini player, above the tab row, with no hard edge.
 
 Issue 163, on a device: the iOS 26+ overlay above the native accessory and tab bar (regular and inline placement, and when the bar minimizes); the strip inside the Android docked bar's fade, above the mini player, with the fade still ending at the tab row; the strip appearing and leaving with airplane mode and with Wi-Fi without internet; VoiceOver and TalkBack announcing it. Visual, judged by the owner on the phone.
+
+Issue 212, on iOS and Android: the avatar stays still when changing between the four tabs. On an iPhone with a Dynamic Island, also: the header's row just under the clock and battery without touching them, the space above and below the avatar about even, and the add button of Library taking touches on its whole area. On Android the header is where it was.

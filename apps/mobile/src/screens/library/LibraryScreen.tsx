@@ -1,13 +1,14 @@
 // INFO: the library tab: the fixed liked entry, then own playlists and saved albums, playlists and artists newest first, an all or artists filter (each its own list from the first page), and the create-playlist sheet.
 import { profileName, type LibraryEntry } from "@beatly/core";
 import { color, layout, spacing } from "@beatly/ui";
-import { Chip, EmptyState, IconButton, LoadingState, MediaRow, Text } from "@beatly/ui/native";
+import { Chip, EmptyState, IconButton, LoadingState, MediaRow, TabHeader } from "@beatly/ui/native";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { FlatList, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useT } from "../../adapters/i18n.ts";
+import { useWindowInsets } from "../../providers/WindowInsetsProvider.tsx";
 import { queryFailure } from "../../queries/failureCause.ts";
 import { useLibrary, type LibraryFilter } from "../../queries/useLibrary.ts";
 import { useProfile } from "../../queries/useProfile.ts";
@@ -23,6 +24,7 @@ export function LibraryScreen() {
   const tc = useT("common");
   const router = useRouter();
   const tabBarClearance = useTabBarClearance();
+  const { top: topInset } = useWindowInsets();
   const [filter, setFilter] = useState<LibraryFilter>("all");
   const library = useLibrary(filter);
   const profile = useProfile();
@@ -126,19 +128,16 @@ export function LibraryScreen() {
 
   return (
     <SafeAreaView testID="library" edges={["top"]} style={styles.screen}>
-      <View style={styles.header}>
-        <Text variant="title">{t("title")}</Text>
-        <View style={styles.actions}>
-          <IconButton
-            icon="plus"
-            accessibilityLabel={t("create.open")}
-            onPress={() => {
-              setCreating(true);
-            }}
-          />
-          <AccountButton />
-        </View>
-      </View>
+      <TabHeader topInset={topInset} title={t("title")}>
+        <IconButton
+          icon="plus"
+          accessibilityLabel={t("create.open")}
+          onPress={() => {
+            setCreating(true);
+          }}
+        />
+        <AccountButton />
+      </TabHeader>
       <View style={styles.chips}>
         <ScrollView
           horizontal
@@ -170,14 +169,6 @@ export function LibraryScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.surface.base },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: layout.gutter,
-    paddingVertical: spacing.sm,
-  },
-  actions: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
   chips: { marginBottom: spacing.md },
   chipsList: { paddingHorizontal: layout.gutter, gap: spacing.sm },
   state: { flex: 1 },

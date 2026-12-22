@@ -1,11 +1,12 @@
 // INFO: the explore tab: the genres in the order the API sends them, each opening its genre screen.
-import { color, layout, spacing } from "@beatly/ui";
-import { EmptyState, GenreRow, LoadingState, Text, border } from "@beatly/ui/native";
+import { color } from "@beatly/ui";
+import { EmptyState, GenreRow, LoadingState, TabHeader, border } from "@beatly/ui/native";
 import { useRouter } from "expo-router";
 import { FlatList, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useT } from "../../adapters/i18n.ts";
+import { useWindowInsets } from "../../providers/WindowInsetsProvider.tsx";
 import { queryFailure } from "../../queries/failureCause.ts";
 import { useGenres } from "../../queries/useGenres.ts";
 import { AccountButton } from "../account/AccountButton.tsx";
@@ -17,6 +18,7 @@ export function ExploreScreen() {
   const tc = useT("common");
   const router = useRouter();
   const tabBarClearance = useTabBarClearance();
+  const { top: topInset } = useWindowInsets();
   const genres = useGenres();
 
   const clearance = { paddingBottom: tabBarClearance };
@@ -68,10 +70,9 @@ export function ExploreScreen() {
 
   return (
     <SafeAreaView testID="explore" edges={["top"]} style={styles.screen}>
-      <View style={styles.header}>
-        <Text variant="title">{t("title")}</Text>
+      <TabHeader topInset={topInset} title={t("title")}>
         <AccountButton />
-      </View>
+      </TabHeader>
       {body}
     </SafeAreaView>
   );
@@ -79,13 +80,6 @@ export function ExploreScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.surface.base },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: layout.gutter,
-    paddingVertical: spacing.sm,
-  },
   state: { flex: 1 },
   divider: { borderBottomWidth: border.hairline, borderBottomColor: color.surface.border },
 });

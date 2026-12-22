@@ -13,6 +13,8 @@
 // - an album result opens the album, the top artist opens the artist
 // - a song skipped as unavailable on this device (the core store) dimmed, not a button, without menu and announced, also when marked while drawn, and a press on another song starting a queue without it
 // - the account sheet, en and es
+// - the avatar drawn in the shared tab header, with the title
+// - the window's top inset passed to the header
 //
 // Run with: pnpm --filter @beatly/mobile test -- SearchScreen
 //
@@ -23,13 +25,14 @@ import type { HttpOutcome, SearchResult, StoragePort } from "@beatly/core";
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 
-import { color } from "@beatly/ui";
+import { color, layout } from "@beatly/ui";
 
 import { i18n } from "../../../src/adapters/i18n.ts";
 import { resources } from "../../../src/i18n/resources.ts";
 import { SearchScreen } from "../../../src/screens/search/SearchScreen.tsx";
 import { makeCore, memoryStorage, searchResultFixture, Wrapper } from "../../helpers/core.tsx";
-import { Insets } from "../../helpers/insets.tsx";
+import { Insets, windowMetrics } from "../../helpers/insets.tsx";
+import { flatStyle } from "../../helpers/flatStyle.ts";
 import { expectFlushRows } from "../../helpers/rowSpacing.ts";
 
 const mockPush = jest.fn();
@@ -42,19 +45,19 @@ afterEach(async () => {
 
 const en = resources.en;
 
-function tree(ctx: ReturnType<typeof makeCore>) {
+function tree(ctx: ReturnType<typeof makeCore>, tab = false) {
   return (
     <Wrapper core={ctx.core}>
-      <Insets>
+      <Insets tab={tab}>
         <SearchScreen />
       </Insets>
     </Wrapper>
   );
 }
 
-async function setup(options: Parameters<typeof makeCore>[0] = {}) {
+async function setup(options: Parameters<typeof makeCore>[0] = {}, tab = false) {
   const ctx = makeCore(options);
-  const view = await render(tree(ctx));
+  const view = await render(tree(ctx, tab));
   return { ...ctx, view };
 }
 
@@ -308,6 +311,20 @@ describe("SearchScreen results", () => {
 });
 
 describe("SearchScreen frame", () => {
+  it("passes the window's top inset to the tab header", async () => {
+    await setup({}, true);
+    expect(flatStyle(screen.getByTestId("tab-header").props.style).marginTop).toBe(
+      layout.statusBarContent - windowMetrics.insets.top,
+    );
+  });
+
+  it("draws the avatar in the shared tab header", async () => {
+    await setup();
+    const header = within(screen.getByTestId("tab-header"));
+    expect(header.getByRole("button", { name: en.common.account.open })).toBeTruthy();
+    expect(header.getByText(en.search.title)).toBeTruthy();
+  });
+
   it("draws the title and opens the account sheet from the avatar", async () => {
     const ctx = await setup();
     await screen.findByText(en.search.recent.empty);

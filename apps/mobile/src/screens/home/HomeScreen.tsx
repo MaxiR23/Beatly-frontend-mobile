@@ -1,11 +1,12 @@
 // INFO: the home tab: the account avatar and sheet, the recently played, new releases and own playlists shelves, and the recommendation sections between them with their skeletons and their inline error with retry.
 import { profileName, type PlaylistListItem, type RecentEntity } from "@beatly/core";
-import { color, layout, spacing } from "@beatly/ui";
+import { color, spacing } from "@beatly/ui";
 import {
   Carousel,
   CarouselSkeleton,
   EmptyState,
   LoadingState,
+  TabHeader,
   type CarouselItem,
 } from "@beatly/ui/native";
 import { useRouter } from "expo-router";
@@ -13,6 +14,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useT } from "../../adapters/i18n.ts";
+import { useWindowInsets } from "../../providers/WindowInsetsProvider.tsx";
 import { queryFailure } from "../../queries/failureCause.ts";
 import { usePlaylists } from "../../queries/usePlaylists.ts";
 import { useProfile } from "../../queries/useProfile.ts";
@@ -30,6 +32,7 @@ export function HomeScreen() {
   const tp = useT("playlist");
   const router = useRouter();
   const tabBarClearance = useTabBarClearance();
+  const { top: topInset } = useWindowInsets();
   const recents = useRecents();
   const playlists = usePlaylists();
   const recommendations = useRecommendations();
@@ -182,9 +185,9 @@ export function HomeScreen() {
 
   return (
     <SafeAreaView testID="home" edges={["top"]} style={styles.screen}>
-      <View style={styles.header}>
+      <TabHeader topInset={topInset}>
         <AccountButton />
-      </View>
+      </TabHeader>
       {body}
     </SafeAreaView>
   );
@@ -192,12 +195,6 @@ export function HomeScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.surface.base },
-  header: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    paddingHorizontal: layout.gutter,
-    paddingVertical: spacing.sm,
-  },
   state: { flex: 1 },
   sections: { gap: spacing.xl },
 });
