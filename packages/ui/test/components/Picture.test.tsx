@@ -11,6 +11,7 @@
 // - a bundled asset with the memory and disk cache and no recycling key
 // - normal priority by default and high when asked
 // - a prefetch of a cover at the tier its drawn side needs, into the memory and disk cache, and its false passed on
+// - a placeholder drawn with the picture's content fit, and none by default
 // - content fit cover by default and contain when asked; accessible and testID passed on
 //
 // Run with: pnpm --filter @beatly/ui test -- Picture
@@ -91,6 +92,23 @@ describe("Picture", () => {
       <Picture source={{ uri: "test://img/1/s" }} contentFit="contain" testID="picture" />,
     );
     expect(screen.getByTestId("picture").props.contentFit).toBe("contain");
+  });
+
+  it("draws a placeholder with the picture's content fit, and none by default", async () => {
+    const { rerender } = await render(
+      <Picture source={{ uri: "test://img/1/l" }} testID="picture" />,
+    );
+    expect(screen.getByTestId("picture").props.placeholder ?? []).toEqual([]);
+    await rerender(
+      <Picture
+        source={{ uri: "test://img/1/l" }}
+        placeholder={{ uri: "test://img/1/m" }}
+        testID="picture"
+      />,
+    );
+    const host = screen.getByTestId("picture");
+    expect(host.props.placeholder).toEqual([{ uri: "test://img/1/m" }]);
+    expect(host.props.placeholderContentFit).toBe("cover");
   });
 
   it("passes accessible on", async () => {
