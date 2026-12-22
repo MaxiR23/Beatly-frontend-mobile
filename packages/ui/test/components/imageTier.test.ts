@@ -7,7 +7,7 @@
 // - imageUri
 //
 // What is covered:
-// - the boundaries of the rule: 64 pt is small, 65 medium, 200 medium, 201 large
+// - the boundaries of the rule: 64 pt is small, 65 medium, 240 medium, 241 large
 // - the tier of each place of DESIGN.md, Image tiers (rows, cards, grid on a phone, mosaic cells, heroes, player cover, image hero)
 // - imageUri returns the picked field unchanged
 //
@@ -25,8 +25,8 @@ describe("imageTier", () => {
   const boundaries: readonly (readonly [number, ImageTier])[] = [
     [64, "small"],
     [65, "medium"],
-    [200, "medium"],
-    [201, "large"],
+    [240, "medium"],
+    [241, "large"],
   ];
 
   it.each(boundaries)("%i points draw the %s tier", (points, tier) => {
@@ -44,7 +44,7 @@ describe("imageTier", () => {
     ["grid card at 320", gridCardSize(320), "medium"],
     ["grid card at 390", gridCardSize(390), "medium"],
     ["grid card at 440", gridCardSize(440), "medium"],
-    ["hero cover", layout.heroCover, "large"],
+    ["hero cover", layout.heroCover, "medium"],
     ["player cover at 390", 390 - 2 * spacing.xl, "large"],
     ["image hero at 390", 390, "large"],
   ];
@@ -59,6 +59,7 @@ describe("imageUri", () => {
     const image = { small: "test://img/s", medium: "test://img/m", large: "test://img/l" };
     expect(imageUri(image, layout.rowCover)).toBe("test://img/s");
     expect(imageUri(image, layout.carouselCard)).toBe("test://img/m");
-    expect(imageUri(image, layout.heroCover)).toBe("test://img/l");
+    expect(imageUri(image, layout.heroCover)).toBe("test://img/m");
+    expect(imageUri(image, 390)).toBe("test://img/l");
   });
 });

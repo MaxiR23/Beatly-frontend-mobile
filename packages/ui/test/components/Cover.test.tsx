@@ -6,7 +6,7 @@
 // - Cover
 //
 // What is covered:
-// - the 2 x 2 mosaic with four images, the first image with one to three, the placeholder with none, each image at the tier its drawn side needs (a row's small, a card's and a hero mosaic cell's medium, a hero's large), every image drawn with the memory and disk cache, each mosaic cell keyed by its own URL, the AI cover instead of the images (its size and title), the accent tile with an icon, the round shape, the small and medium corners of a square, the size of the box and the mosaic cells, the priority passed to every image (normal by default)
+// - the 2 x 2 mosaic with four images, the first image with one to three, the placeholder with none, each image at the tier its drawn side needs (a row's small, a card's, a hero mosaic cell's and a hero's medium), every image drawn with the memory and disk cache, each mosaic cell keyed by its own URL, the AI cover instead of the images (its size and title), the accent tile with an icon, the round shape, the small and medium corners of a square, the size of the box and the mosaic cells, the priority passed to every image (normal by default)
 //
 // Run with: pnpm --filter @beatly/ui test -- Cover
 //
@@ -117,9 +117,9 @@ describe("Cover", () => {
     expect(screen.getByTestId("cover-single").props.source).toEqual([{ uri: "test://img/1/m" }]);
   });
 
-  it("draws the large tier at the hero's side", async () => {
+  it("draws the medium tier at the hero's side", async () => {
     await render(<Cover images={images.slice(0, 1)} shape="square" size={layout.heroCover} />);
-    expect(screen.getByTestId("cover-single").props.source).toEqual([{ uri: "test://img/1/l" }]);
+    expect(screen.getByTestId("cover-single").props.source).toEqual([{ uri: "test://img/1/m" }]);
   });
 
   it("draws each mosaic cell of a hero cover at the medium tier", async () => {

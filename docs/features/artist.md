@@ -17,7 +17,7 @@ A star at the top right saves the artist as a favorite, or removes it (`POST /li
 
 Everything is drawn by `DetailScreen` (`DESIGN.md`, "Detail screen base"), except the body:
 
-- Hero: the image variant (`image.large`), full width at `layout.heroImageRatio` on `color.surface.card`, faded into
+- Hero: the image variant (`image.large`, over `image.medium` while it loads), full width at `layout.heroImageRatio` on `color.surface.card`, faded into
   `color.surface.base`, the name over it in `typography.display`.
 - Popular songs: rows of the base with no space between them, under a `SectionTitle` (`typography.section`, `layout.gutter` on
   the sides, `spacing.md` under it); one `MediaRow` per song in API order, a `layout.rowCover` cover (`small`), the title in
@@ -102,4 +102,4 @@ The favorite star: the feel of its pop and its absence under reduce motion, the 
 
 The collapsed bar on Android: the title starting right after the back arrow, a long title ending in an ellipsis at the end padding, and the title unchanged (centered) on iOS (ADR 027).
 
-Covers (ADR 029): the image hero loads at high priority and keeps its gray layer while loading.
+Covers (ADR 029): the image hero loads at high priority, draws `medium` while `large` loads, and keeps its gray layer until either is there.

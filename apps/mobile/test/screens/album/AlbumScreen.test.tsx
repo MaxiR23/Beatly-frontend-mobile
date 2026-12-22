@@ -245,11 +245,11 @@ describe("AlbumScreen", () => {
     expect(screen.queryByTestId("detail-wash-color")).toBeNull();
   });
 
-  it("draws the hero cover at the large tier", async () => {
+  it("draws the hero cover at the medium tier", async () => {
     await setup();
     await screen.findByTestId("album-other-versions");
     const [hero] = screen.getAllByTestId("cover-single");
-    expect(hero?.props.source).toEqual([{ uri: "test://img/al1/l" }]);
+    expect(hero?.props.source).toEqual([{ uri: "test://img/al1/m" }]);
   });
 
   it("draws both carousels with data", async () => {

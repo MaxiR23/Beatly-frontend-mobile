@@ -449,10 +449,10 @@ describe("DetailScreen", () => {
     );
   });
 
-  it("draws the hero cover at the large tier", async () => {
+  it("draws the hero cover at the medium tier", async () => {
     await draw(ready());
     expect(screen.getByTestId("cover-single").props.source).toEqual([
-      { uri: "test://img/cover/l" },
+      { uri: "test://img/cover/m" },
     ]);
   });
 
@@ -573,6 +573,13 @@ describe("DetailScreen", () => {
       expect(screen.getByTestId("detail-hero-photo").props.contentFit).toBe("cover");
       expect(screen.getByTestId("detail-hero-photo").props.source).toEqual([
         { uri: "test://img/artist/l" },
+      ]);
+    });
+
+    it("draws the medium tier in the image hero until the large one loads", async () => {
+      await draw(imageHero());
+      expect(screen.getByTestId("detail-hero-photo").props.placeholder).toEqual([
+        { uri: "test://img/artist/m" },
       ]);
     });
 

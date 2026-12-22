@@ -18,7 +18,7 @@ pushes a new album in the same tab. Pressing an available track plays the album 
 Everything is drawn by `DetailScreen` (`DESIGN.md`, "Detail screen base"), except
 the body:
 
-- Hero: the cover (its `image` passed as `cover.images`, drawn at `large`) in `layout.heroCover`, `radius.sm`, `shadow.cover`, over the
+- Hero: the cover (its `image` passed as `cover.images`, drawn at `medium`) in `layout.heroCover`, `radius.sm`, `shadow.cover`, over the
   wash from the cover color (`DESIGN.md`, Detail screen base: its curve and its extension under the hero). Then the title in `typography.title`.
 - Info: `layout.gutter` on the sides, `spacing.xs` gap, no padding below. The
   artist names in `typography.rowTitle` and `color.text.secondary` (a name with an id is a `Link`
