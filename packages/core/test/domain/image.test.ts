@@ -3,12 +3,13 @@
 // Tests for the image tiers in every schema the contract tiers.
 //
 // Tested:
-// - imageTiersSchema and the image / mosaic of every extended schema
+// - imageTiersSchema, imageColorsResultSchema, withColor and the image / mosaic of every extended schema
 //
 // What is covered:
 // - each schema parses image with its three tiers and image null; each mosaic schema parses a list of tiers and []
 // - a missing image or mosaic, and a tier that is not a string, fail
 // - image.color as #rrggbb, null and absent in every schema and mosaic; a malformed color fails
+// - imageColorsResultSchema takes a color only when ready; withColor fills a missing color by small url and returns the same image otherwise
 // - recents metadata.image reads a value, null, and a malformed value as absent
 //
 // Run with: pnpm --filter @beatly/core test -- domain/image
@@ -18,7 +19,7 @@
 import { describe, expect, it } from "vitest";
 import { z, type ZodType } from "zod";
 
-import { imageTiersSchema } from "../../src/domain/image.ts";
+import { imageColorsResultSchema, imageTiersSchema, withColor } from "../../src/domain/image.ts";
 import { recentEntitySchema } from "../../src/domain/activity.ts";
 import { albumRefSchema, albumSchema } from "../../src/domain/album.ts";
 import {
@@ -316,5 +317,34 @@ describe("recentEntitySchema metadata.image", () => {
     expect(parsed.success).toBe(true);
     expect(parsed.success && parsed.data.metadata.image).toBeUndefined();
     expect(parsed.success && parsed.data.metadata.title).toBe("Album");
+  });
+});
+
+describe("imageColorsResultSchema", () => {
+  it.each([
+    [{ url, color: "#3a5f9c", status: "ready" }, true],
+    [{ url, color: null, status: "pending" }, true],
+    [{ url, color: null, status: "unavailable" }, true],
+    [{ url, color: null, status: "ready" }, false],
+    [{ url, color: "#3a5f9c", status: "pending" }, false],
+  ])("parses %j: %s", (item, valid) => {
+    expect(imageColorsResultSchema.safeParse({ colors: [item] }).success).toBe(valid);
+  });
+});
+
+describe("withColor", () => {
+  const colors = new Map([[tiers("x").small, "#111111"]]);
+
+  it("fills a null or absent color by the small url", () => {
+    expect(withColor(tiers("x", null), colors)).toEqual(tiers("x", "#111111"));
+    expect(withColor(tiers("x"), colors)).toEqual(tiers("x", "#111111"));
+  });
+
+  it("returns the same image when it has a color, matches nothing or is null", () => {
+    const colored = tiers("x", "#222222");
+    const other = tiers("y", null);
+    expect(withColor(colored, colors)).toBe(colored);
+    expect(withColor(other, colors)).toBe(other);
+    expect(withColor(null, colors)).toBeNull();
   });
 });

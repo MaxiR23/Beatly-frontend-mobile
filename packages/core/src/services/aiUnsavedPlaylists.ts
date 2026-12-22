@@ -1,4 +1,4 @@
-// INFO: the unsaved AI playlists store: the playlists the chat found that the user has not saved, kept in the local database (the db port, table ai_playlists) and mirrored in memory, with no cap, surviving closing the app and deleted only by the history's delete, a conversation's removal and by sign out; each holds its id, title, cover, found songs and whether its cover was already seen in the card and in the header; once saved, an unsaved id is remembered as the saved playlist id (also in the database), so every screen or card of it can follow to the saved playlist; it holds nothing of the conversation or of the key; hydrated from the table at start, then written through behind a queue (the writer methods stay synchronous); a snapshot per change plus subscribe, like the playback controller; never throws, a failed write is logged by event name and op only and the memory keeps answering.
+// INFO: the unsaved AI playlists store: the playlists the chat found that the user has not saved, kept in the local database (the db port, table ai_playlists) and mirrored in memory, with no cap, surviving closing the app and deleted only by the history's delete, a conversation's removal and by sign out; each holds its id, title, cover, found songs and whether its cover was already seen in the card and in the header; a song's missing color is filled in later (an update of the row, never an insert); once saved, an unsaved id is remembered as the saved playlist id (also in the database), so every screen or card of it can follow to the saved playlist; it holds nothing of the conversation or of the key; hydrated from the table at start, then written through behind a queue (the writer methods stay synchronous); a snapshot per change plus subscribe, like the playback controller; never throws, a failed write is logged by event name and op only and the memory keeps answering.
 import { z } from "zod";
 
 import type { MigrateOutcome } from "../db/migrations.ts";
@@ -8,6 +8,7 @@ import {
   aiStoredSongsSchema,
 } from "../domain/aiHistory.ts";
 import type { AiCover } from "../domain/aiReply.ts";
+import { withColor } from "../domain/image.ts";
 import type { SearchSong } from "../domain/search.ts";
 import type { DbPort } from "../ports/db.ts";
 import type { LogPort } from "../ports/log.ts";
@@ -29,6 +30,8 @@ export interface AiUnsavedPlaylists {
   put: (playlist: Omit<UnsavedAiPlaylist, "seen">) => void;
   // Marks the cover seen in a place; an unknown id is ignored.
   markSeen: (id: string, place: AiCoverPlace) => void;
+  // Fills the missing colors of the playlist's songs (by their image's small url); an unknown id or no song changed does nothing.
+  setColors: (id: string, colors: ReadonlyMap<string, string>) => void;
   // The playlist was saved: takes it out of the unsaved ones, remembers unsavedId -> savedId (also when it was absent: the playlist exists anyway), notifies once and returns the removed entry, or null when absent.
   markSaved: (unsavedId: string, savedId: string) => UnsavedAiPlaylist | null;
   // The saved id an unsaved id was saved as, or null.
@@ -191,6 +194,20 @@ ON CONFLICT(id) DO UPDATE SET title = excluded.title, cover = excluded.cover, so
       );
       const column = place === "card" ? "seen_card" : "seen_header";
       enqueue(() => db.run(`UPDATE ai_playlists SET ${column} = 1 WHERE id = ?`, [id]));
+      notify();
+    },
+    setColors: (id, colors) => {
+      const current = playlists.get(id);
+      if (current === undefined) return;
+      const songs = current.songs.map((song) => {
+        const image = withColor(song.image, colors);
+        return image === song.image ? song : { ...song, image };
+      });
+      if (songs.every((song, i) => song === current.songs[i])) return;
+      playlists.set(id, Object.freeze({ ...current, songs }));
+      enqueue(() =>
+        db.run("UPDATE ai_playlists SET songs = ? WHERE id = ?", [JSON.stringify(songs), id]),
+      );
       notify();
     },
     markSaved: (unsavedId, savedId) => {

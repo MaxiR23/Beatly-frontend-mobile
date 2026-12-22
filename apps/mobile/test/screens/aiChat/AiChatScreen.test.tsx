@@ -13,7 +13,7 @@
 // - the track context and the history passed to the chat service
 // - AI text drawn as plain text: markup and a link in a reply are shown as written and nothing in the bubble is a link
 // - a refusal, an invalid reply with its retry, an unanswered one with its retry (the same message sent again), a rejected key
-// - a playlist request: the card with its cover, title, "Beatly · 10 songs", Play and Save; Play plays the found songs as one source (the ai one) and does not restart it while it plays, resuming it when paused; the card opens the unsaved playlist from its summary (not from its intro, Play or Save, nor the disabled Saved), the saved one after saving and nothing while the save is pending, and none of that asks the feedback sheet; the card's cover animates on creation and marks the card seen in the store; Save creates the playlist once and reads Saved, disabled; a failed save shows the generic error and Save again; none found draws its line and no card; rate limited draws its line and no retry; a failed resolve draws could not answer and its retry resolves again without asking the AI
+// - a playlist request: the card with its cover, title, "Beatly · 10 songs", Play and Save; Play plays the found songs as one source (the ai one) and does not restart it while it plays, resuming it when paused; while unsaved it plays the store's songs with the colors filled in, and once saved it asks for the colors of the found songs; the card opens the unsaved playlist from its summary (not from its intro, Play or Save, nor the disabled Saved), the saved one after saving and nothing while the save is pending, and none of that asks the feedback sheet; the card's cover animates on creation and marks the card seen in the store; Save creates the playlist once and reads Saved, disabled; a failed save shows the generic error and Save again; none found draws its line and no card; rate limited draws its line and no retry; a failed resolve draws could not answer and its retry resolves again without asking the AI
 // - the session feedback: closing after at least one AI answer asks the sheet first, once a local day (a second close the same day, with the same storage, closes at once), with no answer it closes at once; Send disabled until a mood is chosen; the comment stops at 500; Not now closes without sending; Send posts the mood, comment, AI, model, request and the last playlist's amounts, draws Thanks and then closes; a failed send still draws Thanks and no error
 // - the playlist vote stored with its message: a card read back with a stored vote draws the thanks without the thumbs and sends nothing; voting stores it and sends it once, and the reopened card draws the thanks with no second send, also when the send failed
 // - the field's limit of 500 characters and the line under it
@@ -329,6 +329,63 @@ describe("a conversation", () => {
     expect(ctx.playback.getState().queue.map((t) => t.trackId)).toEqual(
       songs(10).map((s) => s.track_id),
     );
+  });
+
+  it("Play plays the store's colored songs while unsaved", async () => {
+    const ctx = await setup({
+      outcomes: [playlistOutcome("Night drive")],
+      resolves: [resolved(songs(2))],
+    });
+    await ask("Make me a playlist");
+    const play = await screen.findByRole("button", { name: en.playlist.play });
+    const id = ctx.aiPlaylistColors.fill.mock.calls[0]?.[0] ?? "";
+    await act(() => {
+      ctx.aiUnsavedPlaylists.setColors(
+        id,
+        new Map(songs(2).map((s) => [s.image?.small ?? "", "#112233"])),
+      );
+    });
+    await fireEvent.press(play);
+    await waitFor(() => {
+      expect(ctx.playback.getState().source?.id).toBe(id);
+    });
+    expect(ctx.playback.getState().queue.map((t) => t.image?.color)).toEqual([
+      "#112233",
+      "#112233",
+    ]);
+    expect(ctx.aiPlaylistColors.fill).toHaveBeenLastCalledWith(
+      id,
+      ctx.aiUnsavedPlaylists.get(id)?.songs,
+    );
+  });
+
+  it("Play asks for the colors of the found songs once saved", async () => {
+    const ctx = await setup({
+      outcomes: [playlistOutcome("Night drive")],
+      resolves: [resolved(songs(2))],
+      createAiPlaylist: () =>
+        Promise.resolve({
+          kind: "success",
+          data: {
+            id: "p-new",
+            owner_id: "u1",
+            title: "Night drive",
+            description: null,
+            is_public: false,
+            created_at: "2026-12-14T00:00:00Z",
+            updated_at: "2026-12-14T00:00:00Z",
+            source: "ai",
+            cover: { family: "noche", hue: 0 },
+          },
+          maxAgeSeconds: 0,
+        }),
+    });
+    await ask("Make me a playlist");
+    await fireEvent.press(await screen.findByRole("button", { name: en.playlist.save }));
+    await screen.findByRole("button", { name: en.playlist.saved });
+    const id = ctx.aiPlaylistColors.fill.mock.calls[0]?.[0] ?? "";
+    await fireEvent.press(screen.getByRole("button", { name: en.playlist.play }));
+    expect(ctx.aiPlaylistColors.fill).toHaveBeenLastCalledWith(id, songs(2));
   });
 
   it("Save creates the playlist once with the cover and found songs and shows Saved, disabled", async () => {

@@ -3,12 +3,13 @@
 // Tests for the unsaved AI playlists store, over the node:sqlite fake with the real migrations.
 //
 // Tested:
-// - createAiUnsavedPlaylists: put, get, markSeen, markSaved, savedIdOf, forget, forgetIds, idle and subscribe
+// - createAiUnsavedPlaylists: put, get, markSeen, setColors, markSaved, savedIdOf, forget, forgetIds, idle and subscribe
 // - the database: a put playlist survives a reopen, the seen places and the saved id survive a reopen, more than 20 are kept, a failed write is logged without a title, a failed read starts empty, forget drops a write queued before it, the store waits for the migrations
 //
 // What is covered:
 // - with data: a put playlist read by id with nothing seen, a put of the same id replacing it and keeping what was seen, a seen place marked with a new snapshot and a notification, a removal returning the playlist with its seen places, no cap, a forget, a forgetIds dropping only those ids and keeping the others, the mappings and the table
 // - expected empty: an id never put, a removal of an absent id, a mark on an absent id, a forget of an empty store, a forgetIds of ids not in the store, each notifying no one; a reopen of an empty table
+// - setColors: a new snapshot, one notification and the row updated keeping what was seen and an existing color; an unknown id or no change notifying and writing nothing; a deleted row not brought back; a rejected write logged
 // - failure (the local equivalent of a transport failure): a database that rejects a write or a read, a row that fails its schema, a failed migration
 // - Not applicable: ok:false reasons, because the store calls no API
 //
@@ -22,6 +23,7 @@ import { migrate, type MigrateOutcome } from "../../src/db/migrations.ts";
 import type { SearchSong } from "../../src/domain/search.ts";
 import { createAiUnsavedPlaylists } from "../../src/services/aiUnsavedPlaylists.ts";
 import { createFakeDb, type FakeDb } from "../fakes/db.ts";
+import { tiers } from "../fakes/images.ts";
 import { createFakeLog } from "../fakes/log.ts";
 
 const song = (id: string): SearchSong => ({
@@ -125,6 +127,73 @@ describe("markSeen", () => {
     store.markSeen("nope", "card");
     store.markSeen("a", "card");
     expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe("setColors", () => {
+  const colored = (id: string) => ({
+    ...playlist(id),
+    songs: [
+      { ...song("t1"), image: tiers("t1", null) },
+      { ...song("t2"), image: tiers("t2", "#000000") },
+    ],
+  });
+  const colors = new Map([
+    [tiers("t1").small, "#111111"],
+    [tiers("t2").small, "#222222"],
+  ]);
+
+  it("fills the missing colors in a new snapshot and the row, keeping seen, and notifies once", async () => {
+    const { store, open } = await setup();
+    store.put(colored("a"));
+    store.markSeen("a", "card");
+    const before = store.get("a");
+    const listener = vi.fn();
+    store.subscribe(listener);
+    store.setColors("a", colors);
+    expect(store.get("a")).not.toBe(before);
+    expect(store.get("a")?.songs.map((s) => s.image?.color)).toEqual(["#111111", "#000000"]);
+    expect(listener).toHaveBeenCalledTimes(1);
+    await store.idle();
+    const reopened = open();
+    await reopened.idle();
+    expect(reopened.get("a")).toEqual(store.get("a"));
+    expect(reopened.get("a")?.seen.card).toBe(true);
+  });
+
+  it("writes nothing and notifies no one for an unknown id or no change", async () => {
+    const { store, db } = await setup();
+    store.put(colored("a"));
+    await store.idle();
+    const listener = vi.fn();
+    store.subscribe(listener);
+    const run = vi.spyOn(db.port, "run");
+    store.setColors("nope", colors);
+    store.setColors("a", new Map([["test://other", "#111111"]]));
+    await store.idle();
+    expect(run).not.toHaveBeenCalled();
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("does not bring a deleted row back", async () => {
+    const { store, db } = await setup();
+    store.put(colored("a"));
+    await store.idle();
+    db.raw.exec("DELETE FROM ai_playlists");
+    store.setColors("a", colors);
+    await store.idle();
+    expect(rowCount(db, "ai_playlists")).toBe(0);
+  });
+
+  it("logs a rejected write and keeps the colors in memory", async () => {
+    const { store, db, log } = await setup();
+    store.put(colored("a"));
+    await store.idle();
+    db.fail("run");
+    store.setColors("a", colors);
+    await store.idle();
+    expect(store.get("a")?.songs[0]?.image?.color).toBe("#111111");
+    expect(log.entries.map((e) => e.message)).toEqual(["ai_unsaved.db_failure"]);
   });
 });
 

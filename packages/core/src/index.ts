@@ -1,4 +1,4 @@
-// INFO: public entry of @beatly/core: ports, the envelope, the HTTP client, the paginated helper, the services, the playback controller, the listening counter, the errors service, the playback error reporter, the stream resolver, the local database and its migrations, the likes mirror, the AI history, and the AI key service.
+// INFO: public entry of @beatly/core: ports, the envelope, the HTTP client, the paginated helper, the services, the playback controller, the listening counter, the errors service, the playback error reporter, the stream resolver, the local database and its migrations, the likes mirror, the AI history, the AI key service, the images service and the fill of an AI playlist's missing colors.
 export type {
   AuthChange,
   AuthFailure,
@@ -144,8 +144,10 @@ export {
   genrePlaylistLibraryInputOf,
 } from "./services/library.ts";
 export type { LibraryItemInput, LibraryItemKind, LibraryService } from "./services/library.ts";
-export { imageTiersSchema } from "./domain/image.ts";
-export type { ImageTiers } from "./domain/image.ts";
+export { imageColorsResultSchema, imageTiersSchema } from "./domain/image.ts";
+export type { ImageColorsResult, ImageTiers } from "./domain/image.ts";
+export { createImagesService } from "./services/images.ts";
+export type { ImagesService } from "./services/images.ts";
 export { playEventSchema, recentEntitySchema, recentEntityTypeSchema } from "./domain/activity.ts";
 export type { PlayEvent, RecentEntity } from "./domain/activity.ts";
 export { createActivityService } from "./services/activity.ts";
@@ -345,6 +347,12 @@ export type {
   AiResolution,
 } from "./domain/aiHistory.ts";
 export type { AiUnsavedPlaylists, UnsavedAiPlaylist } from "./services/aiUnsavedPlaylists.ts";
+export {
+  COLORS_FIRST_ASK_MS,
+  COLORS_RETRY_DELAYS_MS,
+  createAiPlaylistColors,
+} from "./services/aiPlaylistColors.ts";
+export type { AiPlaylistColors } from "./services/aiPlaylistColors.ts";
 export { createSheetNudgeService } from "./services/sheetNudge.ts";
 export type { SheetNudgeService } from "./services/sheetNudge.ts";
 export {

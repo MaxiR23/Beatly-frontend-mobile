@@ -1,4 +1,4 @@
-// INFO: a playlist, own, liked or genre by its source param: the detail base with its cover, title, creator, description, meta line and tracks paged by infinite scroll for own and liked (skeleton rows under the last track while the next page loads); a genre playlist's header and tracks come in one request; unavailable for playlist_not_found; every track has a menu button, with remove from this playlist inside an own playlist; a row under the header plays the whole list from its first track or shuffled from a random one (two pills on the liked playlist), shuffle disabled under two tracks by the backend's count (total_count for own and liked, track_count for genre), loading every remaining page of an own or liked playlist first (leaving the screen before they arrive cancels the start), and a genre playlist can be saved to the library; an unsaved AI playlist (route playlist-ai, read from core's in-memory store with no API call: the AI cover, Beatly, the song count with no duration, the same rows, play and shuffle under the ai source, Guardar in the side slot, which saves it and replaces the route with the saved playlist, a failed save drawing the error notice, once saved, from any screen of it, it draws the saved playlist; unavailable only when it was dropped from the store), an own AI playlist (source ai) shows Beatly as its creator and its family cover as the hero, which plays its entrance only the first time on this device (the screen waits for that read before drawing) and registers its recent with Beatly as the subtitle; the play button pauses and resumes the playlist while it is the playback source and the current track's rows are marked; a list plays under the source kind of its playlist kind (own, genre or liked); starting a list registers it as a recent; a track skipped as unavailable on this device is dimmed, unpressable, without menu and announced as not available, and play and shuffle skip it; an own playlist's action row ends with an options button that opens a sheet on both platforms to edit its title and description in a sheet, open the edit mode of its tracks, or delete it after a native confirmation, which goes back; a failed delete shows the error notice and playback is never touched.
+// INFO: a playlist, own, liked or genre by its source param: the detail base with its cover, title, creator, description, meta line and tracks paged by infinite scroll for own and liked (skeleton rows under the last track while the next page loads); a genre playlist's header and tracks come in one request; unavailable for playlist_not_found; every track has a menu button, with remove from this playlist inside an own playlist; a row under the header plays the whole list from its first track or shuffled from a random one (two pills on the liked playlist), shuffle disabled under two tracks by the backend's count (total_count for own and liked, track_count for genre), loading every remaining page of an own or liked playlist first (leaving the screen before they arrive cancels the start), and a genre playlist can be saved to the library; an unsaved AI playlist (route playlist-ai, read from core's in-memory store, which only asks for the colors its songs lack (ADR 042): the AI cover, Beatly, the song count with no duration, the same rows, play and shuffle under the ai source, Guardar in the side slot, which saves it and replaces the route with the saved playlist, a failed save drawing the error notice, once saved, from any screen of it, it draws the saved playlist; unavailable only when it was dropped from the store), an own AI playlist (source ai) shows Beatly as its creator and its family cover as the hero, which plays its entrance only the first time on this device (the screen waits for that read before drawing) and registers its recent with Beatly as the subtitle; the play button pauses and resumes the playlist while it is the playback source and the current track's rows are marked; a list plays under the source kind of its playlist kind (own, genre or liked); starting a list registers it as a recent; a track skipped as unavailable on this device is dimmed, unpressable, without menu and announced as not available, and play and shuffle skip it; an own playlist's action row ends with an options button that opens a sheet on both platforms to edit its title and description in a sheet, open the edit mode of its tracks, or delete it after a native confirmation, which goes back; a failed delete shows the error notice and playback is never touched; behind it, the wash is the AI cover's own color (aiCoverWash) for an AI cover, saved or not, and otherwise the first picture's color.
 import {
   genrePlaylistLibraryInputOf,
   profileName,
@@ -20,6 +20,7 @@ import {
   Notice,
   Picture,
   Text,
+  aiCoverWash,
   type DetailBody,
   type AiCoverSpec,
   type DetailRow,
@@ -50,7 +51,11 @@ import { PlaylistOptionsSheet } from "./PlaylistOptionsSheet.tsx";
 import type { PlaylistOptionKey } from "./playlistOptions.ts";
 import { playlistMeta } from "./playlistMeta.ts";
 import { playbackKindOf, playlistSource, type ScreenSource } from "./playlistSource.ts";
-import { useAiSavedId, useUnsavedAiPlaylist } from "../aiChat/useUnsavedAiPlaylist.ts";
+import {
+  useAiSavedId,
+  useFillAiColors,
+  useUnsavedAiPlaylist,
+} from "../aiChat/useUnsavedAiPlaylist.ts";
 import { clearPlayStart, failPlayStart } from "../connection/playStart.ts";
 import { useFailureCopy } from "../failure/useFailureCopy.ts";
 import { toQueue, wholeQueue } from "../player/queue.ts";
@@ -113,6 +118,7 @@ export function PlaylistScreen({ source: forced }: { source?: "ai" } = {}) {
   const saveAi = useSaveAiPlaylist();
   const stored = useUnsavedAiPlaylist(kind === "ai" ? id : null);
   const unsaved: UnsavedAiPlaylist | null = stored;
+  useFillAiColors(kind === "ai" ? id : null);
   const data: ScreenData | undefined =
     kind === "ai"
       ? unsaved === null
@@ -194,7 +200,8 @@ export function PlaylistScreen({ source: forced }: { source?: "ai" } = {}) {
   } else if (data?.source === "liked") {
     cover = { images: [], icon: "heart" };
   }
-  const wash = cover.images[0]?.color ?? null;
+  // An AI cover draws its own background color; any other cover takes its first picture's.
+  const wash = aiCover !== null ? aiCoverWash(aiCover) : (cover.images[0]?.color ?? null);
 
   function goBack() {
     // A deep link has nothing to go back to, so it lands on home.

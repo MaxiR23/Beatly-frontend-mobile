@@ -1,4 +1,4 @@
-// INFO: the AI playlist cover's tokens, copied from docs/design/ai/covers/Covers.dc.html: the title's and the bars logo's shares of the cover side, each of the eight families' ink, background and shapes (positions and sizes are shares of the cover side, 0..1; colors are the design's), and every entrance (delays and durations in ms; easings as cubic-bezier control points). `total` is the end of each family's latest window (ms). The hue shift is applied in code to the background and shape colors only, never to the ink (the title and the logo).
+// INFO: the AI playlist cover's tokens, copied from docs/design/ai/covers/Covers.dc.html: the title's and the bars logo's shares of the cover side, each of the eight families' ink, background and shapes (positions and sizes are shares of the cover side, 0..1; colors are the design's), and every entrance (delays and durations in ms; easings as cubic-bezier control points). `total` is the end of each family's latest window (ms). Each family's wash is the one color of its own that stands for it behind the playlist screen. The hue shift is applied in code to the wash, the background and the shape colors only, never to the ink (the title and the logo).
 import { border } from "./border.ts";
 import { motion } from "./motion.ts";
 import { radius } from "./radius.ts";
@@ -56,6 +56,7 @@ export const aiCover = {
   families: {
     energia: {
       ink,
+      wash: "#DC2626",
       angle: 135,
       stops: [
         { color: "#F97316", offset: 0 },
@@ -92,6 +93,7 @@ export const aiCover = {
     },
     calma: {
       ink,
+      wash: "#0F766E",
       angle: 160,
       stops: [
         { color: "#1E3A8A", offset: 0 },
@@ -140,6 +142,7 @@ export const aiCover = {
     },
     fiesta: {
       ink,
+      wash: "#7C3AED",
       angle: 135,
       stops: [
         { color: "#C026D3", offset: 0 },
@@ -158,6 +161,7 @@ export const aiCover = {
     },
     nostalgia: {
       ink,
+      wash: "#BE185D",
       angle: 180,
       stops: [
         { color: "#9A3412", offset: 0 },
@@ -184,6 +188,7 @@ export const aiCover = {
     },
     noche: {
       ink,
+      wash: "#FB7185",
       angle: 170,
       stops: [
         { color: "#1A0A10", offset: 0 },
@@ -239,6 +244,7 @@ export const aiCover = {
     },
     melancolia: {
       ink,
+      wash: "#475569",
       angle: 180,
       stops: [
         { color: "#7C8BA1", offset: 0 },
@@ -294,6 +300,7 @@ export const aiCover = {
     },
     calle: {
       ink,
+      wash: "#F59E0B",
       angle: 160,
       stops: [
         { color: "#1C1917", offset: 0 },
@@ -328,6 +335,7 @@ export const aiCover = {
     verano: {
       // The dark text.
       ink: "#1a1a1a",
+      wash: "#FB923C",
       angle: 135,
       stops: [
         { color: "#FDE047", offset: 0 },
